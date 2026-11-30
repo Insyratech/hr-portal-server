@@ -12,6 +12,7 @@ import { createInventoryLabRecipesService } from './lab-recipes-service';
 import { createInventoryLotsService } from './lots-service';
 import { createInventoryPlasticService } from './plastic-service';
 import { createInventoryPrepService } from './prep-service';
+import { createInventoryPreLotsService } from './pre-lots-service';
 import { createInventoryLogsService } from './logs-service';
 import { createInventoryReportsService } from './reports-service';
 import { createInventoryService } from './service';
@@ -227,6 +228,7 @@ const publicPlasticIssueBatchBody = Type.Object({
 export async function registerInventoryRoutes(app: FastifyInstance): Promise<void> {
   const svc = () => createInventoryService(app.supabase!);
   const lots = () => createInventoryLotsService(app.supabase!);
+  const preLots = () => createInventoryPreLotsService(app.supabase!);
   const prep = () => createInventoryPrepService(app.supabase!);
   const plastic = () => createInventoryPlasticService(app.supabase!);
   const centralQrs = () => createInventoryCentralQrsService(app.supabase!);
@@ -535,6 +537,43 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
     async (request) => {
       requireDb(app, request);
       return ok(await lots().listLots(request.user!));
+    },
+  );
+
+  app.get(
+    '/api/v1/inventory/pre-lots',
+    { preHandler: [requirePermission(PERMISSIONS.INVENTORY_LOTS_MANAGE)] },
+    async (request) => {
+      requireDb(app, request);
+      return ok(await preLots().listPreLots(request.user!));
+    },
+  );
+
+  app.post(
+    '/api/v1/inventory/pre-lots/:id/promote',
+    {
+      preHandler: [requirePermission(PERMISSIONS.INVENTORY_LOTS_MANAGE)],
+      schema: {
+        body: Type.Object({
+          catalogItemId: Type.String({ minLength: 1 }),
+          locationId: Type.String({ minLength: 1 }),
+          qty: Type.Number({ exclusiveMinimum: 0 }),
+          unit: Type.Optional(Type.String()),
+          notes: Type.Optional(Type.String()),
+        }),
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      const body = request.body as {
+        catalogItemId: string;
+        locationId: string;
+        qty: number;
+        unit?: string;
+        notes?: string;
+      };
+      return ok(await preLots().promotePreLot(request.user!, id, body, metaOf(request)));
     },
   );
 

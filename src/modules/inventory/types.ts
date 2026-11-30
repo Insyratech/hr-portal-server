@@ -237,6 +237,35 @@ export type InventoryLabRecipe = {
   updatedAt: string;
 };
 
+export type InventoryPreLotComponent = {
+  name: string;
+  quantityValue: number | null;
+  quantityUnit: string;
+  notes: string;
+  catalogItemName: string;
+  qtyDeducted: number | null;
+};
+
+/** Reagent prep log row waiting to be turned into a stock lot (QR bottle). */
+export type InventoryPreLot = {
+  id: string;
+  createdAt: string;
+  employeeName: string;
+  employeeCode: string;
+  activityId: string;
+  activityName: string;
+  recipeId: string | null;
+  recipeName: string;
+  suggestedCatalogItemId: string | null;
+  suggestedCatalogItemName: string;
+  suggestedQty: number | null;
+  suggestedUnit: string;
+  centralQrId: string;
+  centralQrName: string;
+  notes: string;
+  components: InventoryPreLotComponent[];
+};
+
 export type InventorySopFolder = {
   id: string;
   parentId: string | null;
