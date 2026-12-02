@@ -1,6 +1,6 @@
 /**
  * Income tax — New Regime, FY 2026-27 (Apr–Mar).
- * Used only by the Sandip payslip playground until production cutover.
+ * Used by payslip playground and new_regime production slips (tax section display).
  */
 
 import { roundMoney } from './calc';

@@ -122,7 +122,9 @@ export async function loadPayrollInput(supabase: SupabaseClient, importId: strin
   const [{ data: employeeRows }, { data: compensationRows }, { data: payments }, { data: types }] = await Promise.all([
     supabase
       .from('employees')
-      .select('id, employee_code, full_name, company_id, designation_id, department_id, user_id, companies (name, address, logo_storage_path), designations (name), departments (name)')
+      .select(
+        'id, employee_code, full_name, joining_date, company_id, designation_id, department_id, user_id, companies (name, address, logo_storage_path), designations (name), departments (name)',
+      )
       .in('id', employeeIds),
     supabase
       .from('employee_compensation')

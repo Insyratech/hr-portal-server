@@ -19,7 +19,15 @@ import {
   type PayrollAdjustableKey,
 } from './calc';
 import { letterheadFromCompany } from './letterhead';
+import {
+  buildNewRegimeSlipSnapshot,
+  mapLeaveAllocationRows,
+  parseSlipFormat,
+  type RegimeSlipSnapshot,
+  type SalarySlipFormat,
+} from './new-regime-slip-snapshot';
 import { buildParticulars, loadPayrollInput } from './payroll-input';
+import type { YtdSlipComponents } from './playground-ytd';
 
 type RequestMeta = { ipAddress?: string | null; userAgent?: string | null };
 
@@ -31,6 +39,8 @@ export type PayrollAdjustment = {
 type CalculateInput = {
   importId: string;
   adjustments?: PayrollAdjustment[];
+  /** legacy = current landscape slip; new_regime = portrait + tax section. */
+  slipFormat?: SalarySlipFormat;
 };
 
 const LOGO_BUCKET = 'company-logos';
@@ -173,6 +183,7 @@ export function createPayrollService(supabase: SupabaseClient) {
       const loaded = await loadPayrollInput(supabase, input.importId);
       const { imp, period, existingRun } = loaded;
       const adjustmentMap = new Map((input.adjustments ?? []).map((row) => [row.employeeId, row]));
+      const slipFormat = parseSlipFormat(input.slipFormat);
 
       let runId: string;
       if (existingRun) {
@@ -183,6 +194,7 @@ export function createPayrollService(supabase: SupabaseClient) {
             status: 'DRAFT',
             calculated_at: null,
             calculated_by: actor.employeeId,
+            slip_format: slipFormat,
           })
           .eq('id', existingRun.id)
           .select('id')
@@ -198,6 +210,7 @@ export function createPayrollService(supabase: SupabaseClient) {
             attendance_import_id: imp.id,
             status: 'DRAFT',
             calculated_by: actor.employeeId,
+            slip_format: slipFormat,
           })
           .select('id')
           .single();
@@ -208,6 +221,62 @@ export function createPayrollService(supabase: SupabaseClient) {
       const { calendarDays, reviews, typeByName, payByEmployee, compByEmployee } = loaded;
       const skipped: { employeeId: string; name: string; reason: string }[] = [];
       const inserts: Record<string, unknown>[] = [];
+
+      const employeeIds = loaded.employeeRows.map((emp) => emp.id as string);
+      const priorByEmployee = new Map<string, YtdSlipComponents[]>();
+      const leaveByEmployee = new Map<string, ReturnType<typeof mapLeaveAllocationRows>>();
+
+      if (slipFormat === 'new_regime' && employeeIds.length > 0) {
+        const leavePeriod = String(Number(period.key.slice(0, 4)));
+        const [{ data: priorRows }, { data: leaveRows }] = await Promise.all([
+          supabase
+            .from('salary_slips')
+            .select(
+              'employee_id, basic, da, hra, fuel, incentives, other_earnings, professional_tax, tds, employee_welfare, kpi, other_deductions, lop_amount, gross, payroll_runs (period, status)',
+            )
+            .in('employee_id', employeeIds),
+          supabase
+            .from('leave_allocations')
+            .select(
+              'employee_id, allocated, carried_forward, adjusted, used, available, leave_types (code, name)',
+            )
+            .in('employee_id', employeeIds)
+            .eq('period', leavePeriod),
+        ]);
+
+        for (const row of priorRows ?? []) {
+          const run = firstRel(
+            row.payroll_runs as { period?: string; status?: string } | { period?: string; status?: string }[],
+          );
+          if (run?.status !== 'PUBLISHED' || !run.period) continue;
+          const employeeId = row.employee_id as string;
+          const list = priorByEmployee.get(employeeId) ?? [];
+          list.push({
+            period: run.period,
+            basic: Number(row.basic ?? 0),
+            da: Number(row.da ?? 0),
+            hra: Number(row.hra ?? 0),
+            fuel: Number(row.fuel ?? 0),
+            incentives: Number(row.incentives ?? 0),
+            other: Number(row.other_earnings ?? 0),
+            professionalTax: Number(row.professional_tax ?? 0),
+            tds: Number(row.tds ?? 0),
+            employeeWelfare: Number(row.employee_welfare ?? 0),
+            kpi: Number(row.kpi ?? 0),
+            otherDeductions: Number(row.other_deductions ?? 0),
+            lopAmount: Number(row.lop_amount ?? 0),
+            gross: Number(row.gross ?? 0),
+          });
+          priorByEmployee.set(employeeId, list);
+        }
+
+        for (const row of leaveRows ?? []) {
+          const employeeId = row.employee_id as string;
+          const list = leaveByEmployee.get(employeeId) ?? [];
+          list.push(...mapLeaveAllocationRows([row as Record<string, unknown>]));
+          leaveByEmployee.set(employeeId, list);
+        }
+      }
 
       for (const emp of loaded.employeeRows) {
         const company = firstRel(emp.companies as { name: string; address: string; logo_storage_path: string | null } | { name: string; address: string; logo_storage_path: string | null }[]);
@@ -254,6 +323,29 @@ export function createPayrollService(supabase: SupabaseClient) {
           address: company.address,
           logoStoragePath: company.logo_storage_path,
         });
+
+        let regimeSnapshot: RegimeSlipSnapshot | null = null;
+        if (slipFormat === 'new_regime') {
+          const joiningRaw = (emp.joining_date as string | null | undefined) ?? null;
+          const joiningDate = joiningRaw ? String(joiningRaw).slice(0, 10) : null;
+          regimeSnapshot = buildNewRegimeSlipSnapshot({
+            periodKey: period.key,
+            joiningDate,
+            compensation,
+            calendarDays,
+            workingDays: money.workingDays,
+            nonWorkingDays: money.nonWorkingDays,
+            lopDays: particulars.totalLop,
+            lopAmount: money.lopAmount,
+            nonWorkingAmount: money.nonWorkingAmount,
+            gross: money.gross,
+            net: money.net,
+            tds: compensation.tds,
+            priorPublishedSlips: priorByEmployee.get(emp.id as string) ?? [],
+            leave: leaveByEmployee.get(emp.id as string) ?? [],
+          });
+        }
+
         inserts.push({
           run_id: runId,
           employee_id: emp.id,
@@ -287,6 +379,8 @@ export function createPayrollService(supabase: SupabaseClient) {
           lop_amount: money.lopAmount,
           net: money.net,
           particulars,
+          slip_format: slipFormat,
+          regime_snapshot: regimeSnapshot,
         });
       }
 
@@ -302,6 +396,7 @@ export function createPayrollService(supabase: SupabaseClient) {
           calculated_at: new Date().toISOString(),
           calculated_by: actor.employeeId,
           attendance_import_id: imp.id,
+          slip_format: slipFormat,
         })
         .eq('id', runId)
         .select('*')
@@ -315,7 +410,12 @@ export function createPayrollService(supabase: SupabaseClient) {
         action: 'payroll.calculate',
         entityType: 'payroll_run',
         entityId: runId,
-        newValues: { period: period.key, slips: inserts.length, skipped: skipped.length },
+        newValues: {
+          period: period.key,
+          slips: inserts.length,
+          skipped: skipped.length,
+          slipFormat,
+        },
         ...meta,
       });
 
@@ -385,6 +485,7 @@ function mapRun(row: Record<string, unknown>) {
     period: row.period as string,
     attendanceImportId: (row.attendance_import_id as string | null) ?? null,
     status: row.status as string,
+    slipFormat: parseSlipFormat(row.slip_format),
     calculatedAt: (row.calculated_at as string | null) ?? null,
     publishedAt: (row.published_at as string | null) ?? null,
     createdAt: row.created_at as string,
@@ -469,5 +570,7 @@ async function mapSlip(supabase: SupabaseClient, row: Record<string, unknown>, p
     net,
     trainingSupport,
     particulars,
+    slipFormat: parseSlipFormat(row.slip_format),
+    regimeSnapshot: (row.regime_snapshot as RegimeSlipSnapshot | null) ?? null,
   };
 }

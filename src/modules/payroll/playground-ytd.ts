@@ -17,6 +17,7 @@ export type YtdSlipComponents = {
   professionalTax: number;
   tds: number;
   employeeWelfare: number;
+  kpi?: number;
   otherDeductions: number;
   lopAmount: number;
   gross: number;
@@ -32,6 +33,7 @@ export type PlaygroundYtdTotals = {
   professionalTax: number;
   tds: number;
   employeeWelfare: number;
+  kpi: number;
   otherDeductions: number;
   lopAmount: number;
   gross: number;
@@ -51,6 +53,7 @@ export function emptyYtdTotals(): PlaygroundYtdTotals {
     professionalTax: 0,
     tds: 0,
     employeeWelfare: 0,
+    kpi: 0,
     otherDeductions: 0,
     lopAmount: 0,
     gross: 0,
@@ -105,6 +108,7 @@ export function sumYtdFromSlips(slips: YtdSlipComponents[]): PlaygroundYtdTotals
     ytd.professionalTax = roundMoney(ytd.professionalTax + slip.professionalTax);
     ytd.tds = roundMoney(ytd.tds + slip.tds);
     ytd.employeeWelfare = roundMoney(ytd.employeeWelfare + slip.employeeWelfare);
+    ytd.kpi = roundMoney(ytd.kpi + Number(slip.kpi ?? 0));
     ytd.otherDeductions = roundMoney(ytd.otherDeductions + slip.otherDeductions);
     ytd.lopAmount = roundMoney(ytd.lopAmount + slip.lopAmount);
     ytd.gross = roundMoney(ytd.gross + slip.gross);

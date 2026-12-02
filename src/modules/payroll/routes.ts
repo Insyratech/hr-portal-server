@@ -78,13 +78,20 @@ export async function registerPayrollRoutes(app: FastifyInstance): Promise<void>
       schema: {
         body: Type.Object({
           importId: Type.String({ minLength: 1 }),
+          slipFormat: Type.Optional(
+            Type.Union([Type.Literal('legacy'), Type.Literal('new_regime')]),
+          ),
           adjustments: Type.Optional(Type.Array(compensationAdjustment)),
         }),
       },
     },
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
-      const body = request.body as { importId: string; adjustments?: PayrollAdjustment[] };
+      const body = request.body as {
+        importId: string;
+        slipFormat?: 'legacy' | 'new_regime';
+        adjustments?: PayrollAdjustment[];
+      };
       return ok(await createPayrollService(requireSupabase(app.supabase)).calculate(request.user, body, metaOf(request)));
     },
   );
