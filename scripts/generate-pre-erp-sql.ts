@@ -1,8 +1,8 @@
 /**
- * Generates one-off SQL for payroll_pre_erp_months from pre-erp-seed-data.ts
+ * Generates self-contained one-off SQL (DDL + seed) for payroll_pre_erp_months.
  * Run: npx tsx scripts/generate-pre-erp-sql.ts
  */
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PRE_ERP_FINANCIAL_YEAR, PRE_ERP_RAW_SLIPS } from '../src/modules/payroll/pre-erp-seed-data';
@@ -10,11 +10,16 @@ import { aggregateRawPreErpSlips } from '../src/modules/payroll/pre-erp-ytd';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const rows = aggregateRawPreErpSlips(PRE_ERP_RAW_SLIPS);
+const migration = readFileSync(join(root, 'supabase/migrations/106_payroll_pre_erp_months.sql'), 'utf8').trim();
 const lines: string[] = [];
 
-lines.push('-- Generated from pre-erp-seed-data.ts — safe to re-run (upsert).');
-lines.push('-- Pre-ERP Apr–Aug 2026 history for new-regime YTD (merged at Nov+ calculate).');
-lines.push('-- Ensure migration 106_payroll_pre_erp_months.sql is applied first.');
+lines.push('-- Self-contained: schema + Apr–Aug 2026 seed for new-regime YTD (Nov+ calculate).');
+lines.push('-- Safe to re-run. Paste the ENTIRE file into the HR Portal Supabase SQL editor.');
+lines.push('-- Wrong DB symptom: ERROR relation "public.employees" does not exist');
+lines.push('');
+lines.push(migration);
+lines.push('');
+lines.push('-- ===== seed upserts (from pre-erp-seed-data.ts) =====');
 lines.push('');
 
 for (const row of rows) {
@@ -76,4 +81,4 @@ lines.push('order by employee_code, period, employer;');
 
 const out = join(root, 'supabase/one-off/2026-12-02-payroll-pre-erp-months.sql');
 writeFileSync(out, `${lines.join('\n')}\n`);
-console.log(`Wrote ${rows.length} rows → ${out}`);
+console.log(`Wrote DDL + ${rows.length} seed rows → ${out}`);

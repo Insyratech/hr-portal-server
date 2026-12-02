@@ -1,5 +1,23 @@
 -- Pre-ERP salary history (Apr–Aug FY) for new-regime YTD.
 -- Does not modify published Sept/Oct slips; merged at calculate time for later months (e.g. Nov).
+-- Run in the HR Portal Supabase SQL editor (project with public.employees), not an empty branch/DB.
+
+do $$
+begin
+  if to_regclass('public.employees') is null then
+    raise exception
+      'public.employees not found — wrong database. Open SQL Editor on the HR Portal Supabase project (the one that already has employees / payroll_runs), then paste the FULL one-off file.';
+  end if;
+  if not exists (
+    select 1
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'set_updated_at'
+  ) then
+    raise exception
+      'public.set_updated_at() not found — wrong or incomplete database. Use the HR Portal production project.';
+  end if;
+end $$;
 
 create table if not exists public.payroll_pre_erp_months (
   id uuid primary key default gen_random_uuid(),
