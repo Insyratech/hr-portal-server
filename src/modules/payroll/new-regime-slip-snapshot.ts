@@ -107,7 +107,9 @@ export function buildNewRegimeSlipSnapshot(input: {
   const calendarMonth = Number(input.periodKey.slice(5, 7));
   const monthsLeft = monthsLeftInFy(calendarMonth);
   const joinPeriod = joiningPeriodFromDate(input.joiningDate);
-  const priorSlips = filterSlipsForYtd(input.priorPublishedSlips, input.periodKey, joinPeriod);
+  // Caller merges ERP + curated pre-ERP history. Do not re-apply joining filter here —
+  // rejoins (e.g. Raghav Sep) still need earlier FY earnings that were intentionally loaded.
+  const priorSlips = filterSlipsForYtd(input.priorPublishedSlips, input.periodKey, null);
   const ytd = sumYtdFromSlips(priorSlips);
   const missingPriorMonths = countMissingPriorMonths(
     expectedYtdPeriods(input.periodKey, joinPeriod),

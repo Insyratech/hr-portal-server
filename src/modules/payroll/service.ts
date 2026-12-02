@@ -27,7 +27,14 @@ import {
   type SalarySlipFormat,
 } from './new-regime-slip-snapshot';
 import { buildParticulars, loadPayrollInput } from './payroll-input';
-import type { YtdSlipComponents } from './playground-ytd';
+import { financialYearForPeriod } from './new-regime-tax';
+import {
+  mapPreErpDbRow,
+  mergeYtdSources,
+  preErpRowToYtdComponents,
+  shouldMergePreErpIntoYtd,
+} from './pre-erp-ytd';
+import { filterSlipsForYtd, joiningPeriodFromDate, type YtdSlipComponents } from './playground-ytd';
 
 type RequestMeta = { ipAddress?: string | null; userAgent?: string | null };
 
@@ -223,12 +230,26 @@ export function createPayrollService(supabase: SupabaseClient) {
       const inserts: Record<string, unknown>[] = [];
 
       const employeeIds = loaded.employeeRows.map((emp) => emp.id as string);
+      const employeeCodes = loaded.employeeRows
+        .map((emp) => String(emp.employee_code ?? '').trim())
+        .filter(Boolean);
       const priorByEmployee = new Map<string, YtdSlipComponents[]>();
+      const preErpByEmployee = new Map<string, YtdSlipComponents[]>();
       const leaveByEmployee = new Map<string, ReturnType<typeof mapLeaveAllocationRows>>();
 
       if (slipFormat === 'new_regime' && employeeIds.length > 0) {
         const leavePeriod = String(Number(period.key.slice(0, 4)));
-        const [{ data: priorRows }, { data: leaveRows }] = await Promise.all([
+        const financialYear = financialYearForPeriod(period.key).label;
+        // Sep/Oct published slips stay as-is; pre-ERP history merges from Nov onward.
+        const mergePreErp = shouldMergePreErpIntoYtd(period.key);
+        const preErpQuery = supabase
+          .from('payroll_pre_erp_months')
+          .select(
+            'employee_code, employee_id, financial_year, period, employer, include_in_ytd, basic, da, hra, fuel, incentives, other_earnings, professional_tax, tds, employee_welfare, kpi, other_deductions, lop_amount, gross, source_note',
+          )
+          .eq('financial_year', financialYear)
+          .eq('include_in_ytd', true);
+        const [{ data: priorRows }, { data: leaveRows }, { data: preErpRows }] = await Promise.all([
           supabase
             .from('salary_slips')
             .select(
@@ -242,6 +263,9 @@ export function createPayrollService(supabase: SupabaseClient) {
             )
             .in('employee_id', employeeIds)
             .eq('period', leavePeriod),
+          mergePreErp && employeeCodes.length > 0
+            ? preErpQuery.in('employee_code', employeeCodes)
+            : Promise.resolve({ data: [] as Record<string, unknown>[] }),
         ]);
 
         for (const row of priorRows ?? []) {
@@ -268,6 +292,19 @@ export function createPayrollService(supabase: SupabaseClient) {
             gross: Number(row.gross ?? 0),
           });
           priorByEmployee.set(employeeId, list);
+        }
+
+        const codeToId = new Map(
+          loaded.employeeRows.map((emp) => [String(emp.employee_code ?? ''), emp.id as string]),
+        );
+        for (const raw of preErpRows ?? []) {
+          const mapped = mapPreErpDbRow(raw as Record<string, unknown>);
+          if (!mapped.includeInYtd) continue;
+          const employeeId = mapped.employeeId ?? codeToId.get(mapped.employeeCode) ?? null;
+          if (!employeeId) continue;
+          const list = preErpByEmployee.get(employeeId) ?? [];
+          list.push(preErpRowToYtdComponents(mapped));
+          preErpByEmployee.set(employeeId, list);
         }
 
         for (const row of leaveRows ?? []) {
@@ -328,6 +365,19 @@ export function createPayrollService(supabase: SupabaseClient) {
         if (slipFormat === 'new_regime') {
           const joiningRaw = (emp.joining_date as string | null | undefined) ?? null;
           const joiningDate = joiningRaw ? String(joiningRaw).slice(0, 10) : null;
+          const joinPeriod = joiningPeriodFromDate(joiningDate);
+          // ERP slips respect portal joining date; pre-ERP rows are curated (e.g. Raghav
+          // rejoin in Sep still keeps Apr fellowship) so they only filter by FY window.
+          const erpPrior = filterSlipsForYtd(
+            priorByEmployee.get(emp.id as string) ?? [],
+            period.key,
+            joinPeriod,
+          );
+          const preErpPrior = filterSlipsForYtd(
+            preErpByEmployee.get(emp.id as string) ?? [],
+            period.key,
+            null,
+          );
           regimeSnapshot = buildNewRegimeSlipSnapshot({
             periodKey: period.key,
             joiningDate,
@@ -341,7 +391,7 @@ export function createPayrollService(supabase: SupabaseClient) {
             gross: money.gross,
             net: money.net,
             tds: compensation.tds,
-            priorPublishedSlips: priorByEmployee.get(emp.id as string) ?? [],
+            priorPublishedSlips: mergeYtdSources(erpPrior, preErpPrior),
             leave: leaveByEmployee.get(emp.id as string) ?? [],
           });
         }
@@ -476,8 +526,45 @@ export function createPayrollService(supabase: SupabaseClient) {
       });
       return this.getRun(actor, id);
     },
+
+    /** Curated Apr–Aug (pre-ERP) month components for GM review — not published slips. */
+    async listPreErpMonths(actor: RequestUser, financialYear?: string) {
+      requireView(actor);
+      const fy = financialYear?.trim() || NEW_REGIME_FY_DEFAULT;
+      const { data, error } = await supabase
+        .from('payroll_pre_erp_months')
+        .select(
+          'id, employee_code, employee_id, financial_year, period, employer, include_in_ytd, basic, da, hra, fuel, incentives, other_earnings, professional_tax, tds, employee_welfare, kpi, other_deductions, lop_amount, gross, source_note, created_at, updated_at, employees (full_name)',
+        )
+        .eq('financial_year', fy)
+        .order('employee_code', { ascending: true });
+      if (error) {
+        throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load pre-ERP payroll months.', 500);
+      }
+      return (data ?? [])
+        .map((row) => {
+          const mapped = mapPreErpDbRow(row as Record<string, unknown>);
+          const emp = firstRel(
+            row.employees as { full_name?: string } | { full_name?: string }[] | null,
+          );
+          return {
+            id: row.id as string,
+            ...mapped,
+            employeeName: emp?.full_name ?? null,
+            createdAt: row.created_at as string,
+            updatedAt: row.updated_at as string,
+          };
+        })
+        .sort((a, b) =>
+          a.employeeCode === b.employeeCode
+            ? a.period.localeCompare(b.period)
+            : a.employeeCode.localeCompare(b.employeeCode),
+        );
+    },
   };
 }
+
+const NEW_REGIME_FY_DEFAULT = '2026-27';
 
 function mapRun(row: Record<string, unknown>) {
   return {

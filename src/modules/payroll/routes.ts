@@ -40,6 +40,28 @@ export async function registerPayrollRoutes(app: FastifyInstance): Promise<void>
   );
 
   app.get(
+    '/api/v1/payroll/pre-erp-months',
+    {
+      preHandler: [requirePermission(PERMISSIONS.PAYROLL_VIEW, PERMISSIONS.PAYROLL_MANAGE)],
+      schema: {
+        querystring: Type.Object({
+          financialYear: Type.Optional(Type.String({ minLength: 4, maxLength: 16 })),
+        }),
+      },
+    },
+    async (request) => {
+      if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
+      const { financialYear } = request.query as { financialYear?: string };
+      return ok(
+        await createPayrollService(requireSupabase(app.supabase)).listPreErpMonths(
+          request.user,
+          financialYear,
+        ),
+      );
+    },
+  );
+
+  app.get(
     '/api/v1/payroll/imports',
     { preHandler: [requirePermission(PERMISSIONS.PAYROLL_MANAGE)] },
     async (request) => {
