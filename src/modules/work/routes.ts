@@ -497,7 +497,14 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
   app.get(
     '/api/v1/work/projects/:id/members',
     {
-      preHandler: [requirePermission(PERMISSIONS.PROJECTS_MANAGE, PERMISSIONS.WORK_ASSIGN)],
+      preHandler: [
+        requirePermission(
+          PERMISSIONS.PROJECTS_MANAGE,
+          PERMISSIONS.WORK_ASSIGN,
+          PERMISSIONS.WORK_VIEW,
+          PERMISSIONS.WORK_OWN,
+        ),
+      ],
       schema: { params: Type.Object({ id: Type.String({ minLength: 1 }) }) },
     },
     async (request) => {

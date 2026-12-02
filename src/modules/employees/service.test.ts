@@ -487,9 +487,23 @@ describe('createEmployeeService', () => {
 
   it('lets Super Admin deactivate an employee without editing their profile', async () => {
     const insert = vi.fn().mockResolvedValue({ error: null });
+    const emptyMembershipSelect = {
+      select: vi.fn().mockReturnValue({
+        eq: vi.fn().mockResolvedValue({ data: [], error: null }),
+      }),
+    };
+    const webPushUpdate = {
+      update: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          is: vi.fn().mockResolvedValue({ error: null }),
+        }),
+      }),
+    };
     const supabase = {
       from: vi.fn((table: string) => {
         if (table === 'audit_logs') return { insert };
+        if (table === 'project_members' || table === 'projects') return emptyMembershipSelect;
+        if (table === 'web_push_subscriptions') return webPushUpdate;
         throw new Error(table);
       }),
     } as unknown as SupabaseClient;
@@ -505,15 +519,24 @@ describe('createEmployeeService', () => {
     const result = await createEmployeeService(supabase, employees).setStatus(superAdmin, 'emp-2', 'inactive', {});
     expect(result.status).toBe('inactive');
     expect(insert.mock.calls[0][0].action).toBe('employee.deactivate');
+    expect(insert.mock.calls[0][0].new_values).toEqual(
+      expect.objectContaining({ status: 'inactive', leftProjectIds: [], clearedLeadProjectIds: [] }),
+    );
   });
 
   it('lets Super Admin permanently remove an employee', async () => {
     const insert = vi.fn().mockResolvedValue({ error: null });
     const deleteUser = vi.fn().mockResolvedValue({ error: null });
+    const emptyMembershipSelect = {
+      select: vi.fn().mockReturnValue({
+        eq: vi.fn().mockResolvedValue({ data: [], error: null }),
+      }),
+    };
     const supabase = {
       auth: { admin: { deleteUser } },
       from: vi.fn((table: string) => {
         if (table === 'audit_logs') return { insert };
+        if (table === 'project_members' || table === 'projects') return emptyMembershipSelect;
         throw new Error(table);
       }),
     } as unknown as SupabaseClient;
@@ -533,6 +556,9 @@ describe('createEmployeeService', () => {
     );
     expect(deleteUser).toHaveBeenCalledWith('auth-2');
     expect(insert.mock.calls[0][0].action).toBe('employee.delete');
+    expect(insert.mock.calls[0][0].new_values).toEqual(
+      expect.objectContaining({ leftProjectIds: [], clearedLeadProjectIds: [] }),
+    );
   });
 
   it('lets Super Admin assign managerial hats without a directory unlock', async () => {

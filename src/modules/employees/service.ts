@@ -7,6 +7,7 @@ import { writeAuditLog } from '../audit/write-audit-log';
 import { createWebPushService } from '../web-push/service';
 import { portalLoginUrl, sendPortalMail } from '../notifications/mail';
 import { notifyUser } from '../notifications/notify-user';
+import { leaveAllProjectsForEmployee } from '../work/project-membership';
 import {
   confirmWorkEmailOtp,
   consumeWorkEmailVerification,
@@ -603,6 +604,16 @@ export function createEmployeeService(supabase: SupabaseClient, employees: Emplo
       if (existing.status === status) {
         return existing;
       }
+
+      let leftProjects: { projectIds: string[]; clearedLeadProjectIds: string[] } | null = null;
+      if (status === 'inactive') {
+        leftProjects = await leaveAllProjectsForEmployee(supabase, {
+          employeeId: id,
+          reason: 'employee_deactivate',
+          removedByEmployeeId: actor.employeeId,
+        });
+      }
+
       await employees.update(id, { status });
       const updated = await employees.findById(id);
       if (!updated) {
@@ -614,7 +625,15 @@ export function createEmployeeService(supabase: SupabaseClient, employees: Emplo
         entityType: 'employee',
         entityId: id,
         oldValues: { status: existing.status },
-        newValues: { status },
+        newValues: {
+          status,
+          ...(leftProjects
+            ? {
+                leftProjectIds: leftProjects.projectIds,
+                clearedLeadProjectIds: leftProjects.clearedLeadProjectIds,
+              }
+            : {}),
+        },
         ipAddress: meta.ipAddress,
         userAgent: meta.userAgent,
       });
@@ -633,6 +652,13 @@ export function createEmployeeService(supabase: SupabaseClient, employees: Emplo
         throw new AppError(API_ERROR_CODES.FORBIDDEN, 'You cannot delete this employee.', 403);
       }
       assertCanLifecycleTarget(actor, existing.roleCodes, id);
+
+      const leftProjects = await leaveAllProjectsForEmployee(supabase, {
+        employeeId: id,
+        reason: 'employee_delete',
+        removedByEmployeeId: actor.employeeId,
+      });
+
       const userId = existing.userId;
       await employees.update(id, {
         status: 'inactive',
@@ -650,6 +676,10 @@ export function createEmployeeService(supabase: SupabaseClient, employees: Emplo
         entityType: 'employee',
         entityId: id,
         oldValues: { employeeCode: existing.employeeCode, fullName: existing.fullName, status: existing.status },
+        newValues: {
+          leftProjectIds: leftProjects.projectIds,
+          clearedLeadProjectIds: leftProjects.clearedLeadProjectIds,
+        },
         ipAddress: meta.ipAddress,
         userAgent: meta.userAgent,
       });

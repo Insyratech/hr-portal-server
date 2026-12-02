@@ -15,6 +15,12 @@ import { canViewOthersWork } from './access';
 import { notifyProjectLeadAssigned } from './lead-desk';
 import { notifyNewLeadOfPendingLeave } from '../leave/project-lead-approval';
 import {
+  ensureProjectMembership,
+  ensureProjectMemberships,
+  leaveProjectMembers,
+  listProjectMemberHistory,
+} from './project-membership';
+import {
   assertCanApprovePriority,
   assertHasPriorityApprovers,
   canActorApprovePriority,
@@ -283,10 +289,7 @@ export function createWorkService(supabase: SupabaseClient) {
       if (!data || data.status !== 'active') {
         throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Project not found.', 404);
       }
-      await supabase.from('project_members').upsert(
-        { project_id: projectId, employee_id: employeeId },
-        { onConflict: 'project_id,employee_id' },
-      );
+      await ensureProjectMembership(supabase, projectId, employeeId);
       return;
     }
     const { data } = await supabase
@@ -446,6 +449,19 @@ export function createWorkService(supabase: SupabaseClient) {
     return new Map((data ?? []).map((row) => [row.id as string, row.full_name as string]));
   }
 
+  /** Active, non-deleted employee ids only — used to hide stale project_members rows. */
+  async function loadActiveEmployeeIds(employeeIds: string[]): Promise<Set<string>> {
+    const unique = [...new Set(employeeIds.filter(Boolean))];
+    if (unique.length === 0) return new Set();
+    const { data } = await supabase
+      .from('employees')
+      .select('id')
+      .in('id', unique)
+      .eq('status', 'active')
+      .is('deleted_at', null);
+    return new Set((data ?? []).map((row) => row.id as string));
+  }
+
   async function loadProjectMemberMap(projectIds: string[]) {
     const map = new Map<string, { employeeId: string; fullName: string }[]>();
     if (projectIds.length === 0) return map;
@@ -455,10 +471,12 @@ export function createWorkService(supabase: SupabaseClient) {
       .in('project_id', projectIds);
     if (error) throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load project members.', 500);
     const employeeIds = [...new Set((memberRows ?? []).map((row) => row.employee_id as string))];
-    const nameById = await loadEmployeeNames(employeeIds);
+    const activeIds = await loadActiveEmployeeIds(employeeIds);
+    const nameById = await loadEmployeeNames([...activeIds]);
     for (const row of memberRows ?? []) {
       const projectId = row.project_id as string;
       const employeeId = row.employee_id as string;
+      if (!activeIds.has(employeeId)) continue;
       const list = map.get(projectId) ?? [];
       list.push({ employeeId, fullName: nameById.get(employeeId) ?? 'Employee' });
       map.set(projectId, list);
@@ -704,12 +722,25 @@ export function createWorkService(supabase: SupabaseClient) {
     },
 
     async getProjectMembers(actor: RequestUser, projectId: string) {
-      if (!canManageProjects(actor) && !canAssign(actor)) {
-        throw new AppError(API_ERROR_CODES.FORBIDDEN, 'You cannot view project members.', 403);
-      }
       await assertActiveProject(projectId);
+      if (!canManageProjects(actor) && !canViewOthersWork(actor)) {
+        const { data: membership } = await supabase
+          .from('project_members')
+          .select('project_id')
+          .eq('project_id', projectId)
+          .eq('employee_id', actor.employeeId)
+          .maybeSingle();
+        if (!membership) {
+          throw new AppError(API_ERROR_CODES.FORBIDDEN, 'You cannot view project members.', 403);
+        }
+      }
       const membersByProject = await loadProjectMemberMap([projectId]);
-      return { projectId, members: membersByProject.get(projectId) ?? [] };
+      const history = await listProjectMemberHistory(supabase, projectId);
+      return {
+        projectId,
+        members: membersByProject.get(projectId) ?? [],
+        pastMembers: history.past,
+      };
     },
 
     async setProjectMembers(
@@ -727,13 +758,6 @@ export function createWorkService(supabase: SupabaseClient) {
         throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Choose a project lead.', 400);
       }
       await assertProjectLeadCanUsePortal(leadEmployeeId);
-      const uniqueIds = [...new Set([...input.employeeIds.filter(Boolean), leadEmployeeId])];
-      if (!uniqueIds.includes(leadEmployeeId)) {
-        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'The project lead must also be a member.', 400);
-      }
-      for (const employeeId of uniqueIds) {
-        await assertActiveEmployee(employeeId);
-      }
 
       const { data: existingProject } = await supabase
         .from('projects')
@@ -750,24 +774,53 @@ export function createWorkService(supabase: SupabaseClient) {
         throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load current members.', 500);
       }
       const existing = new Set((existingRows ?? []).map((row) => row.employee_id as string));
+
+      // Client may still send soft-deleted / inactive people who linger on project_members.
+      // Drop those stale rows on save; only reject inactive ids that are newly selected.
+      const requestedIds = [...new Set([...input.employeeIds.filter(Boolean), leadEmployeeId])];
+      const activeRequested = await loadActiveEmployeeIds(requestedIds);
+      const uniqueIds: string[] = [];
+      for (const employeeId of requestedIds) {
+        if (activeRequested.has(employeeId)) {
+          uniqueIds.push(employeeId);
+          continue;
+        }
+        if (existing.has(employeeId)) continue;
+        throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Employee not found.', 404);
+      }
+      if (!uniqueIds.includes(leadEmployeeId)) {
+        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'The project lead must also be a member.', 400);
+      }
+
       const next = new Set(uniqueIds);
       const toRemove = [...existing].filter((id) => !next.has(id));
       const toAdd = uniqueIds.filter((id) => !existing.has(id));
 
-      if (toRemove.length) {
-        const { error } = await supabase
-          .from('project_members')
-          .delete()
-          .eq('project_id', projectId)
-          .in('employee_id', toRemove);
-        if (error) throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to remove project members.', 500);
+      const activeAmongRemoved = await loadActiveEmployeeIds(toRemove);
+      const removedInactive = toRemove.filter((id) => !activeAmongRemoved.has(id));
+      const removedManual = toRemove.filter((id) => activeAmongRemoved.has(id));
+      const removedReasons: Record<string, 'manual_remove' | 'inactive_or_deleted'> = {};
+      for (const id of removedManual) removedReasons[id] = 'manual_remove';
+      for (const id of removedInactive) removedReasons[id] = 'inactive_or_deleted';
+
+      if (removedManual.length) {
+        await leaveProjectMembers(supabase, {
+          projectId,
+          employeeIds: removedManual,
+          reason: 'manual_remove',
+          removedByEmployeeId: actor.employeeId,
+        });
+      }
+      if (removedInactive.length) {
+        await leaveProjectMembers(supabase, {
+          projectId,
+          employeeIds: removedInactive,
+          reason: 'inactive_or_deleted',
+          removedByEmployeeId: actor.employeeId,
+        });
       }
       if (toAdd.length) {
-        const { error } = await supabase.from('project_members').upsert(
-          toAdd.map((employee_id) => ({ project_id: projectId, employee_id })),
-          { onConflict: 'project_id,employee_id' },
-        );
-        if (error) throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to assign project members.', 500);
+        await ensureProjectMemberships(supabase, projectId, toAdd);
       }
 
       const { error: leadError } = await supabase
@@ -797,17 +850,25 @@ export function createWorkService(supabase: SupabaseClient) {
         action: 'project.members_set',
         entityType: 'project',
         entityId: projectId,
-        newValues: { employeeIds: uniqueIds, leadEmployeeId, added: toAdd, removed: toRemove },
+        newValues: {
+          employeeIds: uniqueIds,
+          leadEmployeeId,
+          added: toAdd,
+          removed: toRemove,
+          removedReasons,
+        },
         ...meta,
       });
 
       const membersByProject = await loadProjectMemberMap([projectId]);
       const members = membersByProject.get(projectId) ?? [];
+      const history = await listProjectMemberHistory(supabase, projectId);
       const leadNames = await loadEmployeeNames([leadEmployeeId]);
       return {
         projectId,
         memberCount: members.length,
         members,
+        pastMembers: history.past,
         leadEmployeeId,
         leadName: leadNames.get(leadEmployeeId) ?? null,
       };
@@ -924,20 +985,16 @@ export function createWorkService(supabase: SupabaseClient) {
         );
       }
 
-      if (toRemove.length) {
-        const { error } = await supabase
-          .from('project_members')
-          .delete()
-          .eq('employee_id', employeeId)
-          .in('project_id', toRemove);
-        if (error) throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to remove project assignments.', 500);
+      for (const projectId of toRemove) {
+        await leaveProjectMembers(supabase, {
+          projectId,
+          employeeIds: [employeeId],
+          reason: 'employee_projects_set',
+          removedByEmployeeId: actor.employeeId,
+        });
       }
-      if (toAdd.length) {
-        const { error } = await supabase.from('project_members').upsert(
-          toAdd.map((project_id) => ({ project_id, employee_id: employeeId })),
-          { onConflict: 'project_id,employee_id' },
-        );
-        if (error) throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to assign projects.', 500);
+      for (const projectId of toAdd) {
+        await ensureProjectMembership(supabase, projectId, employeeId);
       }
 
       await writeAuditLog(supabase, {
@@ -994,13 +1051,7 @@ export function createWorkService(supabase: SupabaseClient) {
         throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to create the project.', 500);
       }
       if (members.length) {
-        const { error: memberError } = await supabase.from('project_members').upsert(
-          members.map((employee_id) => ({ project_id: data.id, employee_id })),
-          { onConflict: 'project_id,employee_id' },
-        );
-        if (memberError) {
-          throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to add project members.', 500);
-        }
+        await ensureProjectMemberships(supabase, data.id as string, members);
       }
       await writeAuditLog(supabase, {
         actorId: actor.employeeId,
@@ -1037,10 +1088,7 @@ export function createWorkService(supabase: SupabaseClient) {
       }
       await assertActiveProject(projectId);
       await assertActiveEmployee(employeeId);
-      const { error } = await supabase
-        .from('project_members')
-        .upsert({ project_id: projectId, employee_id: employeeId }, { onConflict: 'project_id,employee_id' });
-      if (error) throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to assign this person to the project.', 500);
+      await ensureProjectMembership(supabase, projectId, employeeId);
       await writeAuditLog(supabase, {
         actorId: actor.employeeId,
         action: 'project.member_add',
