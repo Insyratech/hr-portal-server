@@ -1,6 +1,26 @@
-# HR Portal — API
+# HR Portal — API (Backend)
 
-Fastify service for the 30M Genomics HR / ERP portal. The browser never talks to Postgres. It signs in with Supabase Auth, then calls this API with the access token. This process uses the Supabase service role, checks the role, and writes the row.
+Fastify service for the **30M Genomics HR / ERP portal**. The browser never talks to Postgres. It signs in with Supabase Auth, then calls this API with the access token. This process uses the Supabase **service role**, checks roles and permissions, and writes the row.
+
+Pair with the web app: [`../Client/README.md`](../Client/README.md).
+
+---
+
+## Table of contents
+
+1. [Architecture](#1-architecture)
+2. [Request path](#2-request-path)
+3. [Roles](#3-roles)
+4. [Domain modules](#4-domain-modules)
+5. [Repository layout](#5-repository-layout)
+6. [Local setup](#6-local-setup)
+7. [Environment variables](#7-environment-variables)
+8. [Verify](#8-verify)
+9. [Boundaries](#9-boundaries)
+
+---
+
+## 1. Architecture
 
 ```
 Browser (Client :3000)
@@ -16,9 +36,16 @@ Supabase Postgres + Storage
         └── Finance GSP    e-invoice / e-way (sandbox unless live keys are set)
 ```
 
-Pair this file with the web app: [`../Client/README.md`](../Client/README.md).
+| Concern | Owner |
+|---|---|
+| Passwords / session | Supabase Auth (browser) |
+| Business rules, writes | This API |
+| Screens / forms | Client |
+| Public inventory QR read | `GET /api/v1/inventory/public/scan/:token` |
 
-## Request path
+---
+
+## 2. Request path
 
 ```
 HTTP
@@ -49,13 +76,16 @@ requirePermission(...) or domain owner (HR / GM / CSO / Finance / Inventory)
 module service  →  Supabase  →  { success, data, meta }
 ```
 
-Cron routes skip the user token. They accept header `x-cron-secret` matching `CRON_SECRET`.
+| Exception | Auth |
+|---|---|
+| Cron jobs | Header `x-cron-secret` matching `CRON_SECRET` (no user token) |
+| Public inventory scan | Unauthenticated read; rate-limited; returns lot or station card for a QR |
 
-Public inventory scan (`GET /api/v1/inventory/public/scan/:token`) is the other unauthenticated read. It returns the lot or station card for a QR, and rate-limits scans.
+---
 
-## Roles
+## 3. Roles
 
-Every person is an employee. Managerial hats are extra roles on the same profile. Super Admin creates the login as Employee only, then assigns hats later. Create ignores any managerial role sent with the person.
+Every person is an **employee**. Managerial hats are extra roles on the same profile. Super Admin creates the login as **Employee only**, then assigns hats later. Create ignores any managerial role sent with the person.
 
 | Code | Home | Owns |
 |---|---|---|
@@ -65,17 +95,19 @@ Every person is an employee. Managerial hats are extra roles on the same profile
 | `CSO` | `/cso/work` | Projects and leads, team week, priorities, insights. Still files personal priorities, daily notes, and PPTs |
 | `FINANCE_MANAGER` | `/finance` | Sales, purchases, expenses, banking, GST, books |
 | `INVENTORY_MANAGER` | `/inventory` | Catalog, lots, prep, plastic, stations, alerts |
-| `SUPER_ADMIN` | `/super-admin` | Accounts, role assignment, directory unlock, audit, HR policy files. No employee self-service |
+| `SUPER_ADMIN` | `/super-admin` | Accounts, role assignment, directory unlock, audit, HR policy files. **No** employee self-service |
 
-`ADMIN` is the old name of General Manager. Do not assign it.
+`ADMIN` is the old name of General Manager. **Do not assign it.**
 
-Who skips the personal work loop (priorities, daily update, weekly PPT): Super Admin, HR, General Manager, Finance, Inventory. CSO stays in the loop even with another hat.
+Who skips the personal work loop (priorities, daily update, weekly PPT): Super Admin, HR, General Manager, Finance, Inventory. **CSO stays in the loop** even with another hat.
 
-Domain checks live in `src/shared/domain-owners.ts`. A guessed URL still returns 403 when the role does not own that desk.
+Domain checks live in `src/shared/domain-owners.ts`. A guessed URL still returns **403** when the role does not own that desk.
 
-## Segments
+---
 
-### 1. Sign-in and account
+## 4. Domain modules
+
+### 4.1 Sign-in and account
 
 ```
 Email + password
@@ -104,9 +136,11 @@ Password reset mail is sent by this API through Brevo. The link uses `PORTAL_PUB
 | Change personal fields | HR asks, Super Admin unlocks that person | `src/modules/employees/edit-requests.ts` |
 | Deactivate | Super Admin | lifecycle on the employee row |
 
-Personal-field edits stay locked until an approved directory edit request is open for that employee. Company, compensation, bank, shift, and leave do not need that unlock. Role assignment does not need it either.
+Personal-field edits stay locked until an approved directory edit request is open for that employee. Company, compensation, bank, shift, and leave do **not** need that unlock. Role assignment does not need it either.
 
-### 2. Leave
+---
+
+### 4.2 Leave
 
 Leave types decide the chain. Each type can require a handover colleague, a project lead, HR, or a combination. An applicant who belongs to an active project with a lead picks that project when the type requires project-lead approval. If they are the lead, that step is already accepted. If the handover person is the lead, those two steps collapse.
 
@@ -144,9 +178,11 @@ Steps written to leave_approvals, in order:
 
 Holidays and working-day settings are HR configuration. General Manager reads holidays and the who’s-out board.
 
-### 3. Work permission (1 hour)
+---
 
-Two uses a month. Each use is 1 hour (60 minutes), at the start of the shift or the end. Pending and approved uses both count toward the 120-minute quota. Rejected or cancelled uses return the day.
+### 4.3 Work permission (1 hour)
+
+Two uses a month. Each use is **1 hour (60 minutes)**, at the start of the shift or the end. Pending and approved uses both count toward the 120-minute quota. Rejected or cancelled uses return the day.
 
 ```
 Employee picks a date + START or END
@@ -163,7 +199,9 @@ PENDING  ──►  HR approve or reject
 
 Code: `src/modules/work-permissions/`.
 
-### 4. Shift change
+---
+
+### 4.4 Shift change
 
 ```
 Employee picks dates + requested shift + project (when they have a lead)
@@ -183,7 +221,9 @@ Attendance import uses the override when it scores that day
 
 Code: `src/modules/shift-changes/`.
 
-### 5. Compensatory work
+---
+
+### 4.5 Compensatory work
 
 An employee asks to work a holiday or week-off and earn COMP leave. Credit happens after the work day is confirmed, inside the annual earn cap.
 
@@ -205,9 +245,11 @@ COMP allocation credited
 
 Status is `PENDING`, `APPROVED`, `REJECTED`, or `CANCELLED`. A second path adjusts an existing approved leave day onto the compensatory balance. Code: `src/modules/comp-off-work/`. Confirmed compensatory dates are removed from LOP when attendance is scored (`compensated-dates.ts`).
 
-### 6. Attendance
+---
 
-There is no in-app punch. The biometric workbook is the clock. The machine runs 9 minutes fast (`PUNCH_CLOCK_SKEW_MINUTES`). Every shift has at least 15 minutes of grace.
+### 4.6 Attendance
+
+There is **no in-app punch**. The biometric workbook is the clock. The machine runs **9 minutes fast** (`PUNCH_CLOCK_SKEW_MINUTES`). Every shift has at least **15 minutes of grace**.
 
 ```
 GM uploads the month’s Excel
@@ -246,7 +288,9 @@ Payroll PUBLISHED ──► that month cannot be re-uploaded
 | Workbook, match, LOP, confirm | `src/modules/attendance/import/` |
 | Shifts and assignments | `src/modules/attendance/shift-service.ts` |
 
-### 7. Payroll
+---
+
+### 4.7 Payroll
 
 HR stores the monthly package (basic, DA, HRA, fuel, incentives, other, and the deduction lines). General Manager calculates a month and publishes it. Employees see a slip only after publish. HR can read published slips.
 
@@ -272,7 +316,9 @@ PUBLISHED      slips visible, attendance month locked
 
 Code: `src/modules/payroll/calc.ts`, `service.ts`, `routes.ts`.
 
-### 8. Work loop
+---
+
+### 4.8 Work loop
 
 Two calendars:
 
@@ -309,7 +355,7 @@ Journal Club PPT (separate file, same week window)
   GM download or email removes the stored file
 ```
 
-People on approved leave are skipped by the Monday reminder. They can submit priorities on any later day that week. There is no Monday cutoff in the API.
+People on approved leave are skipped by the Monday reminder. They can submit priorities on any later day that week. There is **no Monday cutoff** in the API.
 
 Reminders run inside this process every 5 minutes and self-gate on Asia/Kolkata. A missed slot is sent on the next tick. Set `WORK_CRON_ENABLED=false` only when an external cron owns the same routes. Schedule detail: [`docs/cron-ist.md`](docs/cron-ist.md).
 
@@ -327,7 +373,9 @@ Reminders run inside this process every 5 minutes and self-gate on Asia/Kolkata.
 
 Code: `src/modules/work/`, `src/jobs/`.
 
-### 9. Projects
+---
+
+### 4.9 Projects
 
 ```
 CSO creates a project and sets one lead
@@ -342,7 +390,9 @@ route to that lead before HR
 
 Inactive projects drop out of the picker. A lead change is told about leave still waiting on the old lead. Code: `src/modules/work/` project sections and `src/modules/leave/project-lead-approval.ts`.
 
-### 10. Finance
+---
+
+### 4.10 Finance
 
 One company profile, then documents. Number series allocate the next document number. Period lock stops edits in a closed month.
 
@@ -373,7 +423,9 @@ Vendor registration collects GSTIN, addresses, and documents before a vendor is 
 
 Code: `src/modules/finance/`. Operator notes for the GSP: [`../docs/finance_gsp_runbook.md`](../docs/finance_gsp_runbook.md).
 
-### 11. Inventory
+---
+
+### 4.11 Inventory
 
 Stock is a lot with a QR token, or plastic boxes on a station QR. Scanning does not require a portal login when the token is opened on `/scan`.
 
@@ -404,7 +456,9 @@ Lot and plastic stock status: `active`, `depleted`, `void`. Movements are `recei
 
 Alerts (reorder level, use velocity, expiry lead) run on the daily inventory job. Code: `src/modules/inventory/`.
 
-### 12. Grievances, policies, FAQ, notifications
+---
+
+### 4.12 Grievances, policies, FAQ, notifications
 
 ```
 Grievance
@@ -427,7 +481,9 @@ Notification
 
 Mail bodies put links as plain text so Brevo click-tracking does not rewrite them.
 
-## Layout
+---
+
+## 5. Repository layout
 
 | Area | Path |
 |---|---|
@@ -441,10 +497,12 @@ Mail bodies put links as plain text so Brevo click-tracking does not rewrite the
 | Modules | `src/modules/<segment>/` |
 | Cron routes and scheduler | `src/jobs/` |
 | SQL migrations | `supabase/migrations/` |
-| One-off data fixes | `supabase/one-off/` (do not re-run as schema) |
+| One-off data fixes | `supabase/one-off/` (**do not** re-run as schema) |
 | Seed | `scripts/seed-users.ts`, `scripts/SEED.md` |
 
-## Setup
+---
+
+## 6. Local setup
 
 ```bash
 cd "HR Portal/Backend"
@@ -457,16 +515,11 @@ npm run dev           # http://127.0.0.1:3001
 
 `GET /health` returns `supabaseConfigured`. The web app expects this process on `NEXT_PUBLIC_API_URL` (default `http://localhost:3001`) and CORS must allow the web origin.
 
-## Verify
+---
 
-```bash
-npm run typecheck
-npm run test
-```
+## 7. Environment variables
 
-## Environment
-
-Server-only. Never copy these into the Client or into a `NEXT_PUBLIC_` variable.
+**Server-only.** Never copy these into the Client or into a `NEXT_PUBLIC_` variable.
 
 ```bash
 PORT=3001
@@ -488,6 +541,21 @@ VAPID_SUBJECT=mailto:hr@yourcompany.com
 
 Finance GSP, GSTIN lookup, payment gateway, and bank-feed keys are optional. `FINANCE_GSP_MODE` defaults to `sandbox`, which does not call the live IRP. The full list is in `src/config/env.ts` and `.env.example`.
 
-## Deliberately separate
+---
 
-The web app (`../Client`) holds the anon Supabase key and the screens. This API holds the service role. Inventory QR pages are the only public data read. Mobile shells live in `../Mobile` and call the same `/api/v1` routes.
+## 8. Verify
+
+```bash
+npm run typecheck
+npm run test
+```
+
+---
+
+## 9. Boundaries
+
+| This API | Not this API |
+|---|---|
+| Service role, all writes, policy math | Anon key / screens (Client) |
+| Cron + Brevo + VAPID | Mobile shells (`../Mobile` — same `/api/v1` routes) |
+| Inventory QR public read | Marketing site (`../../30MGenomics`) |

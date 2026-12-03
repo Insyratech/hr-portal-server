@@ -15,7 +15,7 @@ export const PRE_ERP_FINANCIAL_YEAR = '2026-27';
 export const PRE_ERP_RAW_SLIPS: RawPreErpSlip[] = [
   // —— Badur Chakritha (30M) ——
   {
-    employeeCode: '2026008',
+    employeeCode: '20260008',
     employeeName: 'Badur Chakritha',
     employer: 'thirty_m',
     periodStart: '2026-03-23',
@@ -26,7 +26,7 @@ export const PRE_ERP_RAW_SLIPS: RawPreErpSlip[] = [
     sourceNote: 'Mar 23–31 intern (pure March → excluded from FY)',
   },
   {
-    employeeCode: '2026008',
+    employeeCode: '20260008',
     employeeName: 'Badur Chakritha',
     employer: 'thirty_m',
     periodStart: '2026-04-01',
@@ -37,7 +37,7 @@ export const PRE_ERP_RAW_SLIPS: RawPreErpSlip[] = [
     sourceNote: 'Apr 2026 intern fellowship',
   },
   {
-    employeeCode: '2026008',
+    employeeCode: '20260008',
     employeeName: 'Badur Chakritha',
     employer: 'thirty_m',
     periodStart: '2026-05-01',
@@ -49,7 +49,7 @@ export const PRE_ERP_RAW_SLIPS: RawPreErpSlip[] = [
     sourceNote: 'May 2026 intern fellowship',
   },
   {
-    employeeCode: '2026008',
+    employeeCode: '20260008',
     employeeName: 'Badur Chakritha',
     employer: 'thirty_m',
     periodStart: '2026-06-01',
@@ -66,7 +66,7 @@ export const PRE_ERP_RAW_SLIPS: RawPreErpSlip[] = [
     sourceNote: 'Jun 2026 FT',
   },
   {
-    employeeCode: '2026008',
+    employeeCode: '20260008',
     employeeName: 'Badur Chakritha',
     employer: 'thirty_m',
     periodStart: '2026-07-01',
@@ -82,7 +82,7 @@ export const PRE_ERP_RAW_SLIPS: RawPreErpSlip[] = [
     sourceNote: 'Jul 2026 FT',
   },
   {
-    employeeCode: '2026008',
+    employeeCode: '20260008',
     employeeName: 'Badur Chakritha',
     employer: 'thirty_m',
     periodStart: '2026-08-01',
@@ -301,8 +301,8 @@ export const PRE_ERP_RAW_SLIPS: RawPreErpSlip[] = [
 
   // —— V. Raghava Raju (30M intern Apr; left then rejoined Sep in ERP) ——
   {
-    employeeCode: '20250021',
-    employeeName: 'V. Raghava Raju',
+    employeeCode: '20250020',
+    employeeName: 'Vengalaraju Raghavaraju',
     employer: 'thirty_m',
     periodStart: '2026-03-26',
     periodEnd: '2026-04-18',
@@ -404,7 +404,7 @@ export const PRE_ERP_RAW_SLIPS: RawPreErpSlip[] = [
 
   // —— Vengalaraju Naveen Kumar (Insyra) ——
   {
-    employeeCode: '20250018',
+    employeeCode: 'ID20250018',
     employeeName: 'Vengalaraju Naveen Kumar',
     employer: 'insyra',
     periodStart: '2026-03-26',
@@ -420,7 +420,7 @@ export const PRE_ERP_RAW_SLIPS: RawPreErpSlip[] = [
     sourceNote: 'Mar 26–Apr 30 FT (prorated into Apr; 36 days)',
   },
   {
-    employeeCode: '20250018',
+    employeeCode: 'ID20250018',
     employeeName: 'Vengalaraju Naveen Kumar',
     employer: 'insyra',
     periodStart: '2026-05-01',
@@ -436,7 +436,7 @@ export const PRE_ERP_RAW_SLIPS: RawPreErpSlip[] = [
     sourceNote: 'May 2026 FT',
   },
   {
-    employeeCode: '20250018',
+    employeeCode: 'ID20250018',
     employeeName: 'Vengalaraju Naveen Kumar',
     employer: 'insyra',
     periodStart: '2026-06-01',
@@ -451,7 +451,7 @@ export const PRE_ERP_RAW_SLIPS: RawPreErpSlip[] = [
     sourceNote: 'Jun 2026 FT',
   },
   {
-    employeeCode: '20250018',
+    employeeCode: 'ID20250018',
     employeeName: 'Vengalaraju Naveen Kumar',
     employer: 'insyra',
     periodStart: '2026-07-01',
@@ -466,7 +466,7 @@ export const PRE_ERP_RAW_SLIPS: RawPreErpSlip[] = [
     sourceNote: 'Jul 2026 FT',
   },
   {
-    employeeCode: '20250018',
+    employeeCode: 'ID20250018',
     employeeName: 'Vengalaraju Naveen Kumar',
     employer: 'insyra',
     periodStart: '2026-08-01',
@@ -485,7 +485,7 @@ export const PRE_ERP_RAW_SLIPS: RawPreErpSlip[] = [
   // —— Sandip Kumar Yadav (Insyra) ——
   {
     // Printed label Mar26–Apr30 but Total Days 30 and full-month amounts → treat as April.
-    employeeCode: '2025009',
+    employeeCode: 'ID2025009',
     employeeName: 'Sandip Kumar Yadav',
     employer: 'insyra',
     periodStart: '2026-04-01',
@@ -500,7 +500,7 @@ export const PRE_ERP_RAW_SLIPS: RawPreErpSlip[] = [
     sourceNote: 'Apr 2026 FT (slip labeled Mar26–Apr30, 30 days)',
   },
   {
-    employeeCode: '2025009',
+    employeeCode: 'ID2025009',
     employeeName: 'Sandip Kumar Yadav',
     employer: 'insyra',
     periodStart: '2026-03-26',
@@ -516,7 +516,7 @@ export const PRE_ERP_RAW_SLIPS: RawPreErpSlip[] = [
     sourceNote: 'Mar 26–31 FT (pure March → excluded from FY)',
   },
   {
-    employeeCode: '2025009',
+    employeeCode: 'ID2025009',
     employeeName: 'Sandip Kumar Yadav',
     employer: 'insyra',
     periodStart: '2026-05-01',
@@ -533,7 +533,7 @@ export const PRE_ERP_RAW_SLIPS: RawPreErpSlip[] = [
     sourceNote: 'May 2026 FT + Other(Bonus) 5000',
   },
   {
-    employeeCode: '2025009',
+    employeeCode: 'ID2025009',
     employeeName: 'Sandip Kumar Yadav',
     employer: 'insyra',
     periodStart: '2026-06-01',
@@ -548,7 +548,7 @@ export const PRE_ERP_RAW_SLIPS: RawPreErpSlip[] = [
     sourceNote: 'Jun 2026 FT',
   },
   {
-    employeeCode: '2025009',
+    employeeCode: 'ID2025009',
     employeeName: 'Sandip Kumar Yadav',
     employer: 'insyra',
     periodStart: '2026-07-01',
@@ -563,7 +563,7 @@ export const PRE_ERP_RAW_SLIPS: RawPreErpSlip[] = [
     sourceNote: 'Jul 2026 FT',
   },
   {
-    employeeCode: '2025009',
+    employeeCode: 'ID2025009',
     employeeName: 'Sandip Kumar Yadav',
     employer: 'insyra',
     periodStart: '2026-08-01',

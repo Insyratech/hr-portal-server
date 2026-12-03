@@ -252,150 +252,10 @@ insert into public.payroll_pre_erp_months (
   basic, da, hra, fuel, incentives, other_earnings,
   professional_tax, tds, employee_welfare, kpi, other_deductions, lop_amount, gross, source_note
 ) values (
-  '20250018', '2026-27', '2026-04', 'insyra', true,
-  14293.33, 5717.5, 7146.67, 2144.17, 0, 0,
-  166.67, 0, 416.67, 0, 0, 830, 29301.67,
-  'Vengalaraju Naveen Kumar: Mar 26–Apr 30 FT (prorated into Apr; 36 days)'
-)
-on conflict (employee_code, period, employer) do update set
-  include_in_ytd = excluded.include_in_ytd,
-  basic = excluded.basic,
-  da = excluded.da,
-  hra = excluded.hra,
-  fuel = excluded.fuel,
-  incentives = excluded.incentives,
-  other_earnings = excluded.other_earnings,
-  professional_tax = excluded.professional_tax,
-  tds = excluded.tds,
-  employee_welfare = excluded.employee_welfare,
-  kpi = excluded.kpi,
-  other_deductions = excluded.other_deductions,
-  lop_amount = excluded.lop_amount,
-  gross = excluded.gross,
-  source_note = excluded.source_note,
-  updated_at = now();
-
-insert into public.payroll_pre_erp_months (
-  employee_code, financial_year, period, employer, include_in_ytd,
-  basic, da, hra, fuel, incentives, other_earnings,
-  professional_tax, tds, employee_welfare, kpi, other_deductions, lop_amount, gross, source_note
-) values (
-  '20250018', '2026-27', '2026-05', 'insyra', true,
-  14293, 5717, 7147, 2144, 0, 0,
-  200, 0, 500, 0, 0, 2903, 29301,
-  'Vengalaraju Naveen Kumar: May 2026 FT'
-)
-on conflict (employee_code, period, employer) do update set
-  include_in_ytd = excluded.include_in_ytd,
-  basic = excluded.basic,
-  da = excluded.da,
-  hra = excluded.hra,
-  fuel = excluded.fuel,
-  incentives = excluded.incentives,
-  other_earnings = excluded.other_earnings,
-  professional_tax = excluded.professional_tax,
-  tds = excluded.tds,
-  employee_welfare = excluded.employee_welfare,
-  kpi = excluded.kpi,
-  other_deductions = excluded.other_deductions,
-  lop_amount = excluded.lop_amount,
-  gross = excluded.gross,
-  source_note = excluded.source_note,
-  updated_at = now();
-
-insert into public.payroll_pre_erp_months (
-  employee_code, financial_year, period, employer, include_in_ytd,
-  basic, da, hra, fuel, incentives, other_earnings,
-  professional_tax, tds, employee_welfare, kpi, other_deductions, lop_amount, gross, source_note
-) values (
-  '20250018', '2026-27', '2026-06', 'insyra', true,
-  14293, 5717, 7147, 2144, 0, 0,
-  200, 0, 500, 0, 0, 0, 29301,
-  'Vengalaraju Naveen Kumar: Jun 2026 FT'
-)
-on conflict (employee_code, period, employer) do update set
-  include_in_ytd = excluded.include_in_ytd,
-  basic = excluded.basic,
-  da = excluded.da,
-  hra = excluded.hra,
-  fuel = excluded.fuel,
-  incentives = excluded.incentives,
-  other_earnings = excluded.other_earnings,
-  professional_tax = excluded.professional_tax,
-  tds = excluded.tds,
-  employee_welfare = excluded.employee_welfare,
-  kpi = excluded.kpi,
-  other_deductions = excluded.other_deductions,
-  lop_amount = excluded.lop_amount,
-  gross = excluded.gross,
-  source_note = excluded.source_note,
-  updated_at = now();
-
-insert into public.payroll_pre_erp_months (
-  employee_code, financial_year, period, employer, include_in_ytd,
-  basic, da, hra, fuel, incentives, other_earnings,
-  professional_tax, tds, employee_welfare, kpi, other_deductions, lop_amount, gross, source_note
-) values (
-  '20250018', '2026-27', '2026-07', 'insyra', true,
-  14293, 5717, 7147, 2144, 0, 0,
-  200, 0, 500, 0, 0, 0, 29301,
-  'Vengalaraju Naveen Kumar: Jul 2026 FT'
-)
-on conflict (employee_code, period, employer) do update set
-  include_in_ytd = excluded.include_in_ytd,
-  basic = excluded.basic,
-  da = excluded.da,
-  hra = excluded.hra,
-  fuel = excluded.fuel,
-  incentives = excluded.incentives,
-  other_earnings = excluded.other_earnings,
-  professional_tax = excluded.professional_tax,
-  tds = excluded.tds,
-  employee_welfare = excluded.employee_welfare,
-  kpi = excluded.kpi,
-  other_deductions = excluded.other_deductions,
-  lop_amount = excluded.lop_amount,
-  gross = excluded.gross,
-  source_note = excluded.source_note,
-  updated_at = now();
-
-insert into public.payroll_pre_erp_months (
-  employee_code, financial_year, period, employer, include_in_ytd,
-  basic, da, hra, fuel, incentives, other_earnings,
-  professional_tax, tds, employee_welfare, kpi, other_deductions, lop_amount, gross, source_note
-) values (
-  '20250018', '2026-27', '2026-08', 'insyra', true,
-  14293, 5717, 7147, 2144, 0, 0,
-  200, 0, 500, 0, 0, 968, 29301,
-  'Vengalaraju Naveen Kumar: Aug 2026 FT'
-)
-on conflict (employee_code, period, employer) do update set
-  include_in_ytd = excluded.include_in_ytd,
-  basic = excluded.basic,
-  da = excluded.da,
-  hra = excluded.hra,
-  fuel = excluded.fuel,
-  incentives = excluded.incentives,
-  other_earnings = excluded.other_earnings,
-  professional_tax = excluded.professional_tax,
-  tds = excluded.tds,
-  employee_welfare = excluded.employee_welfare,
-  kpi = excluded.kpi,
-  other_deductions = excluded.other_deductions,
-  lop_amount = excluded.lop_amount,
-  gross = excluded.gross,
-  source_note = excluded.source_note,
-  updated_at = now();
-
-insert into public.payroll_pre_erp_months (
-  employee_code, financial_year, period, employer, include_in_ytd,
-  basic, da, hra, fuel, incentives, other_earnings,
-  professional_tax, tds, employee_welfare, kpi, other_deductions, lop_amount, gross, source_note
-) values (
-  '20250021', '2026-27', '2026-04', 'thirty_m', true,
+  '20250020', '2026-27', '2026-04', 'thirty_m', true,
   0, 0, 0, 0, 0, 5700,
   0, 0, 375, 0, 0, 0, 5700,
-  'V. Raghava Raju: Mar 26–Apr 18 fellowship (prorated into Apr; 24 calendar days)'
+  'Vengalaraju Raghavaraju: Mar 26–Apr 18 fellowship (prorated into Apr; 24 calendar days)'
 )
 on conflict (employee_code, period, employer) do update set
   include_in_ytd = excluded.include_in_ytd,
@@ -420,10 +280,10 @@ insert into public.payroll_pre_erp_months (
   basic, da, hra, fuel, incentives, other_earnings,
   professional_tax, tds, employee_welfare, kpi, other_deductions, lop_amount, gross, source_note
 ) values (
-  '2025009', '2026-27', '2026-04', 'insyra', true,
-  25025, 10010, 12513, 3754, 0, 0,
-  200, 0, 500, 0, 0, 0, 51302,
-  'Sandip Kumar Yadav: Apr 2026 FT (slip labeled Mar26–Apr30, 30 days)'
+  '20260008', '2026-27', '2026-04', 'thirty_m', true,
+  0, 0, 0, 0, 0, 9500,
+  0, 0, 500, 0, 0, 0, 9500,
+  'Badur Chakritha: Apr 2026 intern fellowship'
 )
 on conflict (employee_code, period, employer) do update set
   include_in_ytd = excluded.include_in_ytd,
@@ -448,10 +308,10 @@ insert into public.payroll_pre_erp_months (
   basic, da, hra, fuel, incentives, other_earnings,
   professional_tax, tds, employee_welfare, kpi, other_deductions, lop_amount, gross, source_note
 ) values (
-  '2025009', '2026-27', '2026-05', 'insyra', true,
-  25025, 10010, 12513, 3754, 0, 5000,
-  200, 0, 500, 0, 0, 0, 56302,
-  'Sandip Kumar Yadav: May 2026 FT + Other(Bonus) 5000'
+  '20260008', '2026-27', '2026-05', 'thirty_m', true,
+  0, 0, 0, 0, 0, 9500,
+  0, 0, 500, 0, 0, 1613, 9500,
+  'Badur Chakritha: May 2026 intern fellowship'
 )
 on conflict (employee_code, period, employer) do update set
   include_in_ytd = excluded.include_in_ytd,
@@ -476,10 +336,10 @@ insert into public.payroll_pre_erp_months (
   basic, da, hra, fuel, incentives, other_earnings,
   professional_tax, tds, employee_welfare, kpi, other_deductions, lop_amount, gross, source_note
 ) values (
-  '2025009', '2026-27', '2026-06', 'insyra', true,
-  25025, 10010, 12513, 3754, 0, 0,
-  200, 0, 500, 0, 0, 0, 51302,
-  'Sandip Kumar Yadav: Jun 2026 FT'
+  '20260008', '2026-27', '2026-06', 'thirty_m', true,
+  10390, 4156, 5195, 1559, 1295, 0,
+  200, 0, 500, 0, 0, 3667, 22595,
+  'Badur Chakritha: Jun 2026 FT'
 )
 on conflict (employee_code, period, employer) do update set
   include_in_ytd = excluded.include_in_ytd,
@@ -504,10 +364,10 @@ insert into public.payroll_pre_erp_months (
   basic, da, hra, fuel, incentives, other_earnings,
   professional_tax, tds, employee_welfare, kpi, other_deductions, lop_amount, gross, source_note
 ) values (
-  '2025009', '2026-27', '2026-07', 'insyra', true,
-  25025, 10010, 12513, 3754, 0, 0,
-  200, 0, 500, 0, 0, 0, 51302,
-  'Sandip Kumar Yadav: Jul 2026 FT'
+  '20260008', '2026-27', '2026-07', 'thirty_m', true,
+  10390, 4156, 5195, 1559, 1120, 0,
+  200, 0, 500, 0, 0, 0, 22420,
+  'Badur Chakritha: Jul 2026 FT'
 )
 on conflict (employee_code, period, employer) do update set
   include_in_ytd = excluded.include_in_ytd,
@@ -532,10 +392,10 @@ insert into public.payroll_pre_erp_months (
   basic, da, hra, fuel, incentives, other_earnings,
   professional_tax, tds, employee_welfare, kpi, other_deductions, lop_amount, gross, source_note
 ) values (
-  '2025009', '2026-27', '2026-08', 'insyra', true,
-  25025, 10010, 12513, 3754, 0, 0,
-  200, 0, 500, 0, 0, 0, 51302,
-  'Sandip Kumar Yadav: Aug 2026 FT'
+  '20260008', '2026-27', '2026-08', 'thirty_m', true,
+  10390, 4156, 5195, 1559, 140, 0,
+  200, 0, 500, 0, 0, 4258, 21440,
+  'Badur Chakritha: Aug 2026 FT'
 )
 on conflict (employee_code, period, employer) do update set
   include_in_ytd = excluded.include_in_ytd,
@@ -868,10 +728,10 @@ insert into public.payroll_pre_erp_months (
   basic, da, hra, fuel, incentives, other_earnings,
   professional_tax, tds, employee_welfare, kpi, other_deductions, lop_amount, gross, source_note
 ) values (
-  '2026008', '2026-27', '2026-04', 'thirty_m', true,
-  0, 0, 0, 0, 0, 9500,
-  0, 0, 500, 0, 0, 0, 9500,
-  'Badur Chakritha: Apr 2026 intern fellowship'
+  'ID20250018', '2026-27', '2026-04', 'insyra', true,
+  14293.33, 5717.5, 7146.67, 2144.17, 0, 0,
+  166.67, 0, 416.67, 0, 0, 830, 29301.67,
+  'Vengalaraju Naveen Kumar: Mar 26–Apr 30 FT (prorated into Apr; 36 days)'
 )
 on conflict (employee_code, period, employer) do update set
   include_in_ytd = excluded.include_in_ytd,
@@ -896,10 +756,10 @@ insert into public.payroll_pre_erp_months (
   basic, da, hra, fuel, incentives, other_earnings,
   professional_tax, tds, employee_welfare, kpi, other_deductions, lop_amount, gross, source_note
 ) values (
-  '2026008', '2026-27', '2026-05', 'thirty_m', true,
-  0, 0, 0, 0, 0, 9500,
-  0, 0, 500, 0, 0, 1613, 9500,
-  'Badur Chakritha: May 2026 intern fellowship'
+  'ID20250018', '2026-27', '2026-05', 'insyra', true,
+  14293, 5717, 7147, 2144, 0, 0,
+  200, 0, 500, 0, 0, 2903, 29301,
+  'Vengalaraju Naveen Kumar: May 2026 FT'
 )
 on conflict (employee_code, period, employer) do update set
   include_in_ytd = excluded.include_in_ytd,
@@ -924,10 +784,10 @@ insert into public.payroll_pre_erp_months (
   basic, da, hra, fuel, incentives, other_earnings,
   professional_tax, tds, employee_welfare, kpi, other_deductions, lop_amount, gross, source_note
 ) values (
-  '2026008', '2026-27', '2026-06', 'thirty_m', true,
-  10390, 4156, 5195, 1559, 1295, 0,
-  200, 0, 500, 0, 0, 3667, 22595,
-  'Badur Chakritha: Jun 2026 FT'
+  'ID20250018', '2026-27', '2026-06', 'insyra', true,
+  14293, 5717, 7147, 2144, 0, 0,
+  200, 0, 500, 0, 0, 0, 29301,
+  'Vengalaraju Naveen Kumar: Jun 2026 FT'
 )
 on conflict (employee_code, period, employer) do update set
   include_in_ytd = excluded.include_in_ytd,
@@ -952,10 +812,10 @@ insert into public.payroll_pre_erp_months (
   basic, da, hra, fuel, incentives, other_earnings,
   professional_tax, tds, employee_welfare, kpi, other_deductions, lop_amount, gross, source_note
 ) values (
-  '2026008', '2026-27', '2026-07', 'thirty_m', true,
-  10390, 4156, 5195, 1559, 1120, 0,
-  200, 0, 500, 0, 0, 0, 22420,
-  'Badur Chakritha: Jul 2026 FT'
+  'ID20250018', '2026-27', '2026-07', 'insyra', true,
+  14293, 5717, 7147, 2144, 0, 0,
+  200, 0, 500, 0, 0, 0, 29301,
+  'Vengalaraju Naveen Kumar: Jul 2026 FT'
 )
 on conflict (employee_code, period, employer) do update set
   include_in_ytd = excluded.include_in_ytd,
@@ -980,10 +840,150 @@ insert into public.payroll_pre_erp_months (
   basic, da, hra, fuel, incentives, other_earnings,
   professional_tax, tds, employee_welfare, kpi, other_deductions, lop_amount, gross, source_note
 ) values (
-  '2026008', '2026-27', '2026-08', 'thirty_m', true,
-  10390, 4156, 5195, 1559, 140, 0,
-  200, 0, 500, 0, 0, 4258, 21440,
-  'Badur Chakritha: Aug 2026 FT'
+  'ID20250018', '2026-27', '2026-08', 'insyra', true,
+  14293, 5717, 7147, 2144, 0, 0,
+  200, 0, 500, 0, 0, 968, 29301,
+  'Vengalaraju Naveen Kumar: Aug 2026 FT'
+)
+on conflict (employee_code, period, employer) do update set
+  include_in_ytd = excluded.include_in_ytd,
+  basic = excluded.basic,
+  da = excluded.da,
+  hra = excluded.hra,
+  fuel = excluded.fuel,
+  incentives = excluded.incentives,
+  other_earnings = excluded.other_earnings,
+  professional_tax = excluded.professional_tax,
+  tds = excluded.tds,
+  employee_welfare = excluded.employee_welfare,
+  kpi = excluded.kpi,
+  other_deductions = excluded.other_deductions,
+  lop_amount = excluded.lop_amount,
+  gross = excluded.gross,
+  source_note = excluded.source_note,
+  updated_at = now();
+
+insert into public.payroll_pre_erp_months (
+  employee_code, financial_year, period, employer, include_in_ytd,
+  basic, da, hra, fuel, incentives, other_earnings,
+  professional_tax, tds, employee_welfare, kpi, other_deductions, lop_amount, gross, source_note
+) values (
+  'ID2025009', '2026-27', '2026-04', 'insyra', true,
+  25025, 10010, 12513, 3754, 0, 0,
+  200, 0, 500, 0, 0, 0, 51302,
+  'Sandip Kumar Yadav: Apr 2026 FT (slip labeled Mar26–Apr30, 30 days)'
+)
+on conflict (employee_code, period, employer) do update set
+  include_in_ytd = excluded.include_in_ytd,
+  basic = excluded.basic,
+  da = excluded.da,
+  hra = excluded.hra,
+  fuel = excluded.fuel,
+  incentives = excluded.incentives,
+  other_earnings = excluded.other_earnings,
+  professional_tax = excluded.professional_tax,
+  tds = excluded.tds,
+  employee_welfare = excluded.employee_welfare,
+  kpi = excluded.kpi,
+  other_deductions = excluded.other_deductions,
+  lop_amount = excluded.lop_amount,
+  gross = excluded.gross,
+  source_note = excluded.source_note,
+  updated_at = now();
+
+insert into public.payroll_pre_erp_months (
+  employee_code, financial_year, period, employer, include_in_ytd,
+  basic, da, hra, fuel, incentives, other_earnings,
+  professional_tax, tds, employee_welfare, kpi, other_deductions, lop_amount, gross, source_note
+) values (
+  'ID2025009', '2026-27', '2026-05', 'insyra', true,
+  25025, 10010, 12513, 3754, 0, 5000,
+  200, 0, 500, 0, 0, 0, 56302,
+  'Sandip Kumar Yadav: May 2026 FT + Other(Bonus) 5000'
+)
+on conflict (employee_code, period, employer) do update set
+  include_in_ytd = excluded.include_in_ytd,
+  basic = excluded.basic,
+  da = excluded.da,
+  hra = excluded.hra,
+  fuel = excluded.fuel,
+  incentives = excluded.incentives,
+  other_earnings = excluded.other_earnings,
+  professional_tax = excluded.professional_tax,
+  tds = excluded.tds,
+  employee_welfare = excluded.employee_welfare,
+  kpi = excluded.kpi,
+  other_deductions = excluded.other_deductions,
+  lop_amount = excluded.lop_amount,
+  gross = excluded.gross,
+  source_note = excluded.source_note,
+  updated_at = now();
+
+insert into public.payroll_pre_erp_months (
+  employee_code, financial_year, period, employer, include_in_ytd,
+  basic, da, hra, fuel, incentives, other_earnings,
+  professional_tax, tds, employee_welfare, kpi, other_deductions, lop_amount, gross, source_note
+) values (
+  'ID2025009', '2026-27', '2026-06', 'insyra', true,
+  25025, 10010, 12513, 3754, 0, 0,
+  200, 0, 500, 0, 0, 0, 51302,
+  'Sandip Kumar Yadav: Jun 2026 FT'
+)
+on conflict (employee_code, period, employer) do update set
+  include_in_ytd = excluded.include_in_ytd,
+  basic = excluded.basic,
+  da = excluded.da,
+  hra = excluded.hra,
+  fuel = excluded.fuel,
+  incentives = excluded.incentives,
+  other_earnings = excluded.other_earnings,
+  professional_tax = excluded.professional_tax,
+  tds = excluded.tds,
+  employee_welfare = excluded.employee_welfare,
+  kpi = excluded.kpi,
+  other_deductions = excluded.other_deductions,
+  lop_amount = excluded.lop_amount,
+  gross = excluded.gross,
+  source_note = excluded.source_note,
+  updated_at = now();
+
+insert into public.payroll_pre_erp_months (
+  employee_code, financial_year, period, employer, include_in_ytd,
+  basic, da, hra, fuel, incentives, other_earnings,
+  professional_tax, tds, employee_welfare, kpi, other_deductions, lop_amount, gross, source_note
+) values (
+  'ID2025009', '2026-27', '2026-07', 'insyra', true,
+  25025, 10010, 12513, 3754, 0, 0,
+  200, 0, 500, 0, 0, 0, 51302,
+  'Sandip Kumar Yadav: Jul 2026 FT'
+)
+on conflict (employee_code, period, employer) do update set
+  include_in_ytd = excluded.include_in_ytd,
+  basic = excluded.basic,
+  da = excluded.da,
+  hra = excluded.hra,
+  fuel = excluded.fuel,
+  incentives = excluded.incentives,
+  other_earnings = excluded.other_earnings,
+  professional_tax = excluded.professional_tax,
+  tds = excluded.tds,
+  employee_welfare = excluded.employee_welfare,
+  kpi = excluded.kpi,
+  other_deductions = excluded.other_deductions,
+  lop_amount = excluded.lop_amount,
+  gross = excluded.gross,
+  source_note = excluded.source_note,
+  updated_at = now();
+
+insert into public.payroll_pre_erp_months (
+  employee_code, financial_year, period, employer, include_in_ytd,
+  basic, da, hra, fuel, incentives, other_earnings,
+  professional_tax, tds, employee_welfare, kpi, other_deductions, lop_amount, gross, source_note
+) values (
+  'ID2025009', '2026-27', '2026-08', 'insyra', true,
+  25025, 10010, 12513, 3754, 0, 0,
+  200, 0, 500, 0, 0, 0, 51302,
+  'Sandip Kumar Yadav: Aug 2026 FT'
 )
 on conflict (employee_code, period, employer) do update set
   include_in_ytd = excluded.include_in_ytd,
