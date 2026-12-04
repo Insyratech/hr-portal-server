@@ -49,7 +49,7 @@ function snapshot(
 }
 
 describe('buildNewRegimeSlipSnapshot new structure', () => {
-  it('renders Basic / HRA / Special / Other / Bonus lines and no KPI or DA/Fuel', () => {
+  it('renders Basic / HRA / Special / Other / Incentive lines and no KPI or DA/Fuel', () => {
     const compensation = applyNewStructureFromLegacy(legacy);
     const snap = snapshot(compensation);
     expect(snap.earnings.map((line) => line.label)).toEqual([
@@ -57,12 +57,12 @@ describe('buildNewRegimeSlipSnapshot new structure', () => {
       'HRA',
       'Special Allowance',
       'Other Allowance',
-      'Bonus / Variable',
+      'Incentive/Variable Pay',
     ]);
     expect(snap.earnings.find((l) => l.label === 'Basic')?.amount).toBe(8_800);
     expect(snap.earnings.find((l) => l.label === 'HRA')?.amount).toBe(4_400);
     expect(snap.earnings.find((l) => l.label === 'Special Allowance')?.amount).toBe(4_400);
-    expect(snap.earnings.find((l) => l.label === 'Bonus / Variable')?.amount).toBe(4_400);
+    expect(snap.earnings.find((l) => l.label === 'Incentive/Variable Pay')?.amount).toBe(4_400);
     expect(snap.deductions.map((line) => line.label)).toEqual([
       'PF Employee',
       'Professional tax',
@@ -75,7 +75,7 @@ describe('buildNewRegimeSlipSnapshot new structure', () => {
     expect(snap.tdsSource).toBe('computed');
   });
 
-  it('folds prior DA+Fuel into Special YTD and prior incentives into Bonus YTD', () => {
+  it('folds prior DA+Fuel into Special YTD and prior incentives into Incentive YTD', () => {
     const compensation = applyNewStructureFromLegacy(legacy);
     const snap = snapshot(compensation, [
       {
@@ -98,7 +98,7 @@ describe('buildNewRegimeSlipSnapshot new structure', () => {
     expect(snap.earnings.find((l) => l.label === 'Special Allowance')?.ytd).toBe(
       4_400 + 1_650 + 4_400,
     );
-    expect(snap.earnings.find((l) => l.label === 'Bonus / Variable')?.ytd).toBe(2_000 + 4_400);
+    expect(snap.earnings.find((l) => l.label === 'Incentive/Variable Pay')?.ytd).toBe(2_000 + 4_400);
     expect(snap.earnings.find((l) => l.label === 'Other Allowance')?.ytd).toBe(100);
     expect(snap.earnings.find((l) => l.label === 'Basic')?.ytd).toBe(11_000 + 8_800);
   });

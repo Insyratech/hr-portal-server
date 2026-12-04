@@ -1,6 +1,6 @@
 /**
  * Build frozen new-regime slip display payload at payroll calculate time.
- * New earnings structure (Basic / HRA / Special / Other / Bonus·Variable).
+ * New earnings structure (Basic / HRA / Special / Other / Incentive/Variable Pay).
  * TDS defaults to computed new-regime rebate math; optional manual override supported.
  */
 
@@ -122,7 +122,7 @@ export function buildNewRegimeSlipSnapshot(input: {
   const displayYtd = remapYtdToNewStructure(ytd);
 
   const c = input.compensation;
-  // Fixed monthly for forward projection excludes Bonus/Variable (not projected).
+  // Fixed monthly for forward projection excludes Incentive/Variable Pay (not projected).
   const fixedMonthly = roundMoney(c.basic + c.da + c.hra + c.fuel + c.other);
   const thisMonthEarnings = roundMoney(grossPay(c) - input.lopAmount);
   const annualGrossSalary = projectAnnualGrossSalary({
@@ -154,7 +154,7 @@ export function buildNewRegimeSlipSnapshot(input: {
     line('HRA', c.hra, roundMoney(displayYtd.hra + c.hra)),
     line('Special Allowance', specialThisMonth, roundMoney(displayYtd.specialAllowance + specialThisMonth)),
     line('Other Allowance', c.other, roundMoney(displayYtd.otherAllowance + c.other)),
-    line('Bonus / Variable', c.incentives, roundMoney(displayYtd.bonusVariable + c.incentives)),
+    line('Incentive/Variable Pay', c.incentives, roundMoney(displayYtd.bonusVariable + c.incentives)),
   ];
 
   const deductions: RegimeSlipLine[] = [

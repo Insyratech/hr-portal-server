@@ -479,7 +479,7 @@ export function createPayrollPlaygroundService(supabase: SupabaseClient) {
         ),
         line('Other Allowance', compensation.other, roundMoney(displayYtd.otherAllowance + compensation.other)),
         line(
-          'Bonus / Variable',
+          'Incentive/Variable Pay',
           compensation.incentives,
           roundMoney(displayYtd.bonusVariable + compensation.incentives),
         ),

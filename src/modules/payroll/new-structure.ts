@@ -77,7 +77,7 @@ export function applyNewStructureFromLegacy(legacy: CompensationParts): Compensa
 
 export type NewRegimeAdjustment = {
   basic?: number;
-  /** Bonus / Variable — defaults to seeded full 20% when omitted. */
+  /** Incentive/Variable Pay — defaults to seeded full 20% when omitted. */
   incentives?: number;
   /** Other allowance (shift / food). */
   other?: number;
