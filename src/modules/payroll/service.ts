@@ -96,7 +96,9 @@ export function createPayrollService(supabase: SupabaseClient) {
       requireView(actor);
       const publishedOnly = !canManage(actor);
       let query = supabase.from('payroll_runs').select('*').order('period', { ascending: false });
-      if (publishedOnly) query = query.eq('status', 'PUBLISHED');
+      if (publishedOnly) {
+        query = query.in('status', ['PUBLISHED', 'PARTIALLY_PUBLISHED']);
+      }
       const { data, error } = await query;
       if (error) throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load payroll runs.', 500);
       return (data ?? []).map(mapRun);
@@ -129,7 +131,11 @@ export function createPayrollService(supabase: SupabaseClient) {
       requireView(actor);
       const { data: run, error } = await supabase.from('payroll_runs').select('*').eq('id', id).maybeSingle();
       if (error || !run) throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Payroll run not found.', 404);
-      if (!canManage(actor) && run.status !== 'PUBLISHED') {
+      if (
+        !canManage(actor) &&
+        run.status !== 'PUBLISHED' &&
+        run.status !== 'PARTIALLY_PUBLISHED'
+      ) {
         throw new AppError(API_ERROR_CODES.FORBIDDEN, 'Only published payroll is visible.', 403);
       }
       const { data: slips, error: slipError } = await supabase
@@ -139,7 +145,10 @@ export function createPayrollService(supabase: SupabaseClient) {
         .order('company_name')
         .order('employee_name');
       if (slipError) throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load salary slips.', 500);
-      const mapped = await Promise.all((slips ?? []).map((row) => mapSlip(supabase, row, run.period as string)));
+      const visible = canManage(actor)
+        ? (slips ?? [])
+        : (slips ?? []).filter((row) => Boolean(row.published_at));
+      const mapped = await Promise.all(visible.map((row) => mapSlip(supabase, row, run.period as string)));
       const companies = [...new Set(mapped.map((item) => item.companyName))];
       return { run: mapRun(run), companies, slips: mapped };
     },
@@ -150,11 +159,12 @@ export function createPayrollService(supabase: SupabaseClient) {
       const { data: run } = await supabase.from('payroll_runs').select('*').eq('id', slip.run_id).maybeSingle();
       if (!run) throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Payroll run not found.', 404);
 
-      const own = slip.employee_id === actor.employeeId && run.status === 'PUBLISHED';
+      const slipPublished = Boolean(slip.published_at);
+      const own = slip.employee_id === actor.employeeId && slipPublished;
       if (!own && !canView(actor)) {
         throw new AppError(API_ERROR_CODES.FORBIDDEN, 'You cannot view this salary slip.', 403);
       }
-      if (!canManage(actor) && run.status !== 'PUBLISHED') {
+      if (!canManage(actor) && !slipPublished) {
         throw new AppError(API_ERROR_CODES.FORBIDDEN, 'This slip is not published yet.', 403);
       }
       return mapSlip(supabase, slip, run.period as string);
@@ -165,14 +175,11 @@ export function createPayrollService(supabase: SupabaseClient) {
         .from('salary_slips')
         .select('*, payroll_runs (period, status, published_at)')
         .eq('employee_id', actor.employeeId)
+        .not('published_at', 'is', null)
         .order('created_at', { ascending: false });
       if (error) throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load payslips.', 500);
-      const rows = (data ?? []).filter((row) => {
-        const run = firstRel(row.payroll_runs as { status?: string } | { status?: string }[]);
-        return run?.status === 'PUBLISHED';
-      });
       return Promise.all(
-        rows.map(async (row) => {
+        (data ?? []).map(async (row) => {
           const run = firstRel(row.payroll_runs as { period?: string } | { period?: string }[]);
           return mapSlip(supabase, row, run?.period ?? '');
         }),
@@ -199,12 +206,23 @@ export function createPayrollService(supabase: SupabaseClient) {
       const slipFormat = parseSlipFormat(input.slipFormat);
 
       let runId: string;
+      const lockedEmployeeIds = new Set<string>();
       if (existingRun) {
+        const { data: publishedSlips } = await supabase
+          .from('salary_slips')
+          .select('employee_id')
+          .eq('run_id', existingRun.id as string)
+          .not('published_at', 'is', null);
+        for (const row of publishedSlips ?? []) {
+          lockedEmployeeIds.add(row.employee_id as string);
+        }
+
+        const preservePartial = lockedEmployeeIds.size > 0;
         const { data: updated, error } = await supabase
           .from('payroll_runs')
           .update({
             attendance_import_id: imp.id,
-            status: 'DRAFT',
+            status: preservePartial ? 'PARTIALLY_PUBLISHED' : 'DRAFT',
             calculated_at: null,
             calculated_by: actor.employeeId,
             slip_format: slipFormat,
@@ -214,7 +232,15 @@ export function createPayrollService(supabase: SupabaseClient) {
           .single();
         if (error || !updated) throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to reset the payroll run.', 500);
         runId = updated.id as string;
-        await supabase.from('salary_slips').delete().eq('run_id', runId);
+        // Never delete already-published slips; only refresh unpublished rows.
+        const { error: deleteError } = await supabase
+          .from('salary_slips')
+          .delete()
+          .eq('run_id', runId)
+          .is('published_at', null);
+        if (deleteError) {
+          throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to clear unpublished salary slips.', 500);
+        }
       } else {
         const { data: created, error } = await supabase
           .from('payroll_runs')
@@ -259,7 +285,7 @@ export function createPayrollService(supabase: SupabaseClient) {
           supabase
             .from('salary_slips')
             .select(
-              'employee_id, basic, da, hra, fuel, incentives, other_earnings, professional_tax, tds, employee_welfare, kpi, other_deductions, lop_amount, gross, payroll_runs (period, status)',
+              'employee_id, basic, da, hra, fuel, incentives, other_earnings, professional_tax, tds, employee_welfare, kpi, other_deductions, lop_amount, gross, published_at, payroll_runs (period, status)',
             )
             .in('employee_id', employeeIds),
           supabase
@@ -278,7 +304,8 @@ export function createPayrollService(supabase: SupabaseClient) {
           const run = firstRel(
             row.payroll_runs as { period?: string; status?: string } | { period?: string; status?: string }[],
           );
-          if (run?.status !== 'PUBLISHED' || !run.period) continue;
+          const slipPublished = Boolean(row.published_at) || run?.status === 'PUBLISHED';
+          if (!slipPublished || !run?.period) continue;
           const employeeId = row.employee_id as string;
           const list = priorByEmployee.get(employeeId) ?? [];
           list.push({
@@ -322,6 +349,10 @@ export function createPayrollService(supabase: SupabaseClient) {
       }
 
       for (const emp of loaded.employeeRows) {
+        if (lockedEmployeeIds.has(emp.id as string)) {
+          // Already published — leave the live slip untouched.
+          continue;
+        }
         const company = firstRel(emp.companies as { name: string; address: string; logo_storage_path: string | null } | { name: string; address: string; logo_storage_path: string | null }[]);
         const baseCompensation = compByEmployee.get(emp.id as string);
         if (!company) {
@@ -489,10 +520,11 @@ export function createPayrollService(supabase: SupabaseClient) {
         if (error) throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to save salary slips.', 500);
       }
 
+      const nextCalcStatus = lockedEmployeeIds.size > 0 ? 'PARTIALLY_PUBLISHED' : 'CALCULATED';
       const { data: calculated, error: calcError } = await supabase
         .from('payroll_runs')
         .update({
-          status: 'CALCULATED',
+          status: nextCalcStatus,
           calculated_at: new Date().toISOString(),
           calculated_by: actor.employeeId,
           attendance_import_id: imp.id,
@@ -523,32 +555,78 @@ export function createPayrollService(supabase: SupabaseClient) {
       return { ...bundle, skipped };
     },
 
-    async publish(actor: RequestUser, id: string, meta: RequestMeta) {
+    async publish(
+      actor: RequestUser,
+      id: string,
+      meta: RequestMeta,
+      input?: { slipIds?: string[] },
+    ) {
       requireManage(actor);
       const { data: run, error } = await supabase.from('payroll_runs').select('*').eq('id', id).maybeSingle();
       if (error || !run) throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Payroll run not found.', 404);
       if (run.status === 'PUBLISHED') {
-        throw new AppError(API_ERROR_CODES.CONFLICT, 'This payroll run is already published.', 409);
+        throw new AppError(API_ERROR_CODES.CONFLICT, 'This payroll run is already fully published.', 409);
       }
-      if (run.status !== 'CALCULATED') {
+      if (run.status !== 'CALCULATED' && run.status !== 'PARTIALLY_PUBLISHED') {
         throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Calculate payroll before publishing.', 400);
       }
 
-      const { data: published, error: pubError } = await supabase
-        .from('payroll_runs')
+      const { data: allSlips, error: slipsError } = await supabase
+        .from('salary_slips')
+        .select('id, employee_id, published_at')
+        .eq('run_id', id);
+      if (slipsError) throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load salary slips.', 500);
+
+      const requested = input?.slipIds?.filter(Boolean) ?? [];
+      const unpublished = (allSlips ?? []).filter((row) => !row.published_at);
+      if (unpublished.length === 0) {
+        throw new AppError(API_ERROR_CODES.CONFLICT, 'All slips in this run are already published.', 409);
+      }
+
+      let toPublish = unpublished;
+      if (requested.length > 0) {
+        const allowed = new Set(unpublished.map((row) => row.id as string));
+        const selected = requested.filter((slipId) => allowed.has(slipId));
+        if (selected.length === 0) {
+          throw new AppError(
+            API_ERROR_CODES.VALIDATION_ERROR,
+            'Select at least one unpublished slip to publish.',
+            400,
+          );
+        }
+        const selectedSet = new Set(selected);
+        toPublish = unpublished.filter((row) => selectedSet.has(row.id as string));
+      }
+
+      const now = new Date().toISOString();
+      const publishIds = toPublish.map((row) => row.id as string);
+      const { error: slipPubError } = await supabase
+        .from('salary_slips')
         .update({
-          status: 'PUBLISHED',
-          published_at: new Date().toISOString(),
+          published_at: now,
           published_by: actor.employeeId,
         })
-        .eq('id', id)
-        .select('*')
-        .single();
-      if (pubError || !published) throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to publish payroll.', 500);
+        .in('id', publishIds);
+      if (slipPubError) {
+        throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to publish salary slips.', 500);
+      }
 
-      const { data: slips } = await supabase.from('salary_slips').select('id, employee_id').eq('run_id', id);
+      const remainingUnpublished = unpublished.length - toPublish.length;
+      const nextStatus = remainingUnpublished === 0 ? 'PUBLISHED' : 'PARTIALLY_PUBLISHED';
+      const { error: runPubError } = await supabase
+        .from('payroll_runs')
+        .update({
+          status: nextStatus,
+          published_at: nextStatus === 'PUBLISHED' ? now : (run.published_at as string | null),
+          published_by: nextStatus === 'PUBLISHED' ? actor.employeeId : (run.published_by as string | null),
+        })
+        .eq('id', id);
+      if (runPubError) {
+        throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to update payroll run status.', 500);
+      }
+
       const period = parsePeriod(run.period as string);
-      for (const slip of slips ?? []) {
+      for (const slip of toPublish) {
         const person = await loadStaffById(supabase, slip.employee_id as string);
         await notifyStaff(supabase, person, {
           type: 'payroll',
@@ -571,7 +649,13 @@ export function createPayrollService(supabase: SupabaseClient) {
         action: 'payroll.publish',
         entityType: 'payroll_run',
         entityId: id,
-        newValues: { period: run.period },
+        newValues: {
+          period: run.period,
+          status: nextStatus,
+          publishedSlipIds: publishIds,
+          publishedCount: publishIds.length,
+          heldUnpublished: remainingUnpublished,
+        },
         ...meta,
       });
       return this.getRun(actor, id);
@@ -709,5 +793,7 @@ async function mapSlip(supabase: SupabaseClient, row: Record<string, unknown>, p
     particulars,
     slipFormat: parseSlipFormat(row.slip_format),
     regimeSnapshot: (row.regime_snapshot as RegimeSlipSnapshot | null) ?? null,
+    publishedAt: (row.published_at as string | null) ?? null,
+    published: Boolean(row.published_at),
   };
 }

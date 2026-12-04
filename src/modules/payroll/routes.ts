@@ -121,11 +121,28 @@ export async function registerPayrollRoutes(app: FastifyInstance): Promise<void>
 
   app.post(
     '/api/v1/payroll/runs/:id/publish',
-    { preHandler: [requirePermission(PERMISSIONS.PAYROLL_MANAGE)] },
+    {
+      preHandler: [requirePermission(PERMISSIONS.PAYROLL_MANAGE)],
+      schema: {
+        body: Type.Optional(
+          Type.Object({
+            slipIds: Type.Optional(Type.Array(Type.String({ minLength: 1 }))),
+          }),
+        ),
+      },
+    },
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { id } = request.params as { id: string };
-      return ok(await createPayrollService(requireSupabase(app.supabase)).publish(request.user, id, metaOf(request)));
+      const body = (request.body ?? {}) as { slipIds?: string[] };
+      return ok(
+        await createPayrollService(requireSupabase(app.supabase)).publish(
+          request.user,
+          id,
+          metaOf(request),
+          body,
+        ),
+      );
     },
   );
 

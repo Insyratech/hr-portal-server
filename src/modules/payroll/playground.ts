@@ -263,7 +263,7 @@ async function loadPublishedSlips(
   const { data, error } = await supabase
     .from('salary_slips')
     .select(
-      'id, basic, da, hra, fuel, incentives, other_earnings, professional_tax, tds, employee_welfare, other_deductions, lop_amount, gross, net, payroll_runs (period, status)',
+      'id, basic, da, hra, fuel, incentives, other_earnings, professional_tax, tds, employee_welfare, other_deductions, lop_amount, gross, net, published_at, payroll_runs (period, status)',
     )
     .eq('employee_id', employeeId);
   if (error) {
@@ -275,7 +275,8 @@ async function loadPublishedSlips(
     const run = firstRel(
       row.payroll_runs as { period?: string; status?: string } | { period?: string; status?: string }[],
     );
-    if (run?.status !== 'PUBLISHED' || !run.period) continue;
+    const slipPublished = Boolean(row.published_at) || run?.status === 'PUBLISHED';
+    if (!slipPublished || !run?.period) continue;
     slips.push(mapPublishedSlip(row as Record<string, unknown>, run.period));
   }
   slips.sort((a, b) => (a.period < b.period ? 1 : a.period > b.period ? -1 : 0));

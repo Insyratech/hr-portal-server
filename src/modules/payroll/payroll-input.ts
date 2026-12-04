@@ -94,8 +94,13 @@ export async function loadPayrollInput(supabase: SupabaseClient, importId: strin
 
   const period = parsePeriod(imp.period as string);
   const { data: existing } = await supabase.from('payroll_runs').select('*').eq('period', period.key).maybeSingle();
+  // Fully published months are frozen. PARTIALLY_PUBLISHED may recalculate unpublished slips only.
   if (existing?.status === 'PUBLISHED') {
-    throw new AppError(API_ERROR_CODES.CONFLICT, `Payroll for ${period.label} is already published.`, 409);
+    throw new AppError(
+      API_ERROR_CODES.CONFLICT,
+      `Payroll for ${period.label} is fully published. Recalculate is blocked.`,
+      409,
+    );
   }
 
   const { data: reviews, error: reviewError } = await supabase
