@@ -900,6 +900,16 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
     },
   );
 
+  app.delete(
+    '/api/v1/inventory/lab/activities/:id',
+    { preHandler: labManagePerms },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await lab().deleteActivity(request.user!, id, metaOf(request)));
+    },
+  );
+
   app.get(
     '/api/v1/inventory/lab/activities/:activityId/gel',
     { preHandler: labManagePerms },

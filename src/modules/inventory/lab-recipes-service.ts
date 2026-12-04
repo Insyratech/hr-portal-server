@@ -406,6 +406,81 @@ export function createInventoryLabRecipesService(supabase: SupabaseClient) {
       return updated;
     },
 
+    async deleteActivity(
+      actor: RequestUser,
+      id: string,
+      meta: RequestMeta,
+    ): Promise<{ id: string }> {
+      if (!canManageLab(actor)) {
+        throw new AppError(API_ERROR_CODES.FORBIDDEN, 'You cannot manage lab recipes.', 403);
+      }
+
+      const { data: existing, error: existingError } = await supabase
+        .from('inventory_lab_activities')
+        .select('id, name, usage_mode')
+        .eq('id', id)
+        .maybeSingle();
+      if (existingError) {
+        throw new AppError(
+          API_ERROR_CODES.INTERNAL_ERROR,
+          existingError.message ?? 'Failed to load work type.',
+          500,
+        );
+      }
+      if (!existing) {
+        throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Work type not found.', 404);
+      }
+
+      // Usage submissions FK is ON DELETE RESTRICT — block delete when history exists.
+      const { count, error: countError } = await supabase
+        .from('inventory_lab_usage_submissions')
+        .select('id', { count: 'exact', head: true })
+        .eq('activity_id', id);
+      if (countError) {
+        throw new AppError(
+          API_ERROR_CODES.INTERNAL_ERROR,
+          countError.message ?? 'Failed to check work type usage history.',
+          500,
+        );
+      }
+      if ((count ?? 0) > 0) {
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'This work type has usage log entries, so it cannot be deleted. Deactivate it instead.',
+          400,
+        );
+      }
+
+      const { error } = await supabase.from('inventory_lab_activities').delete().eq('id', id);
+      if (error) {
+        if (error.code === '23503') {
+          throw new AppError(
+            API_ERROR_CODES.VALIDATION_ERROR,
+            'This work type is still referenced by other records. Deactivate it instead.',
+            400,
+          );
+        }
+        throw new AppError(
+          API_ERROR_CODES.INTERNAL_ERROR,
+          error.message ?? 'Failed to delete work type.',
+          500,
+        );
+      }
+
+      await writeAuditLog(supabase, {
+        actorId: actor.employeeId,
+        action: 'inventory_lab_activity.delete',
+        entityType: 'inventory_lab_activity',
+        entityId: id,
+        oldValues: {
+          name: existing.name,
+          usageMode: mapUsageMode((existing as { usage_mode?: string }).usage_mode),
+        },
+        ...meta,
+      });
+      return { id };
+    },
+
     async listRecipes(actor: RequestUser, activityId?: string): Promise<InventoryLabRecipe[]> {
       if (!canManageLab(actor)) {
         throw new AppError(API_ERROR_CODES.FORBIDDEN, 'You cannot manage lab recipes.', 403);
