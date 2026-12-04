@@ -576,7 +576,7 @@ export function createInventoryService(supabase: SupabaseClient) {
         throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Category name is required.', 400);
       }
       if (input.deductionMode !== 'measured' && input.deductionMode !== 'box') {
-        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Choose measured or box deduction.', 400);
+        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Choose measured or pack deduction.', 400);
       }
       const velocity = input.defaultVelocityDays ?? 15;
       const expiryLead = input.defaultExpiryLeadDays ?? (input.deductionMode === 'box' ? 0 : 15);

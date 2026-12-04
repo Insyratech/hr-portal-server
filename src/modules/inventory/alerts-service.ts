@@ -323,7 +323,10 @@ export function createInventoryAlertsService(supabase: SupabaseClient) {
       if (!policy) continue;
       const location = one(row.inventory_locations);
       const onHand = asNumber(row.boxes_on_hand);
-      const unit = row.unit || 'box';
+      const unit =
+        !row.unit || ['box', 'boxes'].includes(String(row.unit).trim().toLowerCase())
+          ? 'pack'
+          : row.unit;
       const label = `${policy.name} · ${row.size_label}`;
       const deepLink = `/inventory/plastic/${row.id}`;
       const base = {

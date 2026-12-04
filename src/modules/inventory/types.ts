@@ -598,7 +598,7 @@ export type InventoryStation = {
   name: string;
   qrToken: string;
   status: InventoryStationStatus;
-  /** Box category printed on the usage area. Empty until migration 094 is applied. */
+  /** Pack category printed on the usage area. Empty until migration 094 is applied. */
   categoryId: string | null;
   categoryName: string;
   notes: string;
@@ -628,7 +628,7 @@ export type InventoryPlasticStock = {
   locationId: string;
   locationCode: string;
   locationName: string;
-  /** Usage area this box stock is attached to for usage. */
+  /** Usage area this pack stock is attached to for usage. */
   centralQrId: string | null;
   centralQrKind: InventoryCentralQrKind | null;
   centralQrName: string;

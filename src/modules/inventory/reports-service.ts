@@ -29,6 +29,15 @@ function roundMoney(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+/** Plastic ware dealing unit is Pack (Case → Pack → Unit). Legacy rows may still say box. */
+function normalizePlasticUnit(unit: string | null | undefined): string {
+  const raw = (unit ?? '').trim();
+  if (!raw) return 'pack';
+  const key = raw.toLowerCase();
+  if (key === 'box' || key === 'boxes') return 'pack';
+  return raw;
+}
+
 function toCsv(
   headers: string[],
   rows: Array<Array<string | number | null | undefined>>,
@@ -614,20 +623,20 @@ export function createInventoryReportsService(supabase: SupabaseClient) {
       const itemName = catalog
         ? `${catalog.name}${stock?.size_label ? ` · ${stock.size_label}` : ''}`
         : 'Unknown item';
-      bumpUsage(byEmployee, empId, empName, qty, row.unit || 'box');
+      bumpUsage(byEmployee, empId, empName, qty, normalizePlasticUnit(row.unit));
       bumpUsage(
         usageByItem,
         catalog?.id ?? stock?.catalog_item_id ?? 'unknown',
         itemName,
         qty,
-        row.unit || 'box',
+        normalizePlasticUnit(row.unit),
       );
       bumpUsage(
         usageByCategory,
         category?.id ?? 'unknown',
         category?.name ?? 'Uncategorized',
         qty,
-        row.unit || 'box',
+        normalizePlasticUnit(row.unit),
       );
     }
 
@@ -702,7 +711,7 @@ export function createInventoryReportsService(supabase: SupabaseClient) {
           ? `${catalog.name}${stock?.size_label ? ` · ${stock.size_label}` : ''}`
           : '',
         qty: asNumber(row.boxes),
-        unit: row.unit || 'box',
+        unit: normalizePlasticUnit(row.unit),
         notes: row.notes,
         employeeName: employee?.full_name ?? null,
         createdAt: row.created_at,

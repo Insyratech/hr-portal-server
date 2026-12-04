@@ -344,7 +344,10 @@ export function createInventoryCentralQrsService(supabase: SupabaseClient) {
           locationType: location.location_type,
           usageAreaName: area?.name ?? '',
           remainingQty: Math.trunc(asNumber(row.boxes_on_hand)),
-          unit: row.unit || 'box',
+          unit:
+            !row.unit || ['box', 'boxes'].includes(String(row.unit).trim().toLowerCase())
+              ? 'pack'
+              : row.unit,
           stockKind: 'box',
           containerCount: 1,
         });

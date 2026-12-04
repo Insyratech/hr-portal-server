@@ -122,6 +122,15 @@ function asNumber(value: number | string | null | undefined): number {
   return Number.isFinite(num) ? num : 0;
 }
 
+/** Plastic ware dealing unit is Pack (Case → Pack → Unit). Legacy rows may still say box. */
+function normalizePlasticUnit(unit: string | null | undefined): string {
+  const raw = (unit ?? '').trim();
+  if (!raw) return 'pack';
+  const key = raw.toLowerCase();
+  if (key === 'box' || key === 'boxes') return 'pack';
+  return raw;
+}
+
 function asInt(value: number | string | null | undefined): number {
   return Math.trunc(asNumber(value));
 }
@@ -208,7 +217,7 @@ function parseIssueRpcError(message: string | undefined): AppError {
     const remaining = match?.[1] ?? '?';
     return new AppError(
       API_ERROR_CODES.VALIDATION_ERROR,
-      `Box count exceeds stock on hand (${remaining}).`,
+      `Pack count exceeds stock on hand (${remaining}).`,
       400,
     );
   }
@@ -219,9 +228,9 @@ function parseIssueRpcError(message: string | undefined): AppError {
     return new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'This plastic stock is void.', 400);
   }
   if (text.includes('ISSUE_BOXES_INVALID')) {
-    return new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Box count must be a positive whole number.', 400);
+    return new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Pack count must be a positive whole number.', 400);
   }
-  return new AppError(API_ERROR_CODES.INTERNAL_ERROR, message ?? 'Unable to issue plastic boxes.', 500);
+  return new AppError(API_ERROR_CODES.INTERNAL_ERROR, message ?? 'Unable to issue plastic packs.', 500);
 }
 
 function stationKindFallback(name: string, locationName: string): string {
@@ -259,7 +268,7 @@ async function resolveStationCategoryId(
       .eq('id', input.categoryId.trim())
       .maybeSingle();
     if (!data || data.deduction_mode !== 'box') {
-      throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Choose a box category such as Plastic wares or Miscellaneous.', 400);
+      throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Choose a pack category such as Plastic wares or Miscellaneous.', 400);
     }
     return data.id as string;
   }
@@ -314,7 +323,7 @@ function mapPlasticStock(row: PlasticStockRow): InventoryPlasticStock {
     attributes: parseAttributes(row.attributes),
     boxesOnHand: asInt(row.boxes_on_hand),
     boxesReceived: asInt(row.boxes_received),
-    unit: row.unit,
+    unit: normalizePlasticUnit(row.unit),
     totalCost: asNumber(row.total_cost),
     supplierName: row.supplier_name,
     supplierType: row.supplier_type,
@@ -338,7 +347,7 @@ function mapPlasticMovement(row: PlasticMovementRow): InventoryPlasticMovement {
     boxes: asInt(row.boxes),
     boxesBefore: asInt(row.boxes_before),
     boxesAfter: asInt(row.boxes_after),
-    unit: row.unit,
+    unit: normalizePlasticUnit(row.unit),
     employeeId: row.employee_id,
     employeeCode: employee?.employee_code ?? null,
     employeeName: employee?.full_name ?? null,
@@ -619,7 +628,7 @@ export function createInventoryPlasticService(supabase: SupabaseClient) {
 
       const boxes = Math.trunc(Number(input.boxes));
       if (!Number.isFinite(boxes) || boxes <= 0) {
-        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Boxes received must be a positive whole number.', 400);
+        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Packs received must be a positive whole number.', 400);
       }
       if (!input.purchaseDate) {
         throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Purchase date is required.', 400);
@@ -647,7 +656,7 @@ export function createInventoryPlasticService(supabase: SupabaseClient) {
       if (!category || category.deduction_mode !== 'box') {
         throw new AppError(
           API_ERROR_CODES.VALIDATION_ERROR,
-          'Only box categories (Plastic wares, Miscellaneous, and others you add) can use this receipt form.',
+          'Only pack categories (Plastic wares, Miscellaneous, and others you add) can use this receipt form.',
           400,
         );
       }
@@ -750,7 +759,7 @@ export function createInventoryPlasticService(supabase: SupabaseClient) {
           attributes,
           boxes_on_hand: boxes,
           boxes_received: boxes,
-          unit: 'box',
+          unit: 'pack',
           total_cost: totalCost,
           supplier_name: (input.supplierName ?? '').trim(),
           supplier_type: input.supplierType ?? 'external',
@@ -843,7 +852,7 @@ export function createInventoryPlasticService(supabase: SupabaseClient) {
       }
       const newBoxes = Math.trunc(Number(input.boxesOnHand));
       if (!Number.isFinite(newBoxes) || newBoxes < 0) {
-        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Boxes on hand must be zero or a positive whole number.', 400);
+        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Packs on hand must be zero or a positive whole number.', 400);
       }
 
       const current = await this.getPlasticStock(actor, id);
@@ -853,7 +862,7 @@ export function createInventoryPlasticService(supabase: SupabaseClient) {
       if (newBoxes > current.boxesReceived) {
         throw new AppError(
           API_ERROR_CODES.VALIDATION_ERROR,
-          'Boxes on hand cannot exceed total boxes received on this line.',
+          'Packs on hand cannot exceed total packs received on this line.',
           400,
         );
       }
@@ -962,7 +971,7 @@ export function createInventoryPlasticService(supabase: SupabaseClient) {
       const qrToken = token.trim();
       const boxes = Math.trunc(Number(input.boxes));
       if (!Number.isFinite(boxes) || boxes <= 0) {
-        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Boxes must be a positive whole number.', 400);
+        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Packs must be a positive whole number.', 400);
       }
       if (!input.employeeId) {
         throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Select an employee.', 400);
@@ -1032,7 +1041,7 @@ export function createInventoryPlasticService(supabase: SupabaseClient) {
         throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'This plastic stock is void.', 400);
       }
       if (stock.status === 'depleted' || stock.boxesOnHand <= 0) {
-        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'This item has no boxes left.', 400);
+        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'This item has no packs left.', 400);
       }
 
       const { data: employee, error: employeeError } = await supabase

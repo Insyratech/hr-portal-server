@@ -257,7 +257,7 @@ begin
           v_size,
           r.target_boxes,
           r.target_boxes,
-          'box',
+          'pack',
           0,
           '',
           'external',
@@ -274,7 +274,7 @@ begin
           unit, employee_id, notes, created_by
         ) values (
           v_stock_id, 'receive', r.target_boxes, 0, r.target_boxes,
-          'box', v_actor,
+          'pack', v_actor,
           format('Physical count open balance %s (%s)', r.rack, r.sheet_name),
           v_actor
         );
@@ -299,8 +299,8 @@ begin
           unit, employee_id, notes, created_by
         ) values (
           v_stock_id, 'adjust', v_delta, v_before, r.target_boxes,
-          'box', v_actor,
-          format('Physical count sync %s → %s boxes (%s %s)', v_before, r.target_boxes, r.rack, r.sheet_name),
+          'pack', v_actor,
+          format('Physical count sync %s → %s packs (%s %s)', v_before, r.target_boxes, r.rack, r.sheet_name),
           v_actor
         );
 
@@ -334,7 +334,7 @@ begin
       unit, employee_id, notes, created_by
     ) values (
       v_stock_id, 'adjust', abs(1 - v_before), v_before, 1,
-      'box', v_actor,
+      'pack', v_actor,
       'Physical count sync R-06 · Automated extraction',
       v_actor
     );
