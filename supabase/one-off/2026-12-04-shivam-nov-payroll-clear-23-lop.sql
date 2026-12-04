@@ -148,7 +148,10 @@ set
             case
               when elem->>'label' like 'Loss of Pay%' then
                 jsonb_build_object(
-                  'label', 'Loss of Pay (' || trim(to_char(t.new_lop_days, 'FM999990.99')) || ' days)',
+                  'label',
+                  'Loss of Pay ('
+                    || regexp_replace(trim(to_char(t.new_lop_days, 'FM999990.99')), '\.$', '')
+                    || ' days)',
                   'amount', t.new_lop_amount,
                   -- Keep prior YTD portion: old_ytd - old_amount + new_amount
                   'ytd', round(

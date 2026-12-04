@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { calculateSlipMoney, leaveCodeBucket, mergeCompensation } from './calc';
+import { calculateSlipMoney, formatPayrollDays, leaveCodeBucket, mergeCompensation } from './calc';
+
+describe('formatPayrollDays', () => {
+  it('formats whole days without a trailing decimal point', () => {
+    expect(formatPayrollDays(8)).toBe('8');
+    expect(formatPayrollDays(8.0)).toBe('8');
+    expect(formatPayrollDays(0)).toBe('0');
+  });
+
+  it('keeps meaningful fractions', () => {
+    expect(formatPayrollDays(8.5)).toBe('8.5');
+    expect(formatPayrollDays(0.5)).toBe('0.5');
+  });
+});
 
 describe('mergeCompensation', () => {
   it('overrides any compensation field for this run', () => {

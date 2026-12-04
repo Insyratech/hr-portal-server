@@ -12,7 +12,14 @@ import { parsePeriod } from '../attendance/import/period';
 import { mapCompensation } from '../employees/master';
 import { formatIsoDateInZone } from '../work/ist-clock';
 import { amountInWordsInr } from './amount-in-words';
-import { calculateSlipMoney, grossPay, roundMoney, snapshotPayment, type CompensationParts } from './calc';
+import {
+  calculateSlipMoney,
+  formatPayrollDays,
+  grossPay,
+  roundMoney,
+  snapshotPayment,
+  type CompensationParts,
+} from './calc';
 import {
   computeNewRegimeAnnualTax,
   financialYearForPeriod,
@@ -499,7 +506,7 @@ export function createPayrollPlaygroundService(supabase: SupabaseClient) {
           roundMoney(displayYtd.employeeWelfare + compensation.employeeWelfare),
         ),
         line(
-          `Loss of Pay (${input.lopDays} days)`,
+          `Loss of Pay (${formatPayrollDays(input.lopDays)} days)`,
           money.lopAmount,
           roundMoney(displayYtd.lopAmount + money.lopAmount),
         ),
@@ -512,7 +519,7 @@ export function createPayrollPlaygroundService(supabase: SupabaseClient) {
       if (money.nonWorkingAmount > 0 || money.nonWorkingDays > 0) {
         deductions.push(
           line(
-            `Non-working days (${money.nonWorkingDays})`,
+            `Non-working days (${formatPayrollDays(money.nonWorkingDays)})`,
             money.nonWorkingAmount,
             money.nonWorkingAmount,
           ),

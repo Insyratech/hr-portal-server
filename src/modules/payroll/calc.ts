@@ -71,6 +71,13 @@ export function roundMoney(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+/** Days for slip labels: 8 → "8", 8.5 → "8.5" (never "8."). */
+export function formatPayrollDays(value: number): string {
+  const n = roundMoney(Math.max(0, value));
+  if (Number.isInteger(n)) return String(n);
+  return String(n);
+}
+
 export function grossPay(c: CompensationParts): number {
   return roundMoney(
     c.basic + c.da + c.hra + c.fuel + c.incentives + c.shiftAllowance + c.other,

@@ -5,7 +5,7 @@
  */
 
 import { amountInWordsInr } from './amount-in-words';
-import { grossPay, roundMoney, type CompensationParts } from './calc';
+import { formatPayrollDays, grossPay, roundMoney, type CompensationParts } from './calc';
 import {
   computeNewRegimeAnnualTax,
   financialYearForPeriod,
@@ -163,7 +163,7 @@ export function buildNewRegimeSlipSnapshot(input: {
     line('Income Tax (TDS)', slipTds, roundMoney(displayYtd.tds + slipTds)),
     line('Employee welfare', c.employeeWelfare, roundMoney(displayYtd.employeeWelfare + c.employeeWelfare)),
     line(
-      `Loss of Pay (${input.lopDays} days)`,
+      `Loss of Pay (${formatPayrollDays(input.lopDays)} days)`,
       input.lopAmount,
       roundMoney(displayYtd.lopAmount + input.lopAmount),
     ),
@@ -172,7 +172,7 @@ export function buildNewRegimeSlipSnapshot(input: {
   if (input.nonWorkingAmount > 0 || input.nonWorkingDays > 0) {
     deductions.push(
       line(
-        `Non-working days (${input.nonWorkingDays})`,
+        `Non-working days (${formatPayrollDays(input.nonWorkingDays)})`,
         input.nonWorkingAmount,
         input.nonWorkingAmount,
       ),
