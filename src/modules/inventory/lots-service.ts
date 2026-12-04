@@ -55,14 +55,18 @@ type LotRow = {
     | {
         id: string;
         name: string;
+        brand_name?: string | null;
         catalog_number?: string | null;
+        cas_number?: string | null;
         category_id: string;
         inventory_categories?: { id: string; code: string; name: string } | { id: string; code: string; name: string }[] | null;
       }
     | {
         id: string;
         name: string;
+        brand_name?: string | null;
         catalog_number?: string | null;
+        cas_number?: string | null;
         category_id: string;
         inventory_categories?: { id: string; code: string; name: string } | { id: string; code: string; name: string }[] | null;
       }[]
@@ -177,7 +181,9 @@ function mapLot(row: LotRow): InventoryLot {
     origin,
     countsTowardPurchaseExpense,
     prepSessionId: row.prep_session_id ?? null,
+    brandName: (catalog?.brand_name ?? '').trim(),
     catalogNumber: (catalog?.catalog_number ?? '').trim(),
+    casNumber: (catalog?.cas_number ?? '').trim(),
     openedOn: row.opened_on ?? null,
     expiryDate: row.expiry_date,
     qtyChips: parseQtyChips(row.qty_chips),
@@ -236,7 +242,7 @@ function mapMovement(row: MovementRow): InventoryMovement {
 }
 
 const LOT_SELECT =
-  '*, inventory_catalog_items(id, name, catalog_number, category_id, inventory_categories(id, code, name)), inventory_locations(code, name), inventory_central_qrs(id, kind, name)';
+  '*, inventory_catalog_items(id, name, brand_name, catalog_number, cas_number, category_id, inventory_categories(id, code, name)), inventory_locations(code, name), inventory_central_qrs(id, kind, name)';
 
 const BOTTLE_QR_RETIRED_MESSAGE =
   'Bottle QRs no longer record usage. Scan the Stock room, Stationery, or Inside lab usage area instead.';

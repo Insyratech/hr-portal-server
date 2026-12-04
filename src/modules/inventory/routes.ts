@@ -47,6 +47,7 @@ const locationCreateBody = Type.Object({
 });
 
 const locationPatchBody = Type.Object({
+  code: Type.Optional(Type.String({ minLength: 1 })),
   name: Type.Optional(Type.String({ minLength: 1 })),
   description: Type.Optional(Type.String()),
   locationType: Type.Optional(locationType),
@@ -75,6 +76,7 @@ const catalogCreateBody = Type.Object({
   name: Type.String({ minLength: 1 }),
   brandName: Type.Optional(Type.String({ maxLength: 128 })),
   catalogNumber: Type.Optional(Type.String({ maxLength: 128 })),
+  casNumber: Type.Optional(Type.String({ maxLength: 64 })),
   unit: Type.String({ minLength: 1 }),
   defaultQtyChips: Type.Optional(Type.Array(Type.Number(), { maxItems: 15 })),
   alertMode: Type.Optional(alertMode),
@@ -88,6 +90,7 @@ const catalogPatchBody = Type.Object({
   name: Type.Optional(Type.String({ minLength: 1 })),
   brandName: Type.Optional(Type.String({ maxLength: 128 })),
   catalogNumber: Type.Optional(Type.String({ maxLength: 128 })),
+  casNumber: Type.Optional(Type.String({ maxLength: 64 })),
   unit: Type.Optional(Type.String({ minLength: 1 })),
   defaultQtyChips: Type.Optional(Type.Array(Type.Number(), { maxItems: 15 })),
   alertMode: Type.Optional(alertMode),
@@ -329,6 +332,7 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
           request.user!,
           id,
           request.body as {
+            code?: string;
             name?: string;
             description?: string;
             locationType?: string;
@@ -433,6 +437,7 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
             name: string;
             brandName?: string;
             catalogNumber?: string;
+            casNumber?: string;
             unit: string;
             defaultQtyChips?: number[];
             alertMode?: 'reorder' | 'velocity' | 'both';
@@ -464,6 +469,7 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
             name?: string;
             brandName?: string;
             catalogNumber?: string;
+            casNumber?: string;
             unit?: string;
             defaultQtyChips?: number[];
             alertMode?: 'reorder' | 'velocity' | 'both';

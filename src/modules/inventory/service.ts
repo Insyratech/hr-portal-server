@@ -87,6 +87,7 @@ type CatalogRow = {
   name: string;
   brand_name?: string | null;
   catalog_number?: string | null;
+  cas_number?: string | null;
   unit: string;
   default_qty_chips: unknown;
   alert_mode: InventoryAlertMode;
@@ -216,6 +217,7 @@ function mapCatalog(row: CatalogRow): InventoryCatalogItem {
     name: row.name,
     brandName: (row.brand_name ?? '').trim(),
     catalogNumber: (row.catalog_number ?? '').trim(),
+    casNumber: (row.cas_number ?? '').trim(),
     unit: row.unit,
     defaultQtyChips: parseQtyChips(row.default_qty_chips),
     alertMode: row.alert_mode,
@@ -487,6 +489,7 @@ export function createInventoryService(supabase: SupabaseClient) {
       actor: RequestUser,
       id: string,
       input: Partial<{
+        code: string;
         name: string;
         description: string;
         locationType: InventoryLocationType;
@@ -498,6 +501,13 @@ export function createInventoryService(supabase: SupabaseClient) {
         throw new AppError(API_ERROR_CODES.FORBIDDEN, 'You cannot manage locations.', 403);
       }
       const patch: Record<string, unknown> = {};
+      if (input.code !== undefined) {
+        const code = input.code.trim().toUpperCase();
+        if (!code) {
+          throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Location code is required.', 400);
+        }
+        patch.code = code;
+      }
       if (input.name !== undefined) patch.name = input.name.trim();
       if (input.description !== undefined) patch.description = input.description.trim();
       if (input.locationType !== undefined) {
@@ -514,6 +524,9 @@ export function createInventoryService(supabase: SupabaseClient) {
         .select('*')
         .single();
       if (error || !data) {
+        if (error?.code === '23505') {
+          throw new AppError(API_ERROR_CODES.CONFLICT, 'A location with this code already exists.', 409);
+        }
         throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Location not found.', 404);
       }
       const updated = mapLocation(data as LocationRow);
@@ -705,6 +718,7 @@ export function createInventoryService(supabase: SupabaseClient) {
         name: string;
         brandName?: string;
         catalogNumber?: string;
+        casNumber?: string;
         unit: string;
         defaultQtyChips?: number[];
         alertMode?: InventoryAlertMode;
@@ -721,6 +735,7 @@ export function createInventoryService(supabase: SupabaseClient) {
       const name = input.name.trim();
       const brandName = (input.brandName ?? '').trim();
       const catalogNumber = (input.catalogNumber ?? '').trim();
+      const casNumber = (input.casNumber ?? '').trim();
       const unit = input.unit.trim();
       if (!input.categoryId || !name || !unit) {
         throw new AppError(
@@ -740,6 +755,13 @@ export function createInventoryService(supabase: SupabaseClient) {
         throw new AppError(
           API_ERROR_CODES.VALIDATION_ERROR,
           'Catalogue number must be at most 128 characters.',
+          400,
+        );
+      }
+      if (casNumber.length > 64) {
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'CAS number must be at most 64 characters.',
           400,
         );
       }
@@ -766,6 +788,7 @@ export function createInventoryService(supabase: SupabaseClient) {
           name,
           brand_name: brandName,
           catalog_number: catalogNumber,
+          cas_number: casNumber,
           unit,
           default_qty_chips: chips,
           alert_mode: alertMode,
@@ -789,7 +812,15 @@ export function createInventoryService(supabase: SupabaseClient) {
         action: 'inventory_catalog_item.create',
         entityType: 'inventory_catalog_item',
         entityId: created.id,
-        newValues: { name, brandName, catalogNumber, unit, categoryId: input.categoryId, alertMode },
+        newValues: {
+          name,
+          brandName,
+          catalogNumber,
+          casNumber,
+          unit,
+          categoryId: input.categoryId,
+          alertMode,
+        },
         ...meta,
       });
       return created;
@@ -802,6 +833,7 @@ export function createInventoryService(supabase: SupabaseClient) {
         name: string;
         brandName: string;
         catalogNumber: string;
+        casNumber: string;
         unit: string;
         defaultQtyChips: number[];
         alertMode: InventoryAlertMode;
@@ -849,6 +881,17 @@ export function createInventoryService(supabase: SupabaseClient) {
           );
         }
         patch.catalog_number = catalogNumber;
+      }
+      if (input.casNumber !== undefined) {
+        const casNumber = input.casNumber.trim();
+        if (casNumber.length > 64) {
+          throw new AppError(
+            API_ERROR_CODES.VALIDATION_ERROR,
+            'CAS number must be at most 64 characters.',
+            400,
+          );
+        }
+        patch.cas_number = casNumber;
       }
       if (input.unit !== undefined) patch.unit = input.unit.trim();
       if (input.defaultQtyChips !== undefined) patch.default_qty_chips = normalizeQtyChips(input.defaultQtyChips);

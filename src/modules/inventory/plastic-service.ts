@@ -67,6 +67,8 @@ type PlasticStockRow = {
     | {
         id: string;
         name: string;
+        brand_name?: string | null;
+        catalog_number?: string | null;
         category_id: string;
         inventory_categories?:
           | { id: string; code: string; name: string }
@@ -76,6 +78,8 @@ type PlasticStockRow = {
     | {
         id: string;
         name: string;
+        brand_name?: string | null;
+        catalog_number?: string | null;
         category_id: string;
         inventory_categories?:
           | { id: string; code: string; name: string }
@@ -294,6 +298,8 @@ function mapPlasticStock(row: PlasticStockRow): InventoryPlasticStock {
     stockCode: row.stock_code,
     catalogItemId: row.catalog_item_id,
     catalogItemName: catalog?.name ?? '',
+    brandName: (catalog?.brand_name ?? '').trim(),
+    catalogNumber: (catalog?.catalog_number ?? '').trim(),
     categoryId: category?.id ?? catalog?.category_id ?? '',
     categoryCode: category?.code ?? '',
     categoryName: category?.name ?? '',
@@ -344,7 +350,7 @@ function mapPlasticMovement(row: PlasticMovementRow): InventoryPlasticMovement {
 
 const STATION_SELECT = '*, inventory_locations(code, name)';
 const PLASTIC_SELECT =
-  '*, inventory_catalog_items(id, name, category_id, inventory_categories(id, code, name)), inventory_locations(code, name), inventory_central_qrs(id, kind, name)';
+  '*, inventory_catalog_items(id, name, brand_name, catalog_number, category_id, inventory_categories(id, code, name)), inventory_locations(code, name), inventory_central_qrs(id, kind, name)';
 
 async function loadActiveEmployees(supabase: SupabaseClient): Promise<InventoryEmployeeOption[]> {
   const { data: employees, error } = await supabase

@@ -40,6 +40,8 @@ export type InventoryCatalogItem = {
   brandName: string;
   /** Supplier / internal catalogue number (optional; shown with name when set). */
   catalogNumber: string;
+  /** Chemical Abstracts Service number (optional). */
+  casNumber: string;
   unit: string;
   defaultQtyChips: number[];
   alertMode: InventoryAlertMode;
@@ -399,8 +401,12 @@ export type InventoryLot = {
   origin: InventoryLotOrigin;
   countsTowardPurchaseExpense: boolean;
   prepSessionId: string | null;
+  /** Brand copied from the catalog item. */
+  brandName: string;
   /** Supplier catalogue number copied from the catalog item. */
   catalogNumber: string;
+  /** CAS number copied from the catalog item. */
+  casNumber: string;
   /** When the container was opened. Empty until someone records it. */
   openedOn: string | null;
   expiryDate: string | null;
@@ -612,6 +618,10 @@ export type InventoryPlasticStock = {
   stockCode: string;
   catalogItemId: string;
   catalogItemName: string;
+  /** Brand copied from the catalog item. */
+  brandName: string;
+  /** Supplier catalogue number copied from the catalog item. */
+  catalogNumber: string;
   categoryId: string;
   categoryCode: string;
   categoryName: string;
