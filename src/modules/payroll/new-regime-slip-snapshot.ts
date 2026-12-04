@@ -1,6 +1,7 @@
 /**
  * Build frozen new-regime slip display payload at payroll calculate time.
- * TDS on the slip stays manual (compensation / adjustments); tax section is informational.
+ * New earnings structure (Basic / HRA / Special / Other / Bonus·Variable).
+ * TDS defaults to computed new-regime rebate math; optional manual override supported.
  */
 
 import { amountInWordsInr } from './amount-in-words';
@@ -12,11 +13,13 @@ import {
   projectAnnualGrossSalary,
   type AnnualTaxResult,
 } from './new-regime-tax';
+import { remapYtdToNewStructure } from './new-structure';
 import {
   countMissingPriorMonths,
   expectedYtdPeriods,
   filterSlipsForYtd,
   joiningPeriodFromDate,
+  resolvePlaygroundTds,
   sumYtdFromSlips,
   type PlaygroundYtdTotals,
   type YtdSlipComponents,
@@ -39,7 +42,7 @@ export type RegimeSlipSnapshot = {
   financialYear: string;
   taxRegime: 'new';
   netInWords: string;
-  tdsSource: 'manual';
+  tdsSource: 'manual' | 'computed' | 'override';
   attendance: {
     calendarDays: number;
     workingDays: number;
@@ -98,8 +101,9 @@ export function buildNewRegimeSlipSnapshot(input: {
   nonWorkingAmount: number;
   gross: number;
   net: number;
-  /** Manual TDS stored on the slip (compensation / override). */
+  /** Final TDS on the slip (already resolved computed/override). */
   tds: number;
+  tdsSource: 'manual' | 'computed' | 'override';
   priorPublishedSlips: YtdSlipComponents[];
   leave: RegimeLeaveRow[];
 }): RegimeSlipSnapshot {
@@ -115,15 +119,12 @@ export function buildNewRegimeSlipSnapshot(input: {
     expectedYtdPeriods(input.periodKey, joinPeriod),
     ytd.periods,
   );
+  const displayYtd = remapYtdToNewStructure(ytd);
 
-  const fixedMonthly = roundMoney(
-    input.compensation.basic +
-      input.compensation.da +
-      input.compensation.hra +
-      input.compensation.fuel +
-      input.compensation.other,
-  );
-  const thisMonthEarnings = roundMoney(grossPay(input.compensation) - input.lopAmount);
+  const c = input.compensation;
+  // Fixed monthly for forward projection excludes Bonus/Variable (not projected).
+  const fixedMonthly = roundMoney(c.basic + c.da + c.hra + c.fuel + c.other);
+  const thisMonthEarnings = roundMoney(grossPay(c) - input.lopAmount);
   const annualGrossSalary = projectAnnualGrossSalary({
     ytdEarnings: ytd.earnings,
     thisMonthEarnings,
@@ -140,42 +141,49 @@ export function buildNewRegimeSlipSnapshot(input: {
     monthsLeftIncludingThis: monthsLeft,
   });
 
-  const manualTds = roundMoney(Math.max(0, input.tds));
+  const slipTds = roundMoney(Math.max(0, input.tds));
   const tax: AnnualTaxResult = {
     ...taxComputed,
-    tdsThisMonth: manualTds,
-    taxRemainingAfterThisMonth: roundMoney(Math.max(0, taxComputed.balanceTax - manualTds)),
+    tdsThisMonth: slipTds,
+    taxRemainingAfterThisMonth: roundMoney(Math.max(0, taxComputed.balanceTax - slipTds)),
   };
 
-  const c = input.compensation;
+  const specialThisMonth = roundMoney(c.da + c.fuel);
   const earnings: RegimeSlipLine[] = [
-    line('Basic', c.basic, roundMoney(ytd.basic + c.basic)),
-    line('DA', c.da, roundMoney(ytd.da + c.da)),
-    line('HRA', c.hra, roundMoney(ytd.hra + c.hra)),
-    line('Fuel', c.fuel, roundMoney(ytd.fuel + c.fuel)),
-    line('Incentives', c.incentives, roundMoney(ytd.incentives + c.incentives)),
-    line('Other', c.other, roundMoney(ytd.other + c.other)),
+    line('Basic', c.basic, roundMoney(displayYtd.basic + c.basic)),
+    line('HRA', c.hra, roundMoney(displayYtd.hra + c.hra)),
+    line('Special Allowance', specialThisMonth, roundMoney(displayYtd.specialAllowance + specialThisMonth)),
+    line('Other Allowance', c.other, roundMoney(displayYtd.otherAllowance + c.other)),
+    line('Bonus / Variable', c.incentives, roundMoney(displayYtd.bonusVariable + c.incentives)),
   ];
 
   const deductions: RegimeSlipLine[] = [
-    line('Professional tax', c.professionalTax, roundMoney(ytd.professionalTax + c.professionalTax)),
-    line('TDS', manualTds, roundMoney(ytd.tds + manualTds)),
-    line('Employee welfare', c.employeeWelfare, roundMoney(ytd.employeeWelfare + c.employeeWelfare)),
-    line('KPI', c.kpi, roundMoney(ytd.kpi + c.kpi)),
-    line('Other', c.otherDeductions, roundMoney(ytd.otherDeductions + c.otherDeductions)),
+    line('PF Employee', 0, displayYtd.pfEmployee),
+    line('Professional tax', c.professionalTax, roundMoney(displayYtd.professionalTax + c.professionalTax)),
+    line('Income Tax (TDS)', slipTds, roundMoney(displayYtd.tds + slipTds)),
+    line('Employee welfare', c.employeeWelfare, roundMoney(displayYtd.employeeWelfare + c.employeeWelfare)),
     line(
-      `Non-working days (${input.nonWorkingDays})`,
-      input.nonWorkingAmount,
-      input.nonWorkingAmount,
+      `Loss of Pay (${input.lopDays} days)`,
+      input.lopAmount,
+      roundMoney(displayYtd.lopAmount + input.lopAmount),
     ),
-    line('LOP', input.lopAmount, roundMoney(ytd.lopAmount + input.lopAmount)),
+    line('Other Deductions', c.otherDeductions, roundMoney(displayYtd.otherDeductions + c.otherDeductions)),
   ];
+  if (input.nonWorkingAmount > 0 || input.nonWorkingDays > 0) {
+    deductions.push(
+      line(
+        `Non-working days (${input.nonWorkingDays})`,
+        input.nonWorkingAmount,
+        input.nonWorkingAmount,
+      ),
+    );
+  }
 
   return {
     financialYear: fy.label,
     taxRegime: 'new',
     netInWords: amountInWordsInr(input.net),
-    tdsSource: 'manual',
+    tdsSource: input.tdsSource,
     attendance: {
       calendarDays: input.calendarDays,
       workingDays: input.workingDays,
@@ -189,4 +197,48 @@ export function buildNewRegimeSlipSnapshot(input: {
     ytd,
     tax,
   };
+}
+
+/** Resolve TDS for a new-regime slip: computed by default, override when provided. */
+export function resolveNewRegimeSlipTds(
+  computedTds: number,
+  tdsOverride: number | null | undefined,
+): { tds: number; source: 'computed' | 'override' } {
+  return resolvePlaygroundTds(computedTds, tdsOverride);
+}
+
+/** Tax preview used before finalizing slip TDS (rebate-based auto TDS). */
+export function previewNewRegimeTax(input: {
+  periodKey: string;
+  joiningDate: string | null;
+  compensation: CompensationParts;
+  lopAmount: number;
+  priorPublishedSlips: YtdSlipComponents[];
+}): AnnualTaxResult {
+  const fyMonth = Number(input.periodKey.slice(5, 7));
+  const monthsLeft = monthsLeftInFy(fyMonth);
+  const joinPeriod = joiningPeriodFromDate(input.joiningDate);
+  const priorSlips = filterSlipsForYtd(input.priorPublishedSlips, input.periodKey, null);
+  const ytd = sumYtdFromSlips(priorSlips);
+  const missingPriorMonths = countMissingPriorMonths(
+    expectedYtdPeriods(input.periodKey, joinPeriod),
+    ytd.periods,
+  );
+  const c = input.compensation;
+  const fixedMonthly = roundMoney(c.basic + c.da + c.hra + c.fuel + c.other);
+  const thisMonthEarnings = roundMoney(grossPay(c) - input.lopAmount);
+  const annualGrossSalary = projectAnnualGrossSalary({
+    ytdEarnings: ytd.earnings,
+    thisMonthEarnings,
+    fixedMonthly,
+    monthsLeftIncludingThis: monthsLeft,
+    missingPriorMonths,
+  });
+  return computeNewRegimeAnnualTax({
+    annualGrossSalary,
+    otherIncome: 0,
+    relief89: 0,
+    taxDeductedTillPreviousMonth: ytd.tds,
+    monthsLeftIncludingThis: monthsLeft,
+  });
 }

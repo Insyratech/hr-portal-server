@@ -21,6 +21,11 @@ import {
   type AnnualTaxResult,
 } from './new-regime-tax';
 import {
+  applyNewStructureFromLegacy,
+  deriveAllowancesFromBasic,
+  remapYtdToNewStructure,
+} from './new-structure';
+import {
   countMissingPriorMonths,
   expectedYtdPeriods,
   filterSlipsForYtd,
@@ -188,6 +193,7 @@ function defaultCompensation(): CompensationParts {
     hra: 0,
     fuel: 0,
     incentives: 0,
+    shiftAllowance: 0,
     other: 0,
     professionalTax: 0,
     tds: 0,
@@ -316,19 +322,20 @@ export function createPayrollPlaygroundService(supabase: SupabaseClient) {
       let compensation = defaultCompensation();
       if (compRow) {
         const mapped = mapCompensation(compRow as never);
-        compensation = {
+        compensation = applyNewStructureFromLegacy({
           basic: mapped.basic,
           da: mapped.da,
           hra: mapped.hra,
           fuel: mapped.fuel,
           incentives: mapped.incentives,
+          shiftAllowance: 0,
           other: mapped.other,
           professionalTax: mapped.professionalTax,
           tds: mapped.tds,
           employeeWelfare: mapped.employeeWelfare,
           kpi: 0,
           otherDeductions: mapped.otherDeductions,
-        };
+        });
       }
 
       const paySnap = snapshotPayment({
@@ -384,12 +391,17 @@ export function createPayrollPlaygroundService(supabase: SupabaseClient) {
         );
       }
 
+      const basic = roundMoney(input.basic);
+      const derived = deriveAllowancesFromBasic(basic);
+      const hra = derived.hra;
+      const specialAllowance = derived.specialAllowance;
       const compensation: CompensationParts = {
-        basic: roundMoney(input.basic),
-        da: roundMoney(input.da),
-        hra: roundMoney(input.hra),
-        fuel: roundMoney(input.fuel),
+        basic,
+        da: specialAllowance,
+        hra,
+        fuel: 0,
         incentives: roundMoney(input.incentives),
+        shiftAllowance: 0,
         other: roundMoney(input.other),
         professionalTax: roundMoney(input.professionalTax),
         tds: 0,
@@ -407,6 +419,7 @@ export function createPayrollPlaygroundService(supabase: SupabaseClient) {
 
       const priorSlips = filterSlipsForYtd(seed.publishedSlips, period.key, joinPeriod);
       const ytd = sumYtdFromSlips(priorSlips);
+      const displayYtd = remapYtdToNewStructure(ytd);
       const missingPriorMonths = countMissingPriorMonths(
         expectedYtdPeriods(period.key, joinPeriod),
         ytd.periods,
@@ -457,30 +470,54 @@ export function createPayrollPlaygroundService(supabase: SupabaseClient) {
       });
 
       const earnings: PlaygroundLine[] = [
-        line('Basic', compensation.basic, roundMoney(ytd.basic + compensation.basic)),
-        line('DA', compensation.da, roundMoney(ytd.da + compensation.da)),
-        line('HRA', compensation.hra, roundMoney(ytd.hra + compensation.hra)),
-        line('Fuel', compensation.fuel, roundMoney(ytd.fuel + compensation.fuel)),
-        line('Incentives', compensation.incentives, roundMoney(ytd.incentives + compensation.incentives)),
-        line('Other', compensation.other, roundMoney(ytd.other + compensation.other)),
+        line('Basic', compensation.basic, roundMoney(displayYtd.basic + compensation.basic)),
+        line('HRA', compensation.hra, roundMoney(displayYtd.hra + compensation.hra)),
+        line(
+          'Special Allowance',
+          specialAllowance,
+          roundMoney(displayYtd.specialAllowance + specialAllowance),
+        ),
+        line('Other Allowance', compensation.other, roundMoney(displayYtd.otherAllowance + compensation.other)),
+        line(
+          'Bonus / Variable',
+          compensation.incentives,
+          roundMoney(displayYtd.bonusVariable + compensation.incentives),
+        ),
       ];
 
       const deductions: PlaygroundLine[] = [
+        line('PF Employee', 0, displayYtd.pfEmployee),
         line(
           'Professional tax',
           compensation.professionalTax,
-          roundMoney(ytd.professionalTax + compensation.professionalTax),
+          roundMoney(displayYtd.professionalTax + compensation.professionalTax),
         ),
-        line('TDS', tds, roundMoney(ytd.tds + tds)),
+        line('Income Tax (TDS)', tds, roundMoney(displayYtd.tds + tds)),
         line(
           'Employee welfare',
           compensation.employeeWelfare,
-          roundMoney(ytd.employeeWelfare + compensation.employeeWelfare),
+          roundMoney(displayYtd.employeeWelfare + compensation.employeeWelfare),
         ),
-        line('Other', compensation.otherDeductions, roundMoney(ytd.otherDeductions + compensation.otherDeductions)),
-        line(`Non-working days (${money.nonWorkingDays})`, money.nonWorkingAmount, money.nonWorkingAmount),
-        line('LOP', money.lopAmount, roundMoney(ytd.lopAmount + money.lopAmount)),
+        line(
+          `Loss of Pay (${input.lopDays} days)`,
+          money.lopAmount,
+          roundMoney(displayYtd.lopAmount + money.lopAmount),
+        ),
+        line(
+          'Other Deductions',
+          compensation.otherDeductions,
+          roundMoney(displayYtd.otherDeductions + compensation.otherDeductions),
+        ),
       ];
+      if (money.nonWorkingAmount > 0 || money.nonWorkingDays > 0) {
+        deductions.push(
+          line(
+            `Non-working days (${money.nonWorkingDays})`,
+            money.nonWorkingAmount,
+            money.nonWorkingAmount,
+          ),
+        );
+      }
 
       return {
         period: period.key,

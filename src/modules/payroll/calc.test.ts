@@ -9,6 +9,7 @@ describe('mergeCompensation', () => {
       hra: 500,
       fuel: 200,
       incentives: 0,
+      shiftAllowance: 0,
       other: 0,
       professionalTax: 200,
       tds: 0,
@@ -35,6 +36,7 @@ describe('calculateSlipMoney', () => {
         hra: 0,
         fuel: 0,
         incentives: 0,
+        shiftAllowance: 0,
         other: 0,
         professionalTax: 0,
         tds: 0,
@@ -62,6 +64,7 @@ describe('calculateSlipMoney', () => {
         hra: 0,
         fuel: 0,
         incentives: 0,
+        shiftAllowance: 0,
         other: 0,
         professionalTax: 0,
         tds: 0,
@@ -89,6 +92,7 @@ describe('calculateSlipMoney', () => {
         hra: 0,
         fuel: 0,
         incentives: 0,
+        shiftAllowance: 0,
         other: 0,
         professionalTax: 0,
         tds: 0,
@@ -114,6 +118,7 @@ describe('calculateSlipMoney', () => {
         hra: 11700,
         fuel: 3900,
         incentives: 0,
+        shiftAllowance: 0,
         other: 0,
         professionalTax: 200,
         tds: 0,
@@ -140,6 +145,7 @@ describe('calculateSlipMoney', () => {
         hra: 0,
         fuel: 0,
         incentives: 0,
+        shiftAllowance: 0,
         other: 0,
         professionalTax: 200,
         tds: 0,
@@ -156,6 +162,51 @@ describe('calculateSlipMoney', () => {
     expect(result.nonWorkingAmount).toBe(0);
     expect(result.lopAmount).toBe(1000);
     expect(result.net).toBe(8800);
+  });
+
+  it('includes Shift allowance in monthly gross when entered at calculate', () => {
+    const result = calculateSlipMoney({
+      compensation: {
+        basic: 10000,
+        da: 0,
+        hra: 0,
+        fuel: 0,
+        incentives: 500,
+        shiftAllowance: 1500,
+        other: 0,
+        professionalTax: 0,
+        tds: 0,
+        employeeWelfare: 0,
+        kpi: 0,
+        otherDeductions: 0,
+      },
+      calendarDays: 30,
+      workingDays: 30,
+      lopDays: 0,
+    });
+    expect(result.gross).toBe(12000);
+    expect(result.net).toBe(12000);
+  });
+});
+
+describe('mergeCompensation shiftAllowance', () => {
+  it('applies Shift allowance override from calculate adjustments', () => {
+    const base = {
+      basic: 10000,
+      da: 0,
+      hra: 0,
+      fuel: 0,
+      incentives: 0,
+      shiftAllowance: 0,
+      other: 0,
+      professionalTax: 0,
+      tds: 0,
+      employeeWelfare: 0,
+      kpi: 0,
+      otherDeductions: 0,
+    };
+    expect(mergeCompensation(base, { shiftAllowance: 2000 }).shiftAllowance).toBe(2000);
+    expect(mergeCompensation(base, {}).shiftAllowance).toBe(0);
   });
 });
 

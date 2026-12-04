@@ -17,6 +17,7 @@ const compensationAdjustment = Type.Object({
   hra: Type.Optional(Type.Number()),
   fuel: Type.Optional(Type.Number()),
   incentives: Type.Optional(Type.Number()),
+  shiftAllowance: Type.Optional(Type.Number()),
   other: Type.Optional(Type.Number()),
   professionalTax: Type.Optional(Type.Number()),
   tds: Type.Optional(Type.Number()),

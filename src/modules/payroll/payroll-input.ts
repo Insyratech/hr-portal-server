@@ -150,6 +150,7 @@ export async function loadPayrollInput(supabase: SupabaseClient, importId: strin
       hra: mapped.hra,
       fuel: mapped.fuel,
       incentives: mapped.incentives,
+      shiftAllowance: 0,
       other: mapped.other,
       professionalTax: mapped.professionalTax,
       tds: mapped.tds,

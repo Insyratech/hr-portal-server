@@ -4,6 +4,8 @@ export type CompensationParts = {
   hra: number;
   fuel: number;
   incentives: number;
+  /** Shift allowance — entered at calculate; 0 when the employee has none this month. */
+  shiftAllowance: number;
   other: number;
   professionalTax: number;
   tds: number;
@@ -33,6 +35,7 @@ export const PAYROLL_ADJUSTABLE_KEYS = [
   'hra',
   'fuel',
   'incentives',
+  'shiftAllowance',
   'other',
   'professionalTax',
   'tds',
@@ -54,6 +57,7 @@ export function mergeCompensation(
     hra: override.hra ?? base.hra,
     fuel: override.fuel ?? base.fuel,
     incentives: override.incentives ?? base.incentives,
+    shiftAllowance: override.shiftAllowance ?? base.shiftAllowance,
     other: override.other ?? base.other,
     professionalTax: override.professionalTax ?? base.professionalTax,
     tds: override.tds ?? base.tds,
@@ -68,7 +72,9 @@ export function roundMoney(value: number): number {
 }
 
 export function grossPay(c: CompensationParts): number {
-  return roundMoney(c.basic + c.da + c.hra + c.fuel + c.incentives + c.other);
+  return roundMoney(
+    c.basic + c.da + c.hra + c.fuel + c.incentives + c.shiftAllowance + c.other,
+  );
 }
 
 /**

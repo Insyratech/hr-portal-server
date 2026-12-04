@@ -23,9 +23,15 @@ import {
   buildNewRegimeSlipSnapshot,
   mapLeaveAllocationRows,
   parseSlipFormat,
+  previewNewRegimeTax,
+  resolveNewRegimeSlipTds,
   type RegimeSlipSnapshot,
   type SalarySlipFormat,
 } from './new-regime-slip-snapshot';
+import {
+  applyNewStructureFromLegacy,
+  mergeNewRegimeCompensation,
+} from './new-structure';
 import { buildParticulars, loadPayrollInput } from './payroll-input';
 import { financialYearForPeriod } from './new-regime-tax';
 import {
@@ -327,7 +333,6 @@ export function createPayrollService(supabase: SupabaseClient) {
           continue;
         }
         const adjustment = adjustmentMap.get(emp.id as string);
-        const compensation = mergeCompensation(baseCompensation, adjustment);
         const days = reviews.filter((row) => row.employee_id === emp.id);
         const particulars = buildParticulars(days, typeByName);
         const rawWorkingDays =
@@ -341,28 +346,26 @@ export function createPayrollService(supabase: SupabaseClient) {
             400,
           );
         }
-        const money = calculateSlipMoney({
-          compensation,
-          calendarDays,
-          workingDays: rawWorkingDays,
-          lopDays: particulars.totalLop,
-        });
-        const payment = snapshotPayment({
-          pan: (payByEmployee.get(emp.id as string)?.pan as string | null) ?? null,
-          bankAccountNumber: (payByEmployee.get(emp.id as string)?.bank_account_number as string | null) ?? null,
-          bankName: (payByEmployee.get(emp.id as string)?.bank_name as string | null) ?? null,
-          ifsc: (payByEmployee.get(emp.id as string)?.ifsc as string | null) ?? null,
-        });
-        const designation = firstRel(emp.designations as { name: string } | { name: string }[]);
-        const department = firstRel(emp.departments as { name: string } | { name: string }[]);
-        const letterhead = letterheadFromCompany({
-          name: company.name,
-          address: company.address,
-          logoStoragePath: company.logo_storage_path,
-        });
 
+        let compensation: CompensationParts;
         let regimeSnapshot: RegimeSlipSnapshot | null = null;
+        let money: ReturnType<typeof calculateSlipMoney>;
+
         if (slipFormat === 'new_regime') {
+          const seeded = applyNewStructureFromLegacy({
+            ...baseCompensation,
+            shiftAllowance: baseCompensation.shiftAllowance ?? 0,
+          });
+          compensation = mergeNewRegimeCompensation(seeded, {
+            basic: adjustment?.basic,
+            incentives: adjustment?.incentives,
+            other: adjustment?.other,
+            professionalTax: adjustment?.professionalTax,
+            employeeWelfare: adjustment?.employeeWelfare,
+            otherDeductions: adjustment?.otherDeductions,
+            tds: 0,
+          });
+
           const joiningRaw = (emp.joining_date as string | null | undefined) ?? null;
           const joiningDate = joiningRaw ? String(joiningRaw).slice(0, 10) : null;
           const joinPeriod = joiningPeriodFromDate(joiningDate);
@@ -378,6 +381,30 @@ export function createPayrollService(supabase: SupabaseClient) {
             period.key,
             null,
           );
+          const priorPublishedSlips = mergeYtdSources(erpPrior, preErpPrior);
+
+          const moneyBeforeTds = calculateSlipMoney({
+            compensation,
+            calendarDays,
+            workingDays: rawWorkingDays,
+            lopDays: particulars.totalLop,
+          });
+          const taxPreview = previewNewRegimeTax({
+            periodKey: period.key,
+            joiningDate,
+            compensation,
+            lopAmount: moneyBeforeTds.lopAmount,
+            priorPublishedSlips,
+          });
+          // Production new-regime TDS is always rebate-computed (dialog does not override).
+          const { tds, source: tdsSource } = resolveNewRegimeSlipTds(taxPreview.tdsThisMonth, null);
+          compensation = { ...compensation, tds };
+          money = calculateSlipMoney({
+            compensation,
+            calendarDays,
+            workingDays: rawWorkingDays,
+            lopDays: particulars.totalLop,
+          });
           regimeSnapshot = buildNewRegimeSlipSnapshot({
             periodKey: period.key,
             joiningDate,
@@ -390,11 +417,34 @@ export function createPayrollService(supabase: SupabaseClient) {
             nonWorkingAmount: money.nonWorkingAmount,
             gross: money.gross,
             net: money.net,
-            tds: compensation.tds,
-            priorPublishedSlips: mergeYtdSources(erpPrior, preErpPrior),
+            tds,
+            tdsSource,
+            priorPublishedSlips,
             leave: leaveByEmployee.get(emp.id as string) ?? [],
           });
+        } else {
+          compensation = mergeCompensation(baseCompensation, adjustment);
+          money = calculateSlipMoney({
+            compensation,
+            calendarDays,
+            workingDays: rawWorkingDays,
+            lopDays: particulars.totalLop,
+          });
         }
+
+        const payment = snapshotPayment({
+          pan: (payByEmployee.get(emp.id as string)?.pan as string | null) ?? null,
+          bankAccountNumber: (payByEmployee.get(emp.id as string)?.bank_account_number as string | null) ?? null,
+          bankName: (payByEmployee.get(emp.id as string)?.bank_name as string | null) ?? null,
+          ifsc: (payByEmployee.get(emp.id as string)?.ifsc as string | null) ?? null,
+        });
+        const designation = firstRel(emp.designations as { name: string } | { name: string }[]);
+        const department = firstRel(emp.departments as { name: string } | { name: string }[]);
+        const letterhead = letterheadFromCompany({
+          name: company.name,
+          address: company.address,
+          logoStoragePath: company.logo_storage_path,
+        });
 
         inserts.push({
           run_id: runId,
