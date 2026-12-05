@@ -33,6 +33,12 @@ import {
   applyNewStructureFromLegacy,
   mergeNewRegimeCompensation,
 } from './new-structure';
+import {
+  deriveNewRegimeFromLegacyBasic,
+  isDualFormatPeriod,
+  legacyRowToDualFormatYtdComponents,
+  legacySlipRowFromDb,
+} from './legacy-dual-format';
 import { buildParticulars, loadPayrollInput } from './payroll-input';
 import { financialYearForPeriod } from './new-regime-tax';
 import {
@@ -168,7 +174,17 @@ export function createPayrollService(supabase: SupabaseClient) {
       if (!canManage(actor) && !slipPublished) {
         throw new AppError(API_ERROR_CODES.FORBIDDEN, 'This slip is not published yet.', 403);
       }
-      return mapSlip(supabase, slip, run.period as string);
+
+      const period = run.period as string;
+      const legacySlip = await mapSlip(supabase, slip, period);
+      const dualFormatAvailable =
+        isDualFormatPeriod(period) && parseSlipFormat(slip.slip_format) === 'legacy';
+      if (!dualFormatAvailable) {
+        return { slip: legacySlip, dualFormatAvailable: false, newRegimeSlip: null };
+      }
+
+      const newRegimeSlip = await buildDualFormatNewRegimeSlip(supabase, slip, legacySlip, period);
+      return { slip: legacySlip, dualFormatAvailable: true, newRegimeSlip };
     },
 
     async listMine(actor: RequestUser) {
@@ -700,6 +716,135 @@ export function createPayrollService(supabase: SupabaseClient) {
 }
 
 const NEW_REGIME_FY_DEFAULT = '2026-27';
+
+type MappedSalarySlip = Awaited<ReturnType<typeof mapSlip>>;
+
+/**
+ * Read-only new-regime presentation for Sep/Oct legacy slips.
+ * Does not write salary_slips / regime_snapshot.
+ */
+async function buildDualFormatNewRegimeSlip(
+  supabase: SupabaseClient,
+  dbRow: Record<string, unknown>,
+  legacySlip: MappedSalarySlip,
+  period: string,
+): Promise<MappedSalarySlip> {
+  const moneyRow = legacySlipRowFromDb(dbRow);
+  const derived = deriveNewRegimeFromLegacyBasic(moneyRow);
+  const c = derived.compensation;
+  const m = derived.money;
+  const employeeId = legacySlip.employeeId;
+  const employeeCode = legacySlip.employeeCode;
+  const leavePeriod = String(Number(period.slice(0, 4)));
+  const financialYear = financialYearForPeriod(period).label;
+
+  const [{ data: priorRows }, { data: leaveRows }, { data: preErpRows }] = await Promise.all([
+    supabase
+      .from('salary_slips')
+      .select(
+        'id, basic, da, hra, fuel, incentives, other_earnings, shift_allowance, professional_tax, tds, employee_welfare, kpi, other_deductions, lop_amount, lop_days, calendar_days, working_days, gross, published_at, payroll_runs (period, status, slip_format)',
+      )
+      .eq('employee_id', employeeId),
+    supabase
+      .from('leave_allocations')
+      .select('employee_id, allocated, carried_forward, adjusted, used, available, leave_types (code, name)')
+      .eq('employee_id', employeeId)
+      .eq('period', leavePeriod),
+    supabase
+      .from('payroll_pre_erp_months')
+      .select(
+        'employee_code, employee_id, financial_year, period, employer, include_in_ytd, basic, da, hra, fuel, incentives, other_earnings, professional_tax, tds, employee_welfare, kpi, other_deductions, lop_amount, gross, source_note',
+      )
+      .eq('financial_year', financialYear)
+      .eq('include_in_ytd', true)
+      .eq('employee_code', employeeCode),
+  ]);
+
+  const erpPriors: YtdSlipComponents[] = [];
+  for (const row of priorRows ?? []) {
+    if ((row.id as string) === legacySlip.id) continue;
+    const run = firstRel(
+      row.payroll_runs as
+        | { period?: string; status?: string; slip_format?: string }
+        | { period?: string; status?: string; slip_format?: string }[],
+    );
+    const slipPublished = Boolean(row.published_at) || run?.status === 'PUBLISHED';
+    if (!slipPublished || !run?.period) continue;
+    if (isDualFormatPeriod(run.period) && parseSlipFormat(run.slip_format) === 'legacy') {
+      erpPriors.push(legacyRowToDualFormatYtdComponents(run.period, legacySlipRowFromDb(row)));
+    } else {
+      erpPriors.push({
+        period: run.period,
+        basic: Number(row.basic ?? 0),
+        da: Number(row.da ?? 0),
+        hra: Number(row.hra ?? 0),
+        fuel: Number(row.fuel ?? 0),
+        incentives: Number(row.incentives ?? 0),
+        other: Number(row.other_earnings ?? 0),
+        professionalTax: Number(row.professional_tax ?? 0),
+        tds: Number(row.tds ?? 0),
+        employeeWelfare: Number(row.employee_welfare ?? 0),
+        kpi: Number(row.kpi ?? 0),
+        otherDeductions: Number(row.other_deductions ?? 0),
+        lopAmount: Number(row.lop_amount ?? 0),
+        gross: Number(row.gross ?? 0),
+      });
+    }
+  }
+
+  const preErpPriors: YtdSlipComponents[] = [];
+  for (const raw of preErpRows ?? []) {
+    const mapped = mapPreErpDbRow(raw as Record<string, unknown>);
+    if (!mapped.includeInYtd) continue;
+    preErpPriors.push(preErpRowToYtdComponents(mapped));
+  }
+
+  const priorPublishedSlips = mergeYtdSources(erpPriors, preErpPriors);
+  const leave = mapLeaveAllocationRows((leaveRows ?? []) as Record<string, unknown>[]);
+  const regimeSnapshot = buildNewRegimeSlipSnapshot({
+    periodKey: period,
+    joiningDate: legacySlip.joiningDate,
+    compensation: c,
+    calendarDays: moneyRow.calendarDays,
+    workingDays: m.workingDays,
+    nonWorkingDays: m.nonWorkingDays,
+    lopDays: moneyRow.lopDays,
+    lopAmount: m.lopAmount,
+    nonWorkingAmount: m.nonWorkingAmount,
+    gross: m.gross,
+    net: m.net,
+    tds: c.tds,
+    tdsSource: 'manual',
+    priorPublishedSlips,
+    leave,
+  });
+
+  return {
+    ...legacySlip,
+    basic: c.basic,
+    da: c.da,
+    hra: c.hra,
+    fuel: 0,
+    incentives: c.incentives,
+    other: c.other,
+    professionalTax: c.professionalTax,
+    tds: c.tds,
+    employeeWelfare: c.employeeWelfare,
+    kpi: c.kpi,
+    otherDeductions: c.otherDeductions,
+    calendarDays: moneyRow.calendarDays,
+    workingDays: m.workingDays,
+    gross: m.gross,
+    dailyRate: m.dailyRate,
+    nonWorkingDays: m.nonWorkingDays,
+    nonWorkingAmount: m.nonWorkingAmount,
+    lopDays: moneyRow.lopDays,
+    lopAmount: m.lopAmount,
+    net: m.net,
+    slipFormat: 'new_regime',
+    regimeSnapshot,
+  };
+}
 
 function mapRun(row: Record<string, unknown>) {
   return {
