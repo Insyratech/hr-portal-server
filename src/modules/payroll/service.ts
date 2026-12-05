@@ -24,6 +24,7 @@ import {
   mapLeaveAllocationRows,
   parseSlipFormat,
   previewNewRegimeTax,
+  reconcileRegimeSlipSnapshot,
   resolveNewRegimeSlipTds,
   type RegimeSlipSnapshot,
   type SalarySlipFormat,
@@ -747,6 +748,33 @@ async function mapSlip(supabase: SupabaseClient, row: Record<string, unknown>, p
   const trainingSupport = roundMoney(Number(particulars.trainingSupport ?? 0));
   const statutory = professionalTax + tds + employeeWelfare + kpi + otherDeductions;
   const net = roundMoney(gross - nonWorkingAmount - statutory - lopAmount - trainingSupport);
+  const basic = Number(row.basic);
+  const da = Number(row.da);
+  const hra = Number(row.hra);
+  const fuel = Number(row.fuel);
+  const incentives = Number(row.incentives);
+  const other = Number(row.other_earnings);
+  const lopDays = Number(row.lop_days);
+  const rawSnapshot = (row.regime_snapshot as RegimeSlipSnapshot | null) ?? null;
+  const regimeSnapshot = rawSnapshot
+    ? reconcileRegimeSlipSnapshot(rawSnapshot, {
+        basic,
+        da,
+        hra,
+        fuel,
+        incentives,
+        other,
+        professionalTax,
+        tds,
+        employeeWelfare,
+        otherDeductions,
+        lopDays,
+        lopAmount,
+        nonWorkingAmount,
+        gross,
+        net,
+      })
+    : null;
   return {
     id: row.id as string,
     runId: row.run_id as string,
@@ -769,12 +797,12 @@ async function mapSlip(supabase: SupabaseClient, row: Record<string, unknown>, p
     ),
     bankNameMasked: visible(payment?.bank_name as string | null, (row.bank_name_masked as string | null) ?? null),
     ifscMasked: visible(payment?.ifsc as string | null, (row.ifsc_masked as string | null) ?? null),
-    basic: Number(row.basic),
-    da: Number(row.da),
-    hra: Number(row.hra),
-    fuel: Number(row.fuel),
-    incentives: Number(row.incentives),
-    other: Number(row.other_earnings),
+    basic,
+    da,
+    hra,
+    fuel,
+    incentives,
+    other,
     professionalTax,
     tds,
     employeeWelfare,
@@ -786,13 +814,13 @@ async function mapSlip(supabase: SupabaseClient, row: Record<string, unknown>, p
     dailyRate,
     nonWorkingDays,
     nonWorkingAmount,
-    lopDays: Number(row.lop_days),
+    lopDays,
     lopAmount,
     net,
     trainingSupport,
     particulars,
     slipFormat: parseSlipFormat(row.slip_format),
-    regimeSnapshot: (row.regime_snapshot as RegimeSlipSnapshot | null) ?? null,
+    regimeSnapshot,
     publishedAt: (row.published_at as string | null) ?? null,
     published: Boolean(row.published_at),
   };

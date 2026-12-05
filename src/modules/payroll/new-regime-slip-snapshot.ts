@@ -61,6 +61,82 @@ function line(label: string, amount: number, ytdAmount: number): RegimeSlipLine 
   return { label, amount, ytd: ytdAmount };
 }
 
+function normalizeEarningsLabel(label: string): string {
+  const key = label.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (
+    key === 'incentive/variable pay' ||
+    key === 'bonus / variable' ||
+    key === 'bonus/variable' ||
+    key === 'bonus / variable pay' ||
+    (key.includes('variable') && (key.includes('bonus') || key.includes('incentive')))
+  ) {
+    return 'Incentive/Variable Pay';
+  }
+  return label.trim();
+}
+
+function syncLine(lineRow: RegimeSlipLine, amount: number, label = lineRow.label): RegimeSlipLine {
+  const next = roundMoney(amount);
+  const prev = roundMoney(lineRow.amount);
+  if (prev === next && label === lineRow.label) return lineRow;
+  return { label, amount: next, ytd: roundMoney(lineRow.ytd - prev + next) };
+}
+
+/**
+ * Keep a frozen snapshot aligned with live slip columns after SQL/manual edits.
+ * Renames legacy "Bonus / Variable" → "Incentive/Variable Pay" and refreshes netInWords.
+ */
+export function reconcileRegimeSlipSnapshot(
+  snap: RegimeSlipSnapshot,
+  live: {
+    basic: number;
+    da: number;
+    hra: number;
+    fuel: number;
+    incentives: number;
+    other: number;
+    professionalTax: number;
+    tds: number;
+    employeeWelfare: number;
+    otherDeductions: number;
+    lopDays: number;
+    lopAmount: number;
+    nonWorkingAmount: number;
+    gross: number;
+    net: number;
+  },
+): RegimeSlipSnapshot {
+  const special = roundMoney(live.da + live.fuel);
+  const snapMonthGross = roundMoney(snap.earnings.reduce((sum, row) => sum + Number(row.amount ?? 0), 0));
+  const earnings = snap.earnings.map((row) => {
+    const label = normalizeEarningsLabel(row.label);
+    if (label === 'Basic') return syncLine(row, live.basic, label);
+    if (label === 'HRA') return syncLine(row, live.hra, label);
+    if (label === 'Special Allowance') return syncLine(row, special, label);
+    if (label === 'Other Allowance') return syncLine(row, live.other, label);
+    if (label === 'Incentive/Variable Pay') return syncLine(row, live.incentives, label);
+    return { ...row, label };
+  });
+  const deductions = snap.deductions.map((row) => {
+    if (/^loss of pay/i.test(row.label)) {
+      return syncLine(row, live.lopAmount, `Loss of Pay (${formatPayrollDays(live.lopDays)} days)`);
+    }
+    if (/^professional tax$/i.test(row.label)) return syncLine(row, live.professionalTax, 'Professional tax');
+    if (/^income tax \(tds\)$/i.test(row.label)) return syncLine(row, live.tds, 'Income Tax (TDS)');
+    if (/^employee welfare$/i.test(row.label)) return syncLine(row, live.employeeWelfare, 'Employee welfare');
+    if (/^other deductions$/i.test(row.label)) return syncLine(row, live.otherDeductions, 'Other Deductions');
+    if (/^non-working days/i.test(row.label)) return syncLine(row, live.nonWorkingAmount, row.label);
+    return row;
+  });
+  return {
+    ...snap,
+    earnings,
+    deductions,
+    grossYtd: roundMoney(Number(snap.grossYtd ?? 0) - snapMonthGross + live.gross),
+    netInWords: amountInWordsInr(live.net),
+  };
+}
+
 export function parseSlipFormat(value: unknown): SalarySlipFormat {
   return value === 'new_regime' ? 'new_regime' : 'legacy';
 }

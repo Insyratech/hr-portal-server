@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { CompensationParts } from './calc';
 import { applyNewStructureFromLegacy } from './new-structure';
-import { buildNewRegimeSlipSnapshot } from './new-regime-slip-snapshot';
+import {
+  buildNewRegimeSlipSnapshot,
+  reconcileRegimeSlipSnapshot,
+  type RegimeSlipSnapshot,
+} from './new-regime-slip-snapshot';
 
 const legacy: CompensationParts = {
   basic: 11_000,
@@ -107,5 +111,54 @@ describe('buildNewRegimeSlipSnapshot new structure', () => {
     const compensation = applyNewStructureFromLegacy(legacy);
     const snap = snapshot(compensation);
     expect(snap.deductions.some((l) => l.label.startsWith('Non-working'))).toBe(false);
+  });
+
+  it('reconciles Bonus/Variable label and netInWords from live slip columns', () => {
+    const stale = {
+      financialYear: '2026-27',
+      taxRegime: 'new' as const,
+      netInWords: 'Twenty Three Thousand Four Hundred Fifty Rupees Only',
+      tdsSource: 'computed' as const,
+      attendance: { calendarDays: 30, workingDays: 30, nonWorkingDays: 0, lopDays: 0 },
+      earnings: [
+        { label: 'Basic', amount: 8_800, ytd: 61_970 },
+        { label: 'HRA', amount: 4_400, ytd: 29_885 },
+        { label: 'Special Allowance', amount: 4_400, ytd: 33_645 },
+        { label: 'Other Allowance', amount: 2_150, ytd: 2_150 },
+        { label: 'Bonus / Variable', amount: 4_400, ytd: 8_840 },
+      ],
+      deductions: [
+        { label: 'Professional tax', amount: 200, ytd: 1_200 },
+        { label: 'Employee welfare', amount: 500, ytd: 3_000 },
+        { label: 'Loss of Pay (0 days)', amount: 0, ytd: 0 },
+      ],
+      grossYtd: 132_960,
+      leave: [],
+      ytd: {} as RegimeSlipSnapshot['ytd'],
+      tax: {} as RegimeSlipSnapshot['tax'],
+    };
+    const next = reconcileRegimeSlipSnapshot(stale, {
+      basic: 8_800,
+      da: 4_400,
+      hra: 4_400,
+      fuel: 0,
+      incentives: 5_270,
+      other: 2_150,
+      professionalTax: 200,
+      tds: 0,
+      employeeWelfare: 500,
+      otherDeductions: 0,
+      lopDays: 0,
+      lopAmount: 0,
+      nonWorkingAmount: 0,
+      gross: 25_020,
+      net: 24_320,
+    });
+    const variable = next.earnings.find((l) => l.label === 'Incentive/Variable Pay');
+    expect(variable?.amount).toBe(5_270);
+    expect(variable?.ytd).toBe(8_840 - 4_400 + 5_270);
+    expect(next.earnings.some((l) => /bonus/i.test(l.label))).toBe(false);
+    expect(next.netInWords).toBe('Twenty Four Thousand Three Hundred Twenty Rupees Only');
+    expect(next.grossYtd).toBe(132_960 - (8_800 + 4_400 + 4_400 + 2_150 + 4_400) + 25_020);
   });
 });
