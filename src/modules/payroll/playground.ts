@@ -32,6 +32,7 @@ import {
   deriveAllowancesFromBasic,
   remapYtdToNewStructure,
 } from './new-structure';
+import { mapLeaveAllocationRows } from './new-regime-slip-snapshot';
 import {
   countMissingPriorMonths,
   expectedYtdPeriods,
@@ -211,22 +212,7 @@ function defaultCompensation(): CompensationParts {
 }
 
 function mapLeaveRows(rows: Record<string, unknown>[]): PlaygroundLeaveRow[] {
-  return rows.map((row) => {
-    const type = firstRel(row.leave_types as { code?: string; name?: string } | { code?: string; name?: string }[]);
-    const allocated = Number(row.allocated ?? 0);
-    const carried = Number(row.carried_forward ?? 0);
-    const adjusted = Number(row.adjusted ?? 0);
-    const used = Number(row.used ?? 0);
-    const available = Number(row.available ?? 0);
-    return {
-      code: type?.code ?? '',
-      name: type?.name ?? '',
-      opening: roundMoney(carried),
-      accrued: roundMoney(allocated + adjusted),
-      availed: used,
-      closing: available,
-    };
-  });
+  return mapLeaveAllocationRows(rows);
 }
 
 function mapPublishedSlip(row: Record<string, unknown>, period: string): PlaygroundPublishedSlip {
@@ -321,7 +307,9 @@ export function createPayrollPlaygroundService(supabase: SupabaseClient) {
           .maybeSingle(),
         supabase
           .from('leave_allocations')
-          .select('allocated, carried_forward, adjusted, used, available, leave_types (code, name)')
+          .select(
+            'allocated, carried_forward, adjusted, used, earned, expired, available, leave_types (code, name)',
+          )
           .eq('employee_id', actor.employeeId)
           .eq('period', leavePeriod),
         loadPublishedSlips(supabase, actor.employeeId),
@@ -436,7 +424,9 @@ export function createPayrollPlaygroundService(supabase: SupabaseClient) {
       const leavePeriod = String(Number(period.key.slice(0, 4)));
       const { data: leaveRows } = await supabase
         .from('leave_allocations')
-        .select('allocated, carried_forward, adjusted, used, available, leave_types (code, name)')
+        .select(
+          'allocated, carried_forward, adjusted, used, earned, expired, available, leave_types (code, name)',
+        )
         .eq('employee_id', actor.employeeId)
         .eq('period', leavePeriod);
       const leave = mapLeaveRows((leaveRows ?? []) as Record<string, unknown>[]);

@@ -308,7 +308,7 @@ export function createPayrollService(supabase: SupabaseClient) {
           supabase
             .from('leave_allocations')
             .select(
-              'employee_id, allocated, carried_forward, adjusted, used, available, leave_types (code, name)',
+              'employee_id, allocated, carried_forward, adjusted, used, earned, expired, available, leave_types (code, name)',
             )
             .in('employee_id', employeeIds)
             .eq('period', leavePeriod),
@@ -747,7 +747,9 @@ async function buildDualFormatNewRegimeSlip(
       .eq('employee_id', employeeId),
     supabase
       .from('leave_allocations')
-      .select('employee_id, allocated, carried_forward, adjusted, used, available, leave_types (code, name)')
+      .select(
+        'employee_id, allocated, carried_forward, adjusted, used, earned, expired, available, leave_types (code, name)',
+      )
       .eq('employee_id', employeeId)
       .eq('period', leavePeriod),
     supabase

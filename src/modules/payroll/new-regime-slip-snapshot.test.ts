@@ -3,6 +3,7 @@ import type { CompensationParts } from './calc';
 import { applyNewStructureFromLegacy } from './new-structure';
 import {
   buildNewRegimeSlipSnapshot,
+  mapLeaveAllocationRows,
   reconcileRegimeSlipSnapshot,
   type RegimeSlipSnapshot,
 } from './new-regime-slip-snapshot';
@@ -160,5 +161,54 @@ describe('buildNewRegimeSlipSnapshot new structure', () => {
     expect(next.earnings.some((l) => /bonus/i.test(l.label))).toBe(false);
     expect(next.netInWords).toBe('Twenty Four Thousand Three Hundred Twenty Rupees Only');
     expect(next.grossYtd).toBe(132_960 - (8_800 + 4_400 + 4_400 + 2_150 + 4_400) + 25_020);
+  });
+});
+
+describe('mapLeaveAllocationRows', () => {
+  it('puts COMP earn in Accrued and COMP adjustment consumption in Availed', () => {
+    const rows = mapLeaveAllocationRows([
+      {
+        allocated: 0,
+        carried_forward: 0,
+        earned: 1,
+        adjusted: -1,
+        used: 0,
+        expired: 0,
+        available: 0,
+        leave_types: { code: 'COMP', name: 'Compensatory Leave' },
+      },
+    ]);
+    expect(rows).toEqual([
+      {
+        code: 'COMP',
+        name: 'Compensatory Leave',
+        opening: 0,
+        accrued: 1,
+        availed: 1,
+        closing: 0,
+      },
+    ]);
+  });
+
+  it('keeps positive adjustments in Accrued and approved use in Availed', () => {
+    const rows = mapLeaveAllocationRows([
+      {
+        allocated: 12,
+        carried_forward: 2,
+        earned: 0,
+        adjusted: 1,
+        used: 3.5,
+        expired: 0,
+        available: 11.5,
+        leave_types: { code: 'SL', name: 'Sick Leave' },
+      },
+    ]);
+    expect(rows[0]).toMatchObject({
+      code: 'SL',
+      opening: 2,
+      accrued: 13,
+      availed: 3.5,
+      closing: 11.5,
+    });
   });
 });

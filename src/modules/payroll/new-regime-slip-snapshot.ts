@@ -141,6 +141,18 @@ export function parseSlipFormat(value: unknown): SalarySlipFormat {
   return value === 'new_regime' ? 'new_regime' : 'legacy';
 }
 
+/**
+ * Map leave_allocations → payslip Opening / Accrued / Availed / Closing.
+ *
+ * Ledger semantics (recompute_leave_allocation):
+ *   available ≈ carried + allocated + earned + adjusted − used − expired
+ * where COMP earn credits `earned`, and COMP→other-leave consumption is
+ * negative `adjusted` (not `used`).
+ *
+ * Payslip columns HR expects:
+ *   Accrued  = credits this year (allocated + earned + positive adjusted)
+ *   Availed  = consumption (used + |negative adjusted| + expired)
+ */
 export function mapLeaveAllocationRows(rows: Record<string, unknown>[]): RegimeLeaveRow[] {
   return rows.map((row) => {
     const raw = row.leave_types as
@@ -151,15 +163,19 @@ export function mapLeaveAllocationRows(rows: Record<string, unknown>[]): RegimeL
     const type = !raw ? null : Array.isArray(raw) ? (raw[0] ?? null) : raw;
     const allocated = Number(row.allocated ?? 0);
     const carried = Number(row.carried_forward ?? 0);
+    const earned = Number(row.earned ?? 0);
     const adjusted = Number(row.adjusted ?? 0);
     const used = Number(row.used ?? 0);
+    const expired = Number(row.expired ?? 0);
     const available = Number(row.available ?? 0);
+    const creditAdj = Math.max(0, adjusted);
+    const debitAdj = Math.max(0, -adjusted);
     return {
       code: type?.code ?? '',
       name: type?.name ?? '',
       opening: roundMoney(carried),
-      accrued: roundMoney(allocated + adjusted),
-      availed: used,
+      accrued: roundMoney(allocated + earned + creditAdj),
+      availed: roundMoney(used + debitAdj + expired),
       closing: available,
     };
   });
