@@ -5,8 +5,8 @@
 -- (not `used`), so the slip showed Accrued −1 / Availed 0.
 --
 -- Correct payslip columns:
---   Accrued = allocated + earned + max(adjusted, 0)
---   Availed = used + max(-adjusted, 0) + expired
+--   Accrued = allocated + earned
+--   Availed = used + max(-adjusted, 0) + expired − max(adjusted, 0)
 --
 -- Employee: Shivam Shekhar 20250014 · period 2026-11
 -- Safe to re-run. Does not change salary amounts — only regime_snapshot.leave.
@@ -58,18 +58,16 @@ with rebuilt as (
           'name', lt.name,
           'opening', round(coalesce(a.carried_forward, 0)::numeric, 2),
           'accrued', round(
-            (
-              coalesce(a.allocated, 0)
-              + coalesce(a.earned, 0)
-              + greatest(coalesce(a.adjusted, 0), 0)
-            )::numeric,
+            (coalesce(a.allocated, 0) + coalesce(a.earned, 0))::numeric,
             2
           ),
           'availed', round(
-            (
+            greatest(
               coalesce(a.used, 0)
               + greatest(-coalesce(a.adjusted, 0), 0)
               + coalesce(a.expired, 0)
+              - greatest(coalesce(a.adjusted, 0), 0),
+              0
             )::numeric,
             2
           ),

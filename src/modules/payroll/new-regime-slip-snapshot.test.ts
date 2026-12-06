@@ -190,25 +190,25 @@ describe('mapLeaveAllocationRows', () => {
     ]);
   });
 
-  it('keeps positive adjustments in Accrued and approved use in Availed', () => {
+  it('keeps Accrued as allocated+earned; positive restore reduces Availed', () => {
     const rows = mapLeaveAllocationRows([
       {
         allocated: 12,
-        carried_forward: 2,
+        carried_forward: 0,
         earned: 0,
         adjusted: 1,
-        used: 3.5,
+        used: 8,
         expired: 0,
-        available: 11.5,
-        leave_types: { code: 'SL', name: 'Sick Leave' },
+        available: 5,
+        leave_types: { code: 'UL', name: 'Unpaid Leave' },
       },
     ]);
     expect(rows[0]).toMatchObject({
-      code: 'SL',
-      opening: 2,
-      accrued: 13,
-      availed: 3.5,
-      closing: 11.5,
+      code: 'UL',
+      opening: 0,
+      accrued: 12,
+      availed: 7,
+      closing: 5,
     });
   });
 });

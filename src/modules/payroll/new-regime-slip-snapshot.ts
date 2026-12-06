@@ -146,12 +146,13 @@ export function parseSlipFormat(value: unknown): SalarySlipFormat {
  *
  * Ledger semantics (recompute_leave_allocation):
  *   available ≈ carried + allocated + earned + adjusted − used − expired
- * where COMP earn credits `earned`, and COMP→other-leave consumption is
- * negative `adjusted` (not `used`).
+ * where COMP earn credits `earned`, COMP→other-leave consumption is negative
+ * `adjusted` on COMP, and restore is positive `adjusted` on the target type.
  *
  * Payslip columns HR expects:
- *   Accrued  = credits this year (allocated + earned + positive adjusted)
- *   Availed  = consumption (used + |negative adjusted| + expired)
+ *   Accrued  = policy/earn credits only (allocated + earned) — not adjustments
+ *   Availed  = consumption net of restores
+ *              (used + |negative adjusted| + expired − positive adjusted)
  */
 export function mapLeaveAllocationRows(rows: Record<string, unknown>[]): RegimeLeaveRow[] {
   return rows.map((row) => {
@@ -174,8 +175,8 @@ export function mapLeaveAllocationRows(rows: Record<string, unknown>[]): RegimeL
       code: type?.code ?? '',
       name: type?.name ?? '',
       opening: roundMoney(carried),
-      accrued: roundMoney(allocated + earned + creditAdj),
-      availed: roundMoney(used + debitAdj + expired),
+      accrued: roundMoney(allocated + earned),
+      availed: roundMoney(Math.max(0, used + debitAdj + expired - creditAdj)),
       closing: available,
     };
   });
