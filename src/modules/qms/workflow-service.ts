@@ -404,6 +404,22 @@ export function createQmsWorkflowService(
           throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Document code already exists.', 400);
         }
 
+        const { data: openSameCode } = await supabase
+          .from('qms_submissions')
+          .select('id')
+          .eq('submission_kind', 'NEW_DOCUMENT')
+          .eq('proposed_document_code', code)
+          .in('status', ['UPLOADED', 'SUBMITTED', 'UNDER_REVIEW'])
+          .limit(1)
+          .maybeSingle();
+        if (openSameCode) {
+          throw new AppError(
+            API_ERROR_CODES.VALIDATION_ERROR,
+            'An open submission already uses this document code.',
+            400,
+          );
+        }
+
         const { data, error } = await supabase
           .from('qms_submissions')
           .insert({
@@ -571,12 +587,39 @@ export function createQmsWorkflowService(
       }
 
       const dept = department as DepartmentRow;
-      const docCode =
-        one(row.qms_documents)?.document_code ?? row.proposed_document_code ?? 'NEW';
+      const linkedDocument = one(row.qms_documents);
+      const linkedType = one(row.qms_document_types);
+      let documentTypeCode = linkedType?.code ?? '';
+      if (!documentTypeCode && row.document_id) {
+        const { data: docWithType } = await supabase
+          .from('qms_documents')
+          .select('document_type_id, qms_document_types(code)')
+          .eq('id', row.document_id)
+          .maybeSingle();
+        const embeddedType = docWithType?.qms_document_types as
+          | { code: string }
+          | { code: string }[]
+          | null
+          | undefined;
+        documentTypeCode = one(embeddedType)?.code ?? '';
+      }
+      if (!documentTypeCode) {
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'Document type is required to store the file under the correct folder.',
+          400,
+        );
+      }
+      const documentCode =
+        linkedDocument?.document_code ?? row.proposed_document_code ?? 'NEW';
+      const documentName =
+        linkedDocument?.document_name ?? row.proposed_document_name ?? 'untitled';
       const objectId = randomUUID();
       const objectKey = buildSubmissionObjectKey({
         gcsFolderPrefix: dept.gcs_folder_prefix,
-        documentCode: docCode,
+        documentTypeCode,
+        documentCode,
+        documentName,
         submissionId,
         originalFileName: input.fileName,
       });

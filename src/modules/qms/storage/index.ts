@@ -8,9 +8,12 @@ import type { QmsStorageDriver } from './types';
 
 export type { QmsStorageDriver, QmsStorageDriverName } from './types';
 export {
+  buildDocumentTreePrefix,
+  buildPublishedObjectKey,
   buildSubmissionObjectKey,
   buildUploadObjectKey,
   sanitizeObjectFileName,
+  sanitizeObjectPathSegment,
 } from './object-keys';
 export { removeQmsTempObject } from './stub-driver';
 export { QMS_TEMP_BUCKET } from './temp-bucket';
