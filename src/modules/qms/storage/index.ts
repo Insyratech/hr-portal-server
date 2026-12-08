@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Env } from '../../../config/env';
 import { gcsProjectIdFromRuntimeSaJson, isQmsGcsConfigured } from '../../../config/env';
 import { createGcsStorageDriver } from './gcs-driver';
+import { createGcsWithTempFallbackDriver } from './gcs-with-temp-fallback';
 import { createStubStorageDriver } from './stub-driver';
 import type { QmsStorageDriver } from './types';
 
@@ -22,11 +23,13 @@ export function createQmsStorageDriver(env: Env, supabase: SupabaseClient): QmsS
         'QMS_STORAGE_DRIVER=gcs requires GCS_RUNTIME_SA_JSON (valid SA JSON with project_id). Bucket defaults to 30mg-qms-documents.',
       );
     }
-    return createGcsStorageDriver({
+    const gcs = createGcsStorageDriver({
       projectId,
       bucket: env.GCS_BUCKET,
       runtimeSaJson: env.GCS_RUNTIME_SA_JSON,
     });
+    const temp = createStubStorageDriver(supabase);
+    return createGcsWithTempFallbackDriver(gcs, temp);
   }
   return createStubStorageDriver(supabase);
 }
