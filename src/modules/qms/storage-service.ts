@@ -246,6 +246,7 @@ export function createQmsStorageService(
       try {
         completed = await driver.completeUpload({
           objectKey: existing.object_key,
+          storageSaEmail: existing.storage_sa_email,
           expectedContentType: existing.content_type,
           expectedSizeBytes: toNumber(existing.expected_size_bytes) ?? undefined,
           expectedSha256: input.sha256,

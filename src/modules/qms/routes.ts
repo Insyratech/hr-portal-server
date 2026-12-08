@@ -7,16 +7,15 @@ import { AppError } from '../../shared/errors/app-error';
 import { ok } from '../../shared/http/ok';
 import { requireAuth, requirePermission } from '../../plugins/permissions';
 import { createQmsService } from './service';
-import { createQmsStorageDriver } from './storage';
+import { createQmsStorageDriver, QMS_TEMP_BUCKET } from './storage';
 import {
   createQmsStorageService,
   QMS_MAX_UPLOAD_BYTES,
 } from './storage-service';
 import {
   consumePendingUpload,
-  getStubObject,
-  storeStubObject,
-  takeDownloadGrant,
+  hashBytes,
+  putUploadReceipt,
   takePendingUpload,
 } from './storage/stub-store';
 import type { QmsSubmissionStatus } from './submission-transitions';
@@ -93,10 +92,17 @@ const STUB_UPLOAD_MIME_TYPES = [
 ] as const;
 
 export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise<void> {
-  const driver = createQmsStorageDriver(env);
+  let cachedDriver: ReturnType<typeof createQmsStorageDriver> | null = null;
+  const driver = () => {
+    if (!app.supabase) {
+      throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
+    }
+    if (!cachedDriver) cachedDriver = createQmsStorageDriver(env, app.supabase);
+    return cachedDriver;
+  };
   const svc = () => createQmsService(app.supabase!);
-  const storageSvc = () => createQmsStorageService(app.supabase!, driver);
-  const workflowSvc = () => createQmsWorkflowService(app.supabase!, driver);
+  const storageSvc = () => createQmsStorageService(app.supabase!, driver());
+  const workflowSvc = () => createQmsWorkflowService(app.supabase!, driver());
 
   for (const mime of STUB_UPLOAD_MIME_TYPES) {
     app.addContentTypeParser(mime, { parseAs: 'buffer' }, (_request, body, done) => {
@@ -221,8 +227,8 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
   );
 
   /**
-   * Opaque stub PUT target (no JWT). The short-lived token is the credential —
-   * same trust model as a GCS V4 signed URL.
+   * Opaque PUT target (no JWT). Token is the credential — same model as a GCS V4 URL.
+   * Bytes are written to private Supabase bucket `qms-temp-documents` until GCS flip.
    */
   app.put(
     '/api/v1/qms/storage/stub-upload/:token',
@@ -233,6 +239,9 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
       },
     },
     async (request, reply) => {
+      if (!app.supabase) {
+        throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
+      }
       const { token } = request.params as { token: string };
       const pending = takePendingUpload(token);
       if (!pending) {
@@ -258,39 +267,29 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
         throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Content-Type does not match session.', 400);
       }
 
-      storeStubObject({
+      const { error: uploadError } = await app.supabase.storage
+        .from(QMS_TEMP_BUCKET)
+        .upload(pending.objectKey, bytes, {
+          contentType: pending.contentType,
+          upsert: true,
+        });
+      if (uploadError) {
+        throw new AppError(
+          API_ERROR_CODES.INTERNAL_ERROR,
+          uploadError.message || 'Failed to store QMS upload.',
+          500,
+        );
+      }
+
+      putUploadReceipt({
         objectKey: pending.objectKey,
         contentType: pending.contentType,
-        bytes,
+        sizeBytes: bytes.byteLength,
+        sha256: hashBytes(bytes),
+        generation: `temp-${Date.now()}`,
       });
       consumePendingUpload(token);
       return reply.code(200).send({ ok: true });
-    },
-  );
-
-  app.get(
-    '/api/v1/qms/storage/stub-download/:token',
-    {
-      schema: {
-        params: Type.Object({ token: Type.String({ minLength: 8 }) }),
-      },
-    },
-    async (request, reply) => {
-      const { token } = request.params as { token: string };
-      const grant = takeDownloadGrant(token);
-      if (!grant) {
-        throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Download URL expired or invalid.', 404);
-      }
-      const stored = getStubObject(grant.objectKey);
-      if (!stored) {
-        throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Stored object not found.', 404);
-      }
-      const fileName = grant.downloadFileName || 'document.bin';
-      return reply
-        .header('Content-Type', stored.contentType)
-        .header('Content-Disposition', `attachment; filename="${fileName.replace(/"/g, '')}"`)
-        .header('Cache-Control', 'private, no-store')
-        .send(stored.bytes);
     },
   );
 

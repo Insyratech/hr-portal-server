@@ -20,6 +20,8 @@ export type CreateUploadUrlResult = {
 
 export type CompleteUploadInput = {
   objectKey: string;
+  /** Department (or admin) SA — required for GCS impersonation on verify. */
+  storageSaEmail?: string;
   expectedContentType?: string;
   expectedSizeBytes?: number;
   expectedSha256?: string;
@@ -46,7 +48,7 @@ export type CreateDownloadUrlResult = {
   expiresAt: string;
 };
 
-/** Opaque storage backend — stub today, GCS with impersonation later. */
+/** Opaque storage backend — stub (Supabase temp) or GCS (impersonated V4 signed URLs). */
 export type QmsStorageDriver = {
   readonly name: QmsStorageDriverName;
   createUploadUrl(input: CreateUploadUrlInput): Promise<CreateUploadUrlResult>;

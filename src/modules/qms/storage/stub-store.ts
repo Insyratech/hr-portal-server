@@ -7,25 +7,18 @@ export type StubPendingUpload = {
   expiresAtMs: number;
 };
 
-export type StubStoredObject = {
+/** Short-lived receipt after opaque PUT so complete can validate without re-download. */
+export type StubUploadReceipt = {
   objectKey: string;
   contentType: string;
-  bytes: Buffer;
+  sizeBytes: number;
   sha256: string;
   generation: string;
-  storedAtMs: number;
 };
 
-export type StubDownloadGrant = {
-  objectKey: string;
-  expiresAtMs: number;
-  downloadFileName?: string;
-};
-
-/** Process-local stub storage (Phase C). Survives only for the API process lifetime. */
+/** Pending upload tokens only — file bytes live in Supabase `qms-temp-documents`. */
 const pendingUploads = new Map<string, StubPendingUpload>();
-const objects = new Map<string, StubStoredObject>();
-const downloadGrants = new Map<string, StubDownloadGrant>();
+const uploadReceipts = new Map<string, StubUploadReceipt>();
 
 export function createStubToken(): string {
   return randomBytes(24).toString('base64url');
@@ -49,38 +42,16 @@ export function consumePendingUpload(token: string): void {
   pendingUploads.delete(token);
 }
 
-export function storeStubObject(input: {
-  objectKey: string;
-  contentType: string;
-  bytes: Buffer;
-}): StubStoredObject {
-  const sha256 = createHash('sha256').update(input.bytes).digest('hex');
-  const stored: StubStoredObject = {
-    objectKey: input.objectKey,
-    contentType: input.contentType,
-    bytes: input.bytes,
-    sha256,
-    generation: `stub-${Date.now()}`,
-    storedAtMs: Date.now(),
-  };
-  objects.set(input.objectKey, stored);
-  return stored;
+export function putUploadReceipt(receipt: StubUploadReceipt): void {
+  uploadReceipts.set(receipt.objectKey, receipt);
 }
 
-export function getStubObject(objectKey: string): StubStoredObject | null {
-  return objects.get(objectKey) ?? null;
+export function takeUploadReceipt(objectKey: string): StubUploadReceipt | null {
+  const receipt = uploadReceipts.get(objectKey) ?? null;
+  if (receipt) uploadReceipts.delete(objectKey);
+  return receipt;
 }
 
-export function putDownloadGrant(token: string, grant: StubDownloadGrant): void {
-  downloadGrants.set(token, grant);
-}
-
-export function takeDownloadGrant(token: string): StubDownloadGrant | null {
-  const grant = downloadGrants.get(token) ?? null;
-  if (!grant) return null;
-  if (Date.now() > grant.expiresAtMs) {
-    downloadGrants.delete(token);
-    return null;
-  }
-  return grant;
+export function hashBytes(bytes: Buffer): string {
+  return createHash('sha256').update(bytes).digest('hex');
 }
