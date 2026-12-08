@@ -1,0 +1,17 @@
+[
+  {
+    "origin": [
+      "https://hr-portal-client-nine.vercel.app",
+      "http://localhost:3000"
+    ],
+    "method": ["GET", "HEAD", "PUT", "OPTIONS"],
+    "responseHeader": [
+      "Content-Type",
+      "Content-Length",
+      "x-goog-if-generation-match",
+      "x-goog-resumable",
+      "ETag"
+    ],
+    "maxAgeSeconds": 3600
+  }
+]
