@@ -16,6 +16,7 @@ import { buildSubmissionObjectKey, type QmsStorageDriver } from './storage';
 import {
   createQmsStorageService,
   QMS_MAX_UPLOAD_BYTES,
+  type QmsStorageDownloadSession,
   type QmsStorageUploadSession,
 } from './storage-service';
 import {
@@ -68,6 +69,10 @@ type SubmissionRow = {
     | null;
   submitter?: { id: string; full_name: string } | { id: string; full_name: string }[] | null;
   qms_approvals?: ApprovalRow[] | null;
+  file?:
+    | { original_file_name: string; content_type: string }
+    | { original_file_name: string; content_type: string }[]
+    | null;
 };
 
 type ApprovalRow = {
@@ -114,6 +119,7 @@ const SUBMISSION_SELECT = `
   qms_documents(id, document_code, document_name),
   qms_document_types(id, code, name),
   submitter:employees!qms_submissions_submitted_by_fkey(id, full_name),
+  file:qms_storage_objects!storage_object_id(original_file_name, content_type),
   qms_approvals(
     id, submission_id, decision, comment, actor_employee_id, created_at,
     actor:employees!qms_approvals_actor_employee_id_fkey(id, full_name)
@@ -143,6 +149,7 @@ function mapSubmission(row: SubmissionRow): QmsSubmission {
   const document = one(row.qms_documents);
   const documentType = one(row.qms_document_types);
   const submitter = one(row.submitter);
+  const file = one(row.file);
   const approvals = [...(row.qms_approvals ?? [])]
     .map(mapApproval)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
@@ -164,6 +171,8 @@ function mapSubmission(row: SubmissionRow): QmsSubmission {
     changeReason: row.change_reason,
     storageObjectId: row.storage_object_id,
     hasUploadedFile: Boolean(row.storage_object_id),
+    originalFileName: file?.original_file_name ?? null,
+    contentType: file?.content_type ?? null,
     submittedBy: row.submitted_by,
     submittedByName: submitter?.full_name ?? '',
     submittedAt: row.submitted_at,
@@ -399,7 +408,7 @@ export function createQmsWorkflowService(
           .from('qms_submissions')
           .insert({
             submission_kind: 'NEW_DOCUMENT',
-            status: 'DRAFT',
+            status: 'UPLOADED',
             department_id: input.departmentId,
             document_type_id: input.documentTypeId,
             proposed_document_code: code,
@@ -456,7 +465,7 @@ export function createQmsWorkflowService(
         .from('qms_submissions')
         .insert({
           submission_kind: 'REVISION',
-          status: 'DRAFT',
+          status: 'UPLOADED',
           department_id: document.department_id,
           document_id: document.id,
           change_reason: reason,
@@ -538,8 +547,8 @@ export function createQmsWorkflowService(
       const row = await loadSubmission(submissionId);
       assertCanSubmitToDepartment(access, row.department_id);
 
-      if (!['DRAFT', 'CHANGES_REQUESTED'].includes(row.status)) {
-        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Upload is only allowed on draft submissions.', 400);
+      if (row.status !== 'UPLOADED') {
+        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Upload is only allowed before submit.', 400);
       }
       if (row.submitted_by !== actor.employeeId && !access.highAuthority) {
         throw new AppError(API_ERROR_CODES.FORBIDDEN, 'Only the submitter can upload this file.', 403);
@@ -629,7 +638,7 @@ export function createQmsWorkflowService(
       const access = await loadQmsPortalAccess(supabase, actor);
       const row = await loadSubmission(submissionId);
       assertCanSubmitToDepartment(access, row.department_id);
-      if (!['DRAFT', 'CHANGES_REQUESTED'].includes(row.status)) {
+      if (row.status !== 'UPLOADED') {
         throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Cannot attach upload in this status.', 400);
       }
 
@@ -727,50 +736,20 @@ export function createQmsWorkflowService(
       return mapSubmission(data as SubmissionRow);
     },
 
-    async requestChanges(
+    async createSubmissionDownloadUrl(
       actor: RequestUser,
       submissionId: string,
-      comment: string,
+      publicApiBase: string,
       meta: RequestMeta,
-    ): Promise<QmsSubmission> {
+    ): Promise<QmsStorageDownloadSession> {
       const access = await loadQmsPortalAccess(supabase, actor);
-      assertIsQmsHighAuthority(access);
+      assertHasQmsPortalAccess(access);
       const row = await loadSubmission(submissionId);
       assertCanAccessQmsDepartment(access, row.department_id);
-      if (!comment.trim()) {
-        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Comment is required.', 400);
+      if (!row.storage_object_id) {
+        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'No file uploaded for this submission.', 400);
       }
-      try {
-        assertSubmissionTransition(row.status, 'CHANGES_REQUESTED');
-      } catch (cause) {
-        transitionError(cause);
-      }
-
-      await insertApproval({
-        submissionId,
-        decision: 'REQUEST_CHANGES',
-        comment,
-        actorId: actor.employeeId,
-      });
-
-      const { data, error } = await supabase
-        .from('qms_submissions')
-        .update({ status: 'CHANGES_REQUESTED' })
-        .eq('id', submissionId)
-        .select(SUBMISSION_SELECT)
-        .single();
-      if (error || !data) {
-        throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to request changes.', 500);
-      }
-      await writeAuditLog(supabase, {
-        actorId: actor.employeeId,
-        action: 'qms_submission.request_changes',
-        entityType: 'qms_submission',
-        entityId: submissionId,
-        newValues: { status: 'CHANGES_REQUESTED' },
-        ...meta,
-      });
-      return mapSubmission(data as SubmissionRow);
+      return storage.createDownloadSession(actor, row.storage_object_id, publicApiBase, meta);
     },
 
     async rejectSubmission(

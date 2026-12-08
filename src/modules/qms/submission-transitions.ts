@@ -1,24 +1,20 @@
 export const QMS_SUBMISSION_STATUSES = [
-  'DRAFT',
+  'UPLOADED',
   'SUBMITTED',
   'UNDER_REVIEW',
-  'CHANGES_REQUESTED',
-  'REJECTED',
   'APPROVED',
-  'WITHDRAWN',
+  'REJECTED',
 ] as const;
 
 export type QmsSubmissionStatus = (typeof QMS_SUBMISSION_STATUSES)[number];
 
 /** Allowed forward transitions for submission workflow. */
 const ALLOWED: Record<QmsSubmissionStatus, readonly QmsSubmissionStatus[]> = {
-  DRAFT: ['SUBMITTED', 'WITHDRAWN'],
-  SUBMITTED: ['UNDER_REVIEW', 'WITHDRAWN'],
-  UNDER_REVIEW: ['CHANGES_REQUESTED', 'REJECTED', 'APPROVED'],
-  CHANGES_REQUESTED: ['SUBMITTED', 'WITHDRAWN'],
-  REJECTED: [],
+  UPLOADED: ['SUBMITTED'],
+  SUBMITTED: ['UNDER_REVIEW'],
+  UNDER_REVIEW: ['APPROVED', 'REJECTED'],
   APPROVED: [],
-  WITHDRAWN: [],
+  REJECTED: [],
 };
 
 export function canTransitionSubmission(from: QmsSubmissionStatus, to: QmsSubmissionStatus): boolean {
@@ -46,4 +42,21 @@ export function assertSubmissionTransition(
 
 export function formatRevisionLabel(revisionNumber: number): string {
   return `REV-${String(revisionNumber).padStart(2, '0')}`;
+}
+
+export function formatSubmissionStatusLabel(status: QmsSubmissionStatus): string {
+  switch (status) {
+    case 'UPLOADED':
+      return 'Uploaded';
+    case 'SUBMITTED':
+      return 'Submitted';
+    case 'UNDER_REVIEW':
+      return 'Under review';
+    case 'APPROVED':
+      return 'Approved';
+    case 'REJECTED':
+      return 'Rejected';
+    default:
+      return status;
+  }
 }

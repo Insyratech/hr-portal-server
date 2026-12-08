@@ -418,6 +418,26 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
     },
   );
 
+  app.get(
+    '/api/v1/qms/submissions/:id/download-url',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: Type.Object({ id: Type.String({ format: 'uuid' }) }) },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(
+        await workflowSvc().createSubmissionDownloadUrl(
+          request.user!,
+          id,
+          publicApiBaseFromRequest(request, env),
+          metaOf(request),
+        ),
+      );
+    },
+  );
+
   app.post(
     '/api/v1/qms/submissions',
     {
@@ -538,25 +558,6 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
       requireDb(app, request);
       const { id } = request.params as { id: string };
       return ok(await workflowSvc().startReview(request.user!, id, metaOf(request)));
-    },
-  );
-
-  app.post(
-    '/api/v1/qms/submissions/:id/request-changes',
-    {
-      preHandler: [requireAuth()],
-      schema: {
-        params: Type.Object({ id: Type.String({ format: 'uuid' }) }),
-        body: Type.Object({ comment: Type.String({ minLength: 1 }) }),
-      },
-    },
-    async (request) => {
-      requireDb(app, request);
-      const { id } = request.params as { id: string };
-      const body = request.body as { comment: string };
-      return ok(
-        await workflowSvc().requestChanges(request.user!, id, body.comment, metaOf(request)),
-      );
     },
   );
 

@@ -129,6 +129,8 @@ export type QmsSubmission = {
   changeReason: string;
   storageObjectId: string | null;
   hasUploadedFile: boolean;
+  originalFileName: string | null;
+  contentType: string | null;
   submittedBy: string;
   submittedByName: string;
   submittedAt: string | null;

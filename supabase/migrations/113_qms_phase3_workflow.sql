@@ -14,15 +14,13 @@ create table if not exists public.qms_submissions (
   id uuid primary key default gen_random_uuid(),
   submission_kind text not null
     check (submission_kind in ('NEW_DOCUMENT', 'REVISION')),
-  status text not null default 'DRAFT'
+  status text not null default 'UPLOADED'
     check (status in (
-      'DRAFT',
+      'UPLOADED',
       'SUBMITTED',
       'UNDER_REVIEW',
-      'CHANGES_REQUESTED',
-      'REJECTED',
       'APPROVED',
-      'WITHDRAWN'
+      'REJECTED'
     )),
   department_id uuid not null references public.qms_departments (id) on delete restrict,
   document_id uuid references public.qms_documents (id) on delete restrict,
@@ -66,7 +64,7 @@ create index if not exists qms_submissions_submitter_idx
 create unique index if not exists qms_submissions_open_revision_uidx
   on public.qms_submissions (document_id)
   where document_id is not null
-    and status in ('DRAFT', 'SUBMITTED', 'UNDER_REVIEW', 'CHANGES_REQUESTED');
+    and status in ('UPLOADED', 'SUBMITTED', 'UNDER_REVIEW');
 
 drop trigger if exists qms_submissions_set_updated_at on public.qms_submissions;
 create trigger qms_submissions_set_updated_at
