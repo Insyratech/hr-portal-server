@@ -1,0 +1,715 @@
+import { Type } from '@sinclair/typebox';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { Env } from '../../config/env';
+import { API_ERROR_CODES } from '../../shared/constants/error-codes';
+import { PERMISSIONS } from '../../shared/constants/permissions';
+import { AppError } from '../../shared/errors/app-error';
+import { ok } from '../../shared/http/ok';
+import { requireAuth, requirePermission } from '../../plugins/permissions';
+import { createQmsService } from './service';
+import { createQmsStorageDriver } from './storage';
+import {
+  createQmsStorageService,
+  QMS_MAX_UPLOAD_BYTES,
+} from './storage-service';
+import {
+  consumePendingUpload,
+  getStubObject,
+  storeStubObject,
+  takeDownloadGrant,
+  takePendingUpload,
+} from './storage/stub-store';
+import type { QmsSubmissionStatus } from './submission-transitions';
+import type { QmsDocumentLifecycleStatus, QmsSubmissionKind } from './types';
+import { createQmsWorkflowService } from './workflow-service';
+
+function metaOf(request: { ip: string; headers: { 'user-agent'?: string } }) {
+  return { ipAddress: request.ip, userAgent: request.headers['user-agent'] ?? null };
+}
+
+function requireDb(app: FastifyInstance, request: { user?: unknown }) {
+  if (!app.supabase || !request.user) {
+    throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
+  }
+}
+
+function publicApiBaseFromRequest(request: FastifyRequest, env: Env): string {
+  const forwardedProto = String(request.headers['x-forwarded-proto'] ?? '')
+    .split(',')[0]
+    ?.trim();
+  const forwardedHost = String(request.headers['x-forwarded-host'] ?? '')
+    .split(',')[0]
+    ?.trim();
+  const proto = forwardedProto || request.protocol || 'http';
+  const host = forwardedHost || request.headers.host;
+  if (host) return `${proto}://${host}`;
+  return `http://127.0.0.1:${env.PORT}`;
+}
+
+const grantBody = Type.Object({
+  employeeId: Type.String({ format: 'uuid' }),
+  highAuthority: Type.Optional(Type.Boolean()),
+  departmentIds: Type.Optional(Type.Array(Type.String({ format: 'uuid' }))),
+  notes: Type.Optional(Type.String()),
+});
+
+const patchBody = Type.Object({
+  notes: Type.Optional(Type.String()),
+  isActive: Type.Optional(Type.Boolean()),
+});
+
+const documentListQuery = Type.Object({
+  departmentId: Type.Optional(Type.String({ format: 'uuid' })),
+  documentTypeId: Type.Optional(Type.String({ format: 'uuid' })),
+  status: Type.Optional(
+    Type.Union([
+      Type.Literal('REGISTERED'),
+      Type.Literal('EFFECTIVE'),
+      Type.Literal('OBSOLETE'),
+      Type.Literal('ARCHIVED'),
+    ]),
+  ),
+  q: Type.Optional(Type.String()),
+});
+
+const uploadSessionBody = Type.Object({
+  departmentId: Type.String({ format: 'uuid' }),
+  fileName: Type.String({ minLength: 1, maxLength: 255 }),
+  contentType: Type.String({ minLength: 1, maxLength: 120 }),
+  sizeBytes: Type.Integer({ minimum: 1, maximum: QMS_MAX_UPLOAD_BYTES }),
+});
+
+const completeBody = Type.Object({
+  sha256: Type.Optional(Type.String({ minLength: 64, maxLength: 64 })),
+});
+
+const STUB_UPLOAD_MIME_TYPES = [
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'image/png',
+  'image/jpeg',
+  'application/octet-stream',
+] as const;
+
+export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise<void> {
+  const driver = createQmsStorageDriver(env);
+  const svc = () => createQmsService(app.supabase!);
+  const storageSvc = () => createQmsStorageService(app.supabase!, driver);
+  const workflowSvc = () => createQmsWorkflowService(app.supabase!, driver);
+
+  for (const mime of STUB_UPLOAD_MIME_TYPES) {
+    app.addContentTypeParser(mime, { parseAs: 'buffer' }, (_request, body, done) => {
+      done(null, body);
+    });
+  }
+
+  app.get('/api/v1/qms/me/access', { preHandler: [requireAuth()] }, async (request) => {
+    requireDb(app, request);
+    return ok(await svc().getMyAccess(request.user!));
+  });
+
+  app.get('/api/v1/qms/portal/departments', { preHandler: [requireAuth()] }, async (request) => {
+    requireDb(app, request);
+    return ok(await svc().listPortalDepartments(request.user!));
+  });
+
+  app.get('/api/v1/qms/portal/document-types', { preHandler: [requireAuth()] }, async (request) => {
+    requireDb(app, request);
+    return ok(await svc().listPortalDocumentTypes(request.user!));
+  });
+
+  app.get(
+    '/api/v1/qms/documents',
+    {
+      preHandler: [requireAuth()],
+      schema: { querystring: documentListQuery },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const query = request.query as {
+        departmentId?: string;
+        documentTypeId?: string;
+        status?: QmsDocumentLifecycleStatus;
+        q?: string;
+      };
+      return ok(await svc().listDocuments(request.user!, query));
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/documents/:id',
+    {
+      preHandler: [requireAuth()],
+      schema: {
+        params: Type.Object({ id: Type.String({ format: 'uuid' }) }),
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await svc().getDocument(request.user!, id));
+    },
+  );
+
+  // --- Storage: upload-url → client PUT → complete → download-url ---
+
+  app.post(
+    '/api/v1/qms/storage/upload-url',
+    {
+      preHandler: [requireAuth()],
+      schema: { body: uploadSessionBody },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const body = request.body as {
+        departmentId: string;
+        fileName: string;
+        contentType: string;
+        sizeBytes: number;
+      };
+      return ok(
+        await storageSvc().createUploadSession(
+          request.user!,
+          {
+            ...body,
+            publicApiBase: publicApiBaseFromRequest(request, env),
+          },
+          metaOf(request),
+        ),
+      );
+    },
+  );
+
+  app.post(
+    '/api/v1/qms/storage/objects/:id/complete',
+    {
+      preHandler: [requireAuth()],
+      schema: {
+        params: Type.Object({ id: Type.String({ format: 'uuid' }) }),
+        body: completeBody,
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      const body = (request.body ?? {}) as { sha256?: string };
+      return ok(await storageSvc().completeUpload(request.user!, id, body, metaOf(request)));
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/storage/objects/:id/download-url',
+    {
+      preHandler: [requireAuth()],
+      schema: {
+        params: Type.Object({ id: Type.String({ format: 'uuid' }) }),
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(
+        await storageSvc().createDownloadSession(
+          request.user!,
+          id,
+          publicApiBaseFromRequest(request, env),
+          metaOf(request),
+        ),
+      );
+    },
+  );
+
+  /**
+   * Opaque stub PUT target (no JWT). The short-lived token is the credential —
+   * same trust model as a GCS V4 signed URL.
+   */
+  app.put(
+    '/api/v1/qms/storage/stub-upload/:token',
+    {
+      bodyLimit: QMS_MAX_UPLOAD_BYTES,
+      schema: {
+        params: Type.Object({ token: Type.String({ minLength: 8 }) }),
+      },
+    },
+    async (request, reply) => {
+      const { token } = request.params as { token: string };
+      const pending = takePendingUpload(token);
+      if (!pending) {
+        throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Upload URL expired or invalid.', 404);
+      }
+
+      const bytes = Buffer.isBuffer(request.body)
+        ? request.body
+        : Buffer.from(request.body as ArrayBuffer);
+      if (bytes.byteLength !== pending.contentLength) {
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          `Expected ${pending.contentLength} bytes, received ${bytes.byteLength}.`,
+          400,
+        );
+      }
+
+      const headerType = String(request.headers['content-type'] ?? '')
+        .split(';')[0]
+        ?.trim()
+        .toLowerCase();
+      if (headerType && headerType !== pending.contentType.toLowerCase()) {
+        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Content-Type does not match session.', 400);
+      }
+
+      storeStubObject({
+        objectKey: pending.objectKey,
+        contentType: pending.contentType,
+        bytes,
+      });
+      consumePendingUpload(token);
+      return reply.code(200).send({ ok: true });
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/storage/stub-download/:token',
+    {
+      schema: {
+        params: Type.Object({ token: Type.String({ minLength: 8 }) }),
+      },
+    },
+    async (request, reply) => {
+      const { token } = request.params as { token: string };
+      const grant = takeDownloadGrant(token);
+      if (!grant) {
+        throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Download URL expired or invalid.', 404);
+      }
+      const stored = getStubObject(grant.objectKey);
+      if (!stored) {
+        throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Stored object not found.', 404);
+      }
+      const fileName = grant.downloadFileName || 'document.bin';
+      return reply
+        .header('Content-Type', stored.contentType)
+        .header('Content-Disposition', `attachment; filename="${fileName.replace(/"/g, '')}"`)
+        .header('Cache-Control', 'private, no-store')
+        .send(stored.bytes);
+    },
+  );
+
+  // --- Phase D controlled workflow ---
+
+  app.post(
+    '/api/v1/qms/documents',
+    {
+      preHandler: [requireAuth()],
+      schema: {
+        body: Type.Object({
+          documentCode: Type.String({ minLength: 1, maxLength: 80 }),
+          documentName: Type.String({ minLength: 1, maxLength: 255 }),
+          departmentId: Type.String({ format: 'uuid' }),
+          documentTypeId: Type.String({ format: 'uuid' }),
+          confidentialityLevel: Type.Optional(Type.String()),
+          ownerEmployeeId: Type.Optional(Type.Union([Type.String({ format: 'uuid' }), Type.Null()])),
+        }),
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      return ok(
+        await workflowSvc().createDocument(
+          request.user!,
+          request.body as {
+            documentCode: string;
+            documentName: string;
+            departmentId: string;
+            documentTypeId: string;
+            confidentialityLevel?: string;
+            ownerEmployeeId?: string | null;
+          },
+          metaOf(request),
+        ),
+      );
+    },
+  );
+
+  app.post(
+    '/api/v1/qms/documents/:id/archive',
+    {
+      preHandler: [requireAuth()],
+      schema: {
+        params: Type.Object({ id: Type.String({ format: 'uuid' }) }),
+        body: Type.Object({
+          mode: Type.Optional(Type.Union([Type.Literal('OBSOLETE'), Type.Literal('ARCHIVED')])),
+        }),
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      const body = (request.body ?? {}) as { mode?: 'OBSOLETE' | 'ARCHIVED' };
+      return ok(await workflowSvc().archiveDocument(request.user!, id, body, metaOf(request)));
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/documents/:id/versions',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: Type.Object({ id: Type.String({ format: 'uuid' }) }) },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await workflowSvc().listVersions(request.user!, id));
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/versions/:id/download-url',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: Type.Object({ id: Type.String({ format: 'uuid' }) }) },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(
+        await workflowSvc().createVersionDownloadUrl(
+          request.user!,
+          id,
+          publicApiBaseFromRequest(request, env),
+          metaOf(request),
+        ),
+      );
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/submissions',
+    {
+      preHandler: [requireAuth()],
+      schema: {
+        querystring: Type.Object({
+          departmentId: Type.Optional(Type.String({ format: 'uuid' })),
+          documentId: Type.Optional(Type.String({ format: 'uuid' })),
+          status: Type.Optional(Type.String()),
+        }),
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const query = request.query as {
+        departmentId?: string;
+        documentId?: string;
+        status?: QmsSubmissionStatus;
+      };
+      return ok(await workflowSvc().listSubmissions(request.user!, query));
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/submissions/:id',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: Type.Object({ id: Type.String({ format: 'uuid' }) }) },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await workflowSvc().getSubmission(request.user!, id));
+    },
+  );
+
+  app.post(
+    '/api/v1/qms/submissions',
+    {
+      preHandler: [requireAuth()],
+      schema: {
+        body: Type.Object({
+          submissionKind: Type.Union([Type.Literal('NEW_DOCUMENT'), Type.Literal('REVISION')]),
+          departmentId: Type.String({ format: 'uuid' }),
+          documentId: Type.Optional(Type.String({ format: 'uuid' })),
+          documentTypeId: Type.Optional(Type.String({ format: 'uuid' })),
+          proposedDocumentCode: Type.Optional(Type.String()),
+          proposedDocumentName: Type.Optional(Type.String()),
+          changeReason: Type.Optional(Type.String()),
+        }),
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      return ok(
+        await workflowSvc().createSubmission(
+          request.user!,
+          request.body as {
+            submissionKind: QmsSubmissionKind;
+            departmentId: string;
+            documentId?: string;
+            documentTypeId?: string;
+            proposedDocumentCode?: string;
+            proposedDocumentName?: string;
+            changeReason?: string;
+          },
+          metaOf(request),
+        ),
+      );
+    },
+  );
+
+  app.post(
+    '/api/v1/qms/submissions/:id/upload-url',
+    {
+      preHandler: [requireAuth()],
+      schema: {
+        params: Type.Object({ id: Type.String({ format: 'uuid' }) }),
+        body: Type.Object({
+          fileName: Type.String({ minLength: 1, maxLength: 255 }),
+          contentType: Type.String({ minLength: 1, maxLength: 120 }),
+          sizeBytes: Type.Integer({ minimum: 1, maximum: QMS_MAX_UPLOAD_BYTES }),
+        }),
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      const body = request.body as {
+        fileName: string;
+        contentType: string;
+        sizeBytes: number;
+      };
+      return ok(
+        await workflowSvc().createSubmissionUploadUrl(
+          request.user!,
+          id,
+          {
+            fileName: body.fileName,
+            contentType: body.contentType,
+            sizeBytes: body.sizeBytes,
+            publicApiBase: publicApiBaseFromRequest(request, env),
+          },
+          metaOf(request),
+        ),
+      );
+    },
+  );
+
+  app.post(
+    '/api/v1/qms/submissions/:id/complete',
+    {
+      preHandler: [requireAuth()],
+      schema: {
+        params: Type.Object({ id: Type.String({ format: 'uuid' }) }),
+        body: Type.Object({ objectId: Type.String({ format: 'uuid' }) }),
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      const body = request.body as { objectId: string };
+      return ok(
+        await workflowSvc().completeSubmissionUpload(
+          request.user!,
+          id,
+          body.objectId,
+          metaOf(request),
+        ),
+      );
+    },
+  );
+
+  app.post(
+    '/api/v1/qms/submissions/:id/submit',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: Type.Object({ id: Type.String({ format: 'uuid' }) }) },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await workflowSvc().submitSubmission(request.user!, id, metaOf(request)));
+    },
+  );
+
+  app.post(
+    '/api/v1/qms/submissions/:id/review',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: Type.Object({ id: Type.String({ format: 'uuid' }) }) },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await workflowSvc().startReview(request.user!, id, metaOf(request)));
+    },
+  );
+
+  app.post(
+    '/api/v1/qms/submissions/:id/request-changes',
+    {
+      preHandler: [requireAuth()],
+      schema: {
+        params: Type.Object({ id: Type.String({ format: 'uuid' }) }),
+        body: Type.Object({ comment: Type.String({ minLength: 1 }) }),
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      const body = request.body as { comment: string };
+      return ok(
+        await workflowSvc().requestChanges(request.user!, id, body.comment, metaOf(request)),
+      );
+    },
+  );
+
+  app.post(
+    '/api/v1/qms/submissions/:id/reject',
+    {
+      preHandler: [requireAuth()],
+      schema: {
+        params: Type.Object({ id: Type.String({ format: 'uuid' }) }),
+        body: Type.Object({ comment: Type.String({ minLength: 1 }) }),
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      const body = request.body as { comment: string };
+      return ok(
+        await workflowSvc().rejectSubmission(request.user!, id, body.comment, metaOf(request)),
+      );
+    },
+  );
+
+  app.post(
+    '/api/v1/qms/submissions/:id/approve',
+    {
+      preHandler: [requireAuth()],
+      schema: {
+        params: Type.Object({ id: Type.String({ format: 'uuid' }) }),
+        body: Type.Object({ comment: Type.Optional(Type.String()) }),
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      const body = (request.body ?? {}) as { comment?: string };
+      return ok(
+        await workflowSvc().approveSubmission(
+          request.user!,
+          id,
+          body.comment ?? '',
+          metaOf(request),
+        ),
+      );
+    },
+  );
+
+  app.post(
+    '/api/v1/qms/submissions/:id/publish',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: Type.Object({ id: Type.String({ format: 'uuid' }) }) },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await workflowSvc().publishSubmission(request.user!, id, metaOf(request)));
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/departments',
+    { preHandler: [requirePermission(PERMISSIONS.QMS_ASSIGNMENTS_MANAGE)] },
+    async (request) => {
+      requireDb(app, request);
+      return ok(await svc().listDepartments(request.user!));
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/document-types',
+    { preHandler: [requirePermission(PERMISSIONS.QMS_ASSIGNMENTS_MANAGE)] },
+    async (request) => {
+      requireDb(app, request);
+      return ok(await svc().listDocumentTypes(request.user!));
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/employee-options',
+    { preHandler: [requirePermission(PERMISSIONS.QMS_ASSIGNMENTS_MANAGE)] },
+    async (request) => {
+      requireDb(app, request);
+      return ok(await svc().listEmployeeOptions(request.user!));
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/assignments',
+    { preHandler: [requirePermission(PERMISSIONS.QMS_ASSIGNMENTS_MANAGE)] },
+    async (request) => {
+      requireDb(app, request);
+      return ok(await svc().listAssignments(request.user!));
+    },
+  );
+
+  app.post(
+    '/api/v1/qms/assignments',
+    {
+      preHandler: [requirePermission(PERMISSIONS.QMS_ASSIGNMENTS_MANAGE)],
+      schema: { body: grantBody },
+    },
+    async (request) => {
+      requireDb(app, request);
+      return ok(
+        await svc().grantAssignments(
+          request.user!,
+          request.body as {
+            employeeId: string;
+            highAuthority?: boolean;
+            departmentIds?: string[];
+            notes?: string;
+          },
+          metaOf(request),
+        ),
+      );
+    },
+  );
+
+  app.patch(
+    '/api/v1/qms/assignments/:id',
+    {
+      preHandler: [requirePermission(PERMISSIONS.QMS_ASSIGNMENTS_MANAGE)],
+      schema: {
+        params: Type.Object({ id: Type.String({ format: 'uuid' }) }),
+        body: patchBody,
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(
+        await svc().updateAssignment(
+          request.user!,
+          id,
+          request.body as { notes?: string; isActive?: boolean },
+          metaOf(request),
+        ),
+      );
+    },
+  );
+
+  app.delete(
+    '/api/v1/qms/assignments/:id',
+    {
+      preHandler: [requirePermission(PERMISSIONS.QMS_ASSIGNMENTS_MANAGE)],
+      schema: {
+        params: Type.Object({ id: Type.String({ format: 'uuid' }) }),
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await svc().deleteAssignment(request.user!, id, metaOf(request)));
+    },
+  );
+}

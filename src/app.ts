@@ -33,6 +33,7 @@ import { registerFinanceRoutes } from './modules/finance/routes';
 import { registerFaqRoutes } from './modules/faq/routes';
 import { registerInventoryRoutes } from './modules/inventory/routes';
 import { registerPayrollRoutes } from './modules/payroll/routes';
+import { registerQmsRoutes } from './modules/qms/routes';
 import { registerReportRoutes } from './modules/reports/routes';
 import { authPlugin } from './plugins/auth';
 import { errorHandlerPlugin } from './plugins/error-handler';
@@ -128,6 +129,7 @@ export async function buildApp(env: Env): Promise<FastifyInstance> {
   await registerFinanceReportsRoutes(app);
   await registerFinanceVendorRegistrationRoutes(app);
   await registerInventoryRoutes(app);
+  await registerQmsRoutes(app, env);
   await registerReportRoutes(app);
   await registerJobRoutes(app, env);
 

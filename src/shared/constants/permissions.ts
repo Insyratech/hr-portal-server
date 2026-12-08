@@ -78,6 +78,13 @@ export const PERMISSIONS = {
   INVENTORY_SOPS_MANAGE: 'inventory.sops.manage',
   INVENTORY_ALERTS_VIEW: 'inventory.alerts.view',
   INVENTORY_REPORTS_VIEW: 'inventory.reports.view',
+  QMS_VIEW: 'qms.view',
+  QMS_SUBMIT: 'qms.submit',
+  QMS_REVIEW: 'qms.review',
+  QMS_PUBLISH: 'qms.publish',
+  QMS_ARCHIVE: 'qms.archive',
+  QMS_ASSIGNMENTS_MANAGE: 'qms.assignments.manage',
+  QMS_AUDIT_VIEW: 'qms.audit.view',
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];

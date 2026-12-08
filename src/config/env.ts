@@ -35,6 +35,18 @@ export type Env = {
   FINANCE_PAYMENT_GATEWAY_KEY_SECRET: string;
   FINANCE_BANK_FEED_PROVIDER: 'none' | 'account_aggregator' | 'manual_api';
   FINANCE_BANK_FEED_API_KEY: string;
+  /** QMS object storage: stub (default) or gcs (Phase E). */
+  QMS_STORAGE_DRIVER: 'stub' | 'gcs';
+  /**
+   * QMS bucket name. Not inside the SA JSON — defaults to the live bucket.
+   * Override only if the bucket is renamed.
+   */
+  GCS_BUCKET: string;
+  /**
+   * Full runtime SA JSON (qms-backend-runtime). Includes project_id + private key.
+   * project_id is read from this JSON — no separate GCS_PROJECT_ID env needed.
+   */
+  GCS_RUNTIME_SA_JSON: string;
 };
 
 function readHost(source: NodeJS.ProcessEnv): string {
@@ -75,6 +87,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const bankFeedRaw = (source.FINANCE_BANK_FEED_PROVIDER ?? 'none').trim().toLowerCase();
   const bankFeed: Env['FINANCE_BANK_FEED_PROVIDER'] =
     bankFeedRaw === 'account_aggregator' || bankFeedRaw === 'manual_api' ? bankFeedRaw : 'none';
+  const qmsDriverRaw = (source.QMS_STORAGE_DRIVER ?? 'stub').trim().toLowerCase();
+  const qmsDriver: Env['QMS_STORAGE_DRIVER'] = qmsDriverRaw === 'gcs' ? 'gcs' : 'stub';
 
   return {
     NODE_ENV: source.NODE_ENV ?? 'development',
@@ -105,7 +119,24 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     FINANCE_PAYMENT_GATEWAY_KEY_SECRET: source.FINANCE_PAYMENT_GATEWAY_KEY_SECRET ?? '',
     FINANCE_BANK_FEED_PROVIDER: bankFeed,
     FINANCE_BANK_FEED_API_KEY: source.FINANCE_BANK_FEED_API_KEY ?? '',
+    QMS_STORAGE_DRIVER: qmsDriver,
+    GCS_BUCKET: (source.GCS_BUCKET ?? '30mg-qms-documents').trim() || '30mg-qms-documents',
+    GCS_RUNTIME_SA_JSON: source.GCS_RUNTIME_SA_JSON ?? '',
   };
+}
+
+/** project_id from the runtime SA JSON (the key already contains it). */
+export function gcsProjectIdFromRuntimeSaJson(runtimeSaJson: string): string | null {
+  const raw = runtimeSaJson.trim();
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as { project_id?: unknown };
+    return typeof parsed.project_id === 'string' && parsed.project_id.trim()
+      ? parsed.project_id.trim()
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 export function isSupabaseConfigured(env: Env): boolean {
@@ -121,5 +152,12 @@ export function isWebPushConfigured(env: Env): boolean {
     env.VAPID_PUBLIC_KEY.length > 0 &&
     env.VAPID_PRIVATE_KEY.length > 0 &&
     env.VAPID_SUBJECT.length > 0
+  );
+}
+
+export function isQmsGcsConfigured(env: Env): boolean {
+  return (
+    env.GCS_BUCKET.trim().length > 0 &&
+    gcsProjectIdFromRuntimeSaJson(env.GCS_RUNTIME_SA_JSON) !== null
   );
 }
