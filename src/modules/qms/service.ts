@@ -183,8 +183,9 @@ function mapDocument(row: DocumentRow): QmsDocumentListItem {
   };
 }
 
+// employee_id + assigned_by both FK to employees — must disambiguate the embed.
 const ASSIGNMENT_SELECT =
-  '*, employees(employee_code, full_name, email, status, deleted_at), qms_departments(id, code, name, gcs_folder_prefix)';
+  '*, employees!employee_id(employee_code, full_name, email, status, deleted_at), qms_departments(id, code, name, gcs_folder_prefix)';
 
 const DOCUMENT_SELECT =
   '*, qms_departments(id, code, name, gcs_folder_prefix), qms_document_types(id, code, name), employees!owner_employee_id(id, full_name), current_version:qms_document_versions!qms_documents_current_version_fkey(id, revision_number)';
@@ -345,7 +346,11 @@ export function createQmsService(supabase: SupabaseClient) {
         .select(ASSIGNMENT_SELECT)
         .order('created_at', { ascending: false });
       if (error) {
-        throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to list QMS assignments.', 500);
+        throw new AppError(
+          API_ERROR_CODES.INTERNAL_ERROR,
+          error.message || 'Failed to list QMS assignments.',
+          500,
+        );
       }
       return ((data ?? []) as AssignmentRow[]).map(mapAssignment);
     },
