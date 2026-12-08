@@ -8,10 +8,14 @@ export const QMS_SUBMISSION_STATUSES = [
 
 export type QmsSubmissionStatus = (typeof QMS_SUBMISSION_STATUSES)[number];
 
-/** Allowed forward transitions for submission workflow. */
+/**
+ * Allowed forward transitions.
+ * Submit lands in UNDER_REVIEW (no separate "start review" step).
+ * SUBMITTED remains only for legacy rows until migrated.
+ */
 const ALLOWED: Record<QmsSubmissionStatus, readonly QmsSubmissionStatus[]> = {
-  UPLOADED: ['SUBMITTED'],
-  SUBMITTED: ['UNDER_REVIEW'],
+  UPLOADED: ['UNDER_REVIEW'],
+  SUBMITTED: ['UNDER_REVIEW', 'APPROVED', 'REJECTED'],
   UNDER_REVIEW: ['APPROVED', 'REJECTED'],
   APPROVED: [],
   REJECTED: [],

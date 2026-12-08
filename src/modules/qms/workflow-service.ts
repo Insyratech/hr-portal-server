@@ -672,7 +672,7 @@ export function createQmsWorkflowService(
       }
 
       try {
-        assertSubmissionTransition(row.status, 'SUBMITTED');
+        assertSubmissionTransition(row.status, 'UNDER_REVIEW');
       } catch (cause) {
         transitionError(cause);
       }
@@ -680,7 +680,7 @@ export function createQmsWorkflowService(
       const { data, error } = await supabase
         .from('qms_submissions')
         .update({
-          status: 'SUBMITTED',
+          status: 'UNDER_REVIEW',
           submitted_at: new Date().toISOString(),
         })
         .eq('id', submissionId)
@@ -695,12 +695,13 @@ export function createQmsWorkflowService(
         action: 'qms_submission.submit',
         entityType: 'qms_submission',
         entityId: submissionId,
-        newValues: { status: 'SUBMITTED' },
+        newValues: { status: 'UNDER_REVIEW' },
         ...meta,
       });
       return mapSubmission(data as SubmissionRow);
     },
 
+    /** @deprecated Prefer submit → UNDER_REVIEW. Kept for legacy SUBMITTED rows. */
     async startReview(
       actor: RequestUser,
       submissionId: string,
@@ -710,6 +711,9 @@ export function createQmsWorkflowService(
       assertIsQmsHighAuthority(access);
       const row = await loadSubmission(submissionId);
       assertCanAccessQmsDepartment(access, row.department_id);
+      if (row.status === 'UNDER_REVIEW') {
+        return mapSubmission(row);
+      }
       try {
         assertSubmissionTransition(row.status, 'UNDER_REVIEW');
       } catch (cause) {
