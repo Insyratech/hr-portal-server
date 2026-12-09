@@ -1,5 +1,6 @@
 import { isWorkingDate, parseIsoDate } from '../leave/day-count';
 import { effectiveGraceMinutes } from './punch-clock';
+import { scheduledBoundsForWorkDay } from './work-day-boundary';
 import type { DeriveAttendanceInput, DeriveAttendanceResult, ShiftDefinition } from './types';
 
 function parseTimeParts(time: string): { hours: number; minutes: number } {
@@ -18,10 +19,7 @@ export function minutesBetween(start: Date, end: Date): number {
 }
 
 export function scheduledBounds(isoDate: string, shift: ShiftDefinition): { scheduledIn: Date; scheduledOut: Date } {
-  return {
-    scheduledIn: combineDateAndTime(isoDate, shift.startTime),
-    scheduledOut: combineDateAndTime(isoDate, shift.endTime),
-  };
+  return scheduledBoundsForWorkDay(isoDate, shift);
 }
 
 /**

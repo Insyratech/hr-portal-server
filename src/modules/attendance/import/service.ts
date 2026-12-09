@@ -7,14 +7,15 @@ import type { RequestUser } from '../../../shared/types/request-user';
 import { writeAuditLog } from '../../audit/write-audit-log';
 import { portalUrl } from '../../notifications/mail';
 import { listActiveStaff, notifyStaff } from '../../notifications/notify-staff';
-import { combineDateAndTime, deriveAttendance } from '../rule-engine';
+import { deriveAttendance } from '../rule-engine';
 import { ATTENDANCE_RULES_VERSION, adjustPunchClock } from '../punch-clock';
 import { toShiftDefinition, type ShiftRow } from '../support';
 import { loadHolidayDates, loadWorkingDays } from '../../leave/support';
 import { listWorkWeekRows } from '../work-week';
 import { patternOnDate } from '../../leave/day-count';
 import { MONTHLY_QUOTA_MINUTES, remainingLabel, remainingMinutes, quotaUsed } from '../../work-permissions/quota';
-import { firstAndLast, parseBiometricGrid } from './parser';
+import { pairWorkDayPunches, resolvePunchTimestamps, type CalendarPunch } from '../work-day-boundary';
+import { parseBiometricGrid } from './parser';
 import { buildEmployeeLookup, matchEmployee } from './employee-match';
 import { lopFromAction, proposeLop, untouchedFlagCount, effectiveDayLop, type HrAction, type LeaveOverlay } from './lop-proposal';
 import { datesInPeriod, parsePeriod } from './period';
@@ -272,8 +273,11 @@ export async function refreshOpenImportDayReviews(
     const punch = punches.get(`${employeeId}:${iso}`);
     const leave = leaveOnDate(leaves ?? [], employeeId, iso, compensatedLeaveDates, adjustedLeaveDates);
     const permission = approvedPermission(permissions ?? [], employeeId, iso);
-    const rawIn = punch?.inTime ? combineDateAndTime(iso, punch.inTime) : null;
-    const rawOut = punch?.outTime ? combineDateAndTime(iso, punch.outTime) : null;
+    const { actualIn: rawIn, actualOut: rawOut } = resolvePunchTimestamps(
+      iso,
+      punch?.inTime ?? null,
+      punch?.outTime ?? null,
+    );
     const actualIn = adjustPunchClock(rawIn);
     const actualOut = adjustPunchClock(rawOut);
     const derived = deriveAttendance({
@@ -340,11 +344,158 @@ export async function refreshOpenImportDayReviews(
 
 const refreshedImportIds = new Set<string>();
 const refreshedEmployeeKeys = new Set<string>();
+/** Imports whose Excel punch rows were rebuilt for the current rules version. */
+const rebuiltPunchImportIds = new Set<string>();
 
 function refreshCacheKey(importId: string, employeeId?: string): string {
   return employeeId
     ? `${ATTENDANCE_RULES_VERSION}:${importId}:${employeeId}`
     : `${ATTENDANCE_RULES_VERSION}:${importId}`;
+}
+
+/**
+ * Re-read the stored Excel and rebuild import rows with the 06:00 work-day cycle.
+ * Required on rules bump because old rows only stored first/last per calendar day.
+ */
+async function rebuildOpenImportPunchesFromExcel(
+  supabase: SupabaseClient,
+  imp: Record<string, unknown>,
+): Promise<boolean> {
+  const importId = imp.id as string;
+  const storagePath = (imp.storage_path as string | null) ?? null;
+  if (!storagePath) return false;
+
+  const { data: file, error: downloadError } = await supabase.storage
+    .from(ATTENDANCE_IMPORT_BUCKET)
+    .download(storagePath);
+  if (downloadError || !file) return false;
+
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const parsed = parseBiometricGrid(gridFromXlsx(buffer));
+  const period = parsePeriod(String(imp.period));
+  const dates = datesInPeriod(period.key);
+
+  const { data: employees } = await supabase
+    .from('employees')
+    .select('id, employee_code, full_name, companies (name)')
+    .eq('status', 'active');
+  const lookup = buildEmployeeLookup((employees ?? []) as EmployeeRow[]);
+
+  const { data: assignmentRows } = await supabase
+    .from('shift_assignments')
+    .select('employee_id, effective_from, effective_to, shifts (*)');
+  const assignments = (assignmentRows ?? []) as AssignmentRow[];
+  const overrides = await listApprovedShiftOverrides(supabase, period.start, period.end);
+  const { data: allShifts } = await supabase.from('shifts').select('*');
+  const shiftById = new Map(((allShifts ?? []) as ShiftRow[]).map((row) => [row.id, row]));
+
+  const calendarPunchesByEmployee = new Map<
+    string,
+    { name: string; code: string; warnings: string[]; matchStatus: string; punches: CalendarPunch[] }
+  >();
+  const unmatchedRowSeeds: {
+    code: string;
+    name: string;
+    warnings: string[];
+    matchStatus: string;
+    dayIso: string;
+    times: string[];
+  }[] = [];
+
+  for (const day of parsed.days) {
+    const iso = `${period.key}-${String(day.day).padStart(2, '0')}`;
+    if (!dates.includes(iso)) continue;
+    const matched = matchEmployee(day.employeeCode, day.name, lookup);
+    if (!matched.employee) {
+      unmatchedRowSeeds.push({
+        code: day.employeeCode,
+        name: day.name,
+        warnings: [...matched.warnings],
+        matchStatus: matched.status,
+        dayIso: iso,
+        times: day.times,
+      });
+      continue;
+    }
+    const empId = matched.employee.id;
+    const bucket = calendarPunchesByEmployee.get(empId) ?? {
+      name: day.name,
+      code: day.employeeCode,
+      warnings: [...matched.warnings],
+      matchStatus: matched.status,
+      punches: [],
+    };
+    for (const time of day.times) {
+      bucket.punches.push({ calendarDate: iso, time });
+    }
+    for (const w of matched.warnings) {
+      if (!bucket.warnings.includes(w)) bucket.warnings.push(w);
+    }
+    if (matched.status === 'NAME_MISMATCH') bucket.matchStatus = 'NAME_MISMATCH';
+    calendarPunchesByEmployee.set(empId, bucket);
+  }
+
+  const rowInserts: Record<string, unknown>[] = [];
+  for (const [empId, bucket] of calendarPunchesByEmployee) {
+    const shiftOnDate = (iso: string) => {
+      const shift = shiftForDay(assignments, shiftById, overrides, empId, iso);
+      return shift ? toShiftDefinition(shift) : null;
+    };
+    for (const iso of dates) {
+      const pair = pairWorkDayPunches(iso, bucket.punches, shiftOnDate);
+      if (!pair.inTime && !pair.outTime) continue;
+      rowInserts.push({
+        import_id: importId,
+        employee_code: bucket.code,
+        name: bucket.name,
+        attendance_date: iso,
+        raw_in: pair.inTime,
+        raw_out: pair.outTime,
+        warnings: bucket.warnings,
+        employee_id: empId,
+        match_status: bucket.matchStatus,
+      });
+    }
+  }
+  for (const seed of unmatchedRowSeeds) {
+    rowInserts.push({
+      import_id: importId,
+      employee_code: seed.code,
+      name: seed.name,
+      attendance_date: seed.dayIso,
+      raw_in: seed.times[0] ?? null,
+      raw_out: seed.times.length > 1 ? seed.times[seed.times.length - 1] : null,
+      warnings: seed.warnings,
+      employee_id: null,
+      match_status: seed.matchStatus,
+    });
+  }
+  for (const exception of parsed.exceptions) {
+    if (!exception.employeeCode) continue;
+    rowInserts.push({
+      import_id: importId,
+      employee_code: exception.employeeCode,
+      name: exception.name,
+      attendance_date: period.start,
+      raw_in: null,
+      raw_out: null,
+      warnings: [exception.reason],
+      employee_id: null,
+      match_status: exception.reason.includes('Duplicate') ? 'DUPLICATE' : 'UNMATCHED',
+    });
+  }
+
+  const { error: deleteError } = await supabase.from('attendance_import_rows').delete().eq('import_id', importId);
+  if (deleteError) {
+    throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to refresh import punch rows.', 500);
+  }
+  if (rowInserts.length) {
+    const { error: insertError } = await supabase.from('attendance_import_rows').insert(rowInserts);
+    if (insertError) {
+      throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to store refreshed punch rows.', 500);
+    }
+  }
+  return true;
 }
 
 async function maybeRefreshOpenImportRules(
@@ -356,6 +507,10 @@ async function maybeRefreshOpenImportRules(
   const cacheKey = refreshCacheKey(importId);
   if (refreshedImportIds.has(cacheKey)) {
     return { ...imp, rules_version: ATTENDANCE_RULES_VERSION };
+  }
+  if (!rebuiltPunchImportIds.has(cacheKey)) {
+    await rebuildOpenImportPunchesFromExcel(supabase, imp);
+    rebuiltPunchImportIds.add(cacheKey);
   }
   await refreshOpenImportDayReviews(supabase, importId, imp.period as string);
   refreshedImportIds.add(cacheKey);
@@ -469,10 +624,14 @@ export function createAttendanceImportService(supabase: SupabaseClient) {
       if (error || !rawImp) throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Import not found.', 404);
       const imp = rawImp as Record<string, unknown>;
 
-      // Refresh only this employee (~31 days) so card opens stay fast even when month is stale.
+      // On rules bump: rebuild punches from Excel once, then refresh this employee card.
       if (needsRulesRefresh(imp)) {
         const employeeKey = refreshCacheKey(importId, employeeId);
         const importKey = refreshCacheKey(importId);
+        if (!rebuiltPunchImportIds.has(importKey)) {
+          await rebuildOpenImportPunchesFromExcel(supabase, imp);
+          rebuiltPunchImportIds.add(importKey);
+        }
         if (!refreshedImportIds.has(importKey) && !refreshedEmployeeKeys.has(employeeKey)) {
           await refreshOpenImportDayReviews(supabase, importId, imp.period as string, {
             employeeId,
@@ -578,34 +737,105 @@ export function createAttendanceImportService(supabase: SupabaseClient) {
       const employeeList = (employees ?? []) as EmployeeRow[];
       const lookup = buildEmployeeLookup(employeeList);
       const dates = datesInPeriod(period.key);
-      const punches = new Map<string, { inTime: string | null; outTime: string | null; name: string; warnings: string[] }>();
-      const employeesInFile = new Set<string>();
+      const { start, end } = period;
 
-      const rowInserts: Record<string, unknown>[] = [];
+      const { data: assignmentRows } = await supabase
+        .from('shift_assignments')
+        .select('employee_id, effective_from, effective_to, shifts (*)');
+      const assignments = (assignmentRows ?? []) as AssignmentRow[];
+      const overrides = await listApprovedShiftOverrides(supabase, start, end);
+      const { data: allShifts } = await supabase.from('shifts').select('*');
+      const shiftById = new Map(((allShifts ?? []) as ShiftRow[]).map((row) => [row.id, row]));
+
+      /** Raw device punches by matched employee (calendar date from Excel columns). */
+      const calendarPunchesByEmployee = new Map<
+        string,
+        { name: string; code: string; warnings: string[]; matchStatus: string; punches: CalendarPunch[] }
+      >();
+      const unmatchedRowSeeds: {
+        code: string;
+        name: string;
+        warnings: string[];
+        matchStatus: string;
+        dayIso: string;
+        times: string[];
+      }[] = [];
 
       for (const day of parsed.days) {
-        const matched = matchEmployee(day.employeeCode, day.name, lookup);
-        const emp = matched.employee;
-        const { inTime, outTime } = firstAndLast(day.times);
         const iso = `${period.key}-${String(day.day).padStart(2, '0')}`;
         if (!dates.includes(iso)) continue;
-        const warnings = [...matched.warnings];
-        const matchStatus = matched.status;
+        const matched = matchEmployee(day.employeeCode, day.name, lookup);
+        if (!matched.employee) {
+          unmatchedRowSeeds.push({
+            code: day.employeeCode,
+            name: day.name,
+            warnings: [...matched.warnings],
+            matchStatus: matched.status,
+            dayIso: iso,
+            times: day.times,
+          });
+          continue;
+        }
+        const empId = matched.employee.id;
+        const bucket = calendarPunchesByEmployee.get(empId) ?? {
+          name: day.name,
+          code: day.employeeCode,
+          warnings: [...matched.warnings],
+          matchStatus: matched.status,
+          punches: [],
+        };
+        for (const time of day.times) {
+          bucket.punches.push({ calendarDate: iso, time });
+        }
+        for (const w of matched.warnings) {
+          if (!bucket.warnings.includes(w)) bucket.warnings.push(w);
+        }
+        if (matched.status === 'NAME_MISMATCH') bucket.matchStatus = 'NAME_MISMATCH';
+        calendarPunchesByEmployee.set(empId, bucket);
+      }
+
+      const punches = new Map<string, { inTime: string | null; outTime: string | null }>();
+      const employeesInFile = new Set<string>(calendarPunchesByEmployee.keys());
+      const rowInserts: Record<string, unknown>[] = [];
+
+      for (const [empId, bucket] of calendarPunchesByEmployee) {
+        const shiftOnDate = (iso: string) => {
+          const shift = shiftForDay(assignments, shiftById, overrides, empId, iso);
+          return shift ? toShiftDefinition(shift) : null;
+        };
+        for (const iso of dates) {
+          const pair = pairWorkDayPunches(iso, bucket.punches, shiftOnDate);
+          punches.set(`${empId}:${iso}`, { inTime: pair.inTime, outTime: pair.outTime });
+          if (pair.inTime || pair.outTime) {
+            rowInserts.push({
+              import_id: created.id,
+              employee_code: bucket.code,
+              name: bucket.name,
+              attendance_date: iso,
+              raw_in: pair.inTime,
+              raw_out: pair.outTime,
+              warnings: bucket.warnings,
+              employee_id: empId,
+              match_status: bucket.matchStatus,
+            });
+          }
+        }
+      }
+
+      for (const seed of unmatchedRowSeeds) {
+        const inTime = seed.times[0] ?? null;
+        const outTime = seed.times.length > 1 ? seed.times[seed.times.length - 1] : null;
         rowInserts.push({
           import_id: created.id,
-          employee_code: day.employeeCode,
-          name: day.name,
-          attendance_date: iso,
+          employee_code: seed.code,
+          name: seed.name,
+          attendance_date: seed.dayIso,
           raw_in: inTime,
           raw_out: outTime,
-          warnings,
-          employee_id: emp?.id ?? null,
-          match_status: matchStatus,
+          warnings: seed.warnings,
+          employee_id: null,
+          match_status: seed.matchStatus,
         });
-        if (emp) {
-          employeesInFile.add(emp.id);
-          punches.set(`${emp.id}:${iso}`, { inTime, outTime, name: day.name, warnings });
-        }
       }
 
       for (const exception of parsed.exceptions) {
@@ -631,7 +861,6 @@ export function createAttendanceImportService(supabase: SupabaseClient) {
       const workingDays = await loadWorkingDays(supabase);
       const holidayDates = await loadHolidayDates(supabase);
       const workWeeks = await listWorkWeekRows(supabase);
-      const { start, end } = period;
 
       const { data: leaves } = await supabase
         .from('leave_applications')
@@ -649,16 +878,6 @@ export function createAttendanceImportService(supabase: SupabaseClient) {
         .gte('permission_date', start)
         .lte('permission_date', end);
 
-      const { data: assignmentRows } = await supabase
-        .from('shift_assignments')
-        .select('employee_id, effective_from, effective_to, shifts (*)');
-      const assignments = (assignmentRows ?? []) as AssignmentRow[];
-      const overrides = await listApprovedShiftOverrides(supabase, start, end);
-      const { data: allShifts } = await supabase.from('shifts').select('*');
-      const shiftById = new Map(
-        ((allShifts ?? []) as ShiftRow[]).map((row) => [row.id, row]),
-      );
-
       const reviewInserts: Record<string, unknown>[] = [];
       for (const emp of employeeList) {
         if (!employeesInFile.has(emp.id)) continue;
@@ -667,8 +886,11 @@ export function createAttendanceImportService(supabase: SupabaseClient) {
           const punch = punches.get(`${emp.id}:${iso}`);
           const leave = leaveOnDate(leaves ?? [], emp.id, iso, compensatedLeaveDates, adjustedLeaveDates);
           const permission = approvedPermission(permissions ?? [], emp.id, iso);
-          const rawIn = punch?.inTime ? combineDateAndTime(iso, punch.inTime) : null;
-          const rawOut = punch?.outTime ? combineDateAndTime(iso, punch.outTime) : null;
+          const { actualIn: rawIn, actualOut: rawOut } = resolvePunchTimestamps(
+            iso,
+            punch?.inTime ?? null,
+            punch?.outTime ?? null,
+          );
           const actualIn = adjustPunchClock(rawIn);
           const actualOut = adjustPunchClock(rawOut);
           const derived = deriveAttendance({

@@ -27,7 +27,7 @@ const casual: PolicyRules = {
   allowHalfDay: true,
   allowNegativeBalance: false,
   minimumServiceDays: 0,
-  maximumConsecutiveDays: 3,
+  maximumConsecutiveDays: 2,
   annualAllocation: 12,
   carryForward: 0,
   employmentTypes: null,
@@ -235,13 +235,25 @@ describe('validateApplication', () => {
     expect(result.violations.some((item) => item.code === API_ERROR_CODES.HANDOVER_REQUIRED)).toBe(true);
   });
 
-  it('returns MAX_CONSECUTIVE_DAYS_EXCEEDED', () => {
+  it('allows exactly maximumConsecutiveDays working days', () => {
     const result = validateApplication(
       flags,
       casual,
-      baseInput({ startDate: '2026-08-24', endDate: '2026-08-28' }),
+      baseInput({ startDate: '2026-08-24', endDate: '2026-08-25' }),
     );
-    expect(result.quantity).toBe(5);
+    expect(result.quantity).toBe(2);
+    expect(result.violations.some((item) => item.code === API_ERROR_CODES.MAX_CONSECUTIVE_DAYS_EXCEEDED)).toBe(
+      false,
+    );
+  });
+
+  it('returns MAX_CONSECUTIVE_DAYS_EXCEEDED when CL quantity exceeds 2', () => {
+    const result = validateApplication(
+      flags,
+      casual,
+      baseInput({ startDate: '2026-08-24', endDate: '2026-08-26' }),
+    );
+    expect(result.quantity).toBe(3);
     expect(result.violations.some((item) => item.code === API_ERROR_CODES.MAX_CONSECUTIVE_DAYS_EXCEEDED)).toBe(
       true,
     );
