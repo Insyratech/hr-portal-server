@@ -278,6 +278,7 @@ function leaveTypeFlagsFromRow(leaveType: Record<string, unknown>): LeaveTypeFla
     requiresAttachment: Boolean(leaveType.requires_attachment),
     allowHalfDay: Boolean(leaveType.allow_half_day),
     allowMultipleDays: Boolean(leaveType.allow_multiple_days),
+    code: String(leaveType.code ?? ''),
   };
 }
 
@@ -629,6 +630,7 @@ export function createLeaveApplicationService(supabase: SupabaseClient) {
         startDate: input.startDate,
         endDate: input.endDate,
         duration: input.duration,
+        leaveTypeCode: String((leaveType as { code?: string }).code ?? ''),
         reason: input.reason,
         handover: input.handover,
         handoverEmployeeId: input.handoverEmployeeId,
@@ -869,6 +871,7 @@ export function createLeaveApplicationService(supabase: SupabaseClient) {
         startDate: input.startDate,
         endDate: input.endDate,
         duration: input.duration,
+        leaveTypeCode: String((leaveType as { code?: string }).code ?? ''),
         reason: input.reason,
         handover: input.handover,
         handoverEmployeeId: input.handoverEmployeeId,

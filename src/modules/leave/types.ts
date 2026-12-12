@@ -23,6 +23,8 @@ export type PolicyRules = {
 
 export type LeaveTypeFlags = {
   active: boolean;
+  /** Leave type code (e.g. SL, CL). Used for half-day sick-leave notice exemption. */
+  code?: string;
   /** True when either PL or HR approval is required (legacy / convenience). */
   requiresApproval: boolean;
   requiresPlApproval: boolean;
@@ -47,6 +49,8 @@ export type ApplicationInput = {
   startDate: string;
   endDate: string;
   duration: LeaveDuration;
+  /** Leave type code (SL, CL, …). Half-day SL skips the pre-shift notice rule. */
+  leaveTypeCode?: string;
   reason?: string;
   handover?: string;
   handoverEmployeeId?: string;

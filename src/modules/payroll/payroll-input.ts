@@ -7,9 +7,15 @@ import {
   durationDays,
   emptyParticulars,
   leaveCodeBucket,
+  roundMoney,
   type CompensationParts,
   type LeaveParticulars,
 } from './calc';
+import {
+  computeShiftFoodAllowance,
+  otherWithShiftFoodAllowance,
+  type ShiftFoodAllowanceResult,
+} from './shift-food-allowance';
 
 function firstRel<T>(value: T | T[] | null | undefined): T | null {
   if (!value) return null;
@@ -55,6 +61,11 @@ export function countWorkingDays(days: Record<string, unknown>[]): number {
   }).length;
 }
 
+export type PayrollShiftFoodPreview = ShiftFoodAllowanceResult & {
+  /** Employee master Other before food/night auto amount. */
+  masterOther: number;
+};
+
 export type PayrollEmployeeInput = {
   employeeId: string;
   employeeCode: string;
@@ -64,6 +75,11 @@ export type PayrollEmployeeInput = {
   /** Suggested payable working days from attendance (GM can edit on calculate). */
   suggestedWorkingDays: number;
   compensation: CompensationParts | null;
+  /**
+   * Auto food (Morning ₹50 / Evening ₹100) + Night (2.5% of basic / day) from worked shifts.
+   * Already folded into compensation.other; GM may override Other on calculate.
+   */
+  shiftFoodAllowance: PayrollShiftFoodPreview | null;
   ready: boolean;
   skipReason: string | null;
 };
@@ -170,7 +186,7 @@ export async function loadPayrollInput(supabase: SupabaseClient, importId: strin
     const company = firstRel(
       emp.companies as { name: string } | { name: string }[] | null,
     );
-    const compensation = compByEmployee.get(emp.id as string) ?? null;
+    const baseCompensation = compByEmployee.get(emp.id as string) ?? null;
     const days = (reviews ?? []).filter((row) => row.employee_id === emp.id);
     const particulars = buildParticulars(days, typeByName);
     const suggestedWorkingDays = countWorkingDays(days);
@@ -183,11 +199,12 @@ export async function loadPayrollInput(supabase: SupabaseClient, importId: strin
         lopDays: particulars.totalLop,
         suggestedWorkingDays,
         compensation: null,
+        shiftFoodAllowance: null,
         ready: false,
         skipReason: 'No company assigned.',
       };
     }
-    if (!compensation) {
+    if (!baseCompensation) {
       return {
         employeeId: emp.id as string,
         employeeCode: emp.employee_code as string,
@@ -196,10 +213,28 @@ export async function loadPayrollInput(supabase: SupabaseClient, importId: strin
         lopDays: particulars.totalLop,
         suggestedWorkingDays,
         compensation: null,
+        shiftFoodAllowance: null,
         ready: false,
         skipReason: 'No compensation on file.',
       };
     }
+
+    const masterOther = roundMoney(baseCompensation.other);
+    const shiftFood = computeShiftFoodAllowance({
+      days,
+      basic: baseCompensation.basic,
+    });
+    const shiftFoodAllowance: PayrollShiftFoodPreview = {
+      ...shiftFood,
+      masterOther,
+    };
+    // Payslip has Other allowance only — fold food/night into Other; keep shiftAllowance at 0.
+    const compensation: CompensationParts = {
+      ...baseCompensation,
+      shiftAllowance: 0,
+      other: otherWithShiftFoodAllowance(masterOther, shiftFood.amount),
+    };
+
     return {
       employeeId: emp.id as string,
       employeeCode: emp.employee_code as string,
@@ -208,12 +243,20 @@ export async function loadPayrollInput(supabase: SupabaseClient, importId: strin
       lopDays: particulars.totalLop,
       suggestedWorkingDays,
       compensation,
+      shiftFoodAllowance,
       ready: true,
       skipReason: null,
     };
   });
 
   employees.sort((a, b) => a.fullName.localeCompare(b.fullName));
+
+  // Calculate path reads compByEmployee — keep it aligned with preview (Other includes food/night).
+  for (const employee of employees) {
+    if (employee.compensation) {
+      compByEmployee.set(employee.employeeId, employee.compensation);
+    }
+  }
 
   return {
     imp,

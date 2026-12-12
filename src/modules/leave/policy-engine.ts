@@ -1,7 +1,12 @@
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { isLeaveStartWithinBookingWindow, leaveTooFarInAdvanceMessage } from './booking-window';
 import { countLeaveQuantity, parseIsoDate, serviceDays } from './day-count';
-import { leaveNoticeMet, noticeHoursValue, noticePeriodNotMetMessage } from './notice-deadline';
+import {
+  leaveNoticeMet,
+  noticeHoursValue,
+  noticePeriodNotMetMessage,
+  skipNoticeForHalfDaySickLeave,
+} from './notice-deadline';
 import type { ApplicationInput, EngineResult, LeaveTypeFlags, PolicyRules, Violation } from './types';
 
 function add(violations: Violation[], code: string, message: string): void {
@@ -104,8 +109,13 @@ export function validateApplication(
   }
 
   const noticeHours = noticeHoursValue(rules.noticePeriod);
+  const skipHalfDaySlNotice = skipNoticeForHalfDaySickLeave({
+    leaveTypeCode: input.leaveTypeCode ?? flags.code,
+    duration: input.duration,
+  });
   if (
     input.enforceNoticePeriod !== false &&
+    !skipHalfDaySlNotice &&
     noticeHours > 0 &&
     !leaveNoticeMet({
       startDate: input.startDate,

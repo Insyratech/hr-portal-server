@@ -201,6 +201,41 @@ describe('validateApplication', () => {
     expect(notice?.message).toContain('12:30 pm');
   });
 
+  it('allows half-day sick leave after the shift-based notice deadline', () => {
+    const result = validateApplication(
+      { ...flags, code: 'SL' },
+      { ...casual, noticePeriod: { value: 1, unit: 'hours' } },
+      baseInput({
+        startDate: '2026-09-16',
+        endDate: '2026-09-16',
+        duration: 'half',
+        leaveTypeCode: 'SL',
+        now: new Date('2026-09-16T07:15:00.000Z'),
+        shift: { name: 'Evening Shift', startTime: '13:30', flexible: false },
+      }),
+    );
+    expect(result.violations.some((item) => item.code === API_ERROR_CODES.NOTICE_PERIOD_NOT_MET)).toBe(
+      false,
+    );
+    expect(result.quantity).toBe(0.5);
+  });
+
+  it('still requires notice for full-day sick leave after the deadline', () => {
+    const result = validateApplication(
+      { ...flags, code: 'SL' },
+      { ...casual, noticePeriod: { value: 1, unit: 'hours' } },
+      baseInput({
+        startDate: '2026-09-16',
+        endDate: '2026-09-16',
+        duration: 'full',
+        leaveTypeCode: 'SL',
+        now: new Date('2026-09-16T07:15:00.000Z'),
+        shift: { name: 'Evening Shift', startTime: '13:30', flexible: false },
+      }),
+    );
+    expect(result.violations.some((item) => item.code === API_ERROR_CODES.NOTICE_PERIOD_NOT_MET)).toBe(true);
+  });
+
   it('skips notice when enforceNoticePeriod is false', () => {
     const result = validateApplication(
       flags,

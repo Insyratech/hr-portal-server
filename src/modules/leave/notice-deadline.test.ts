@@ -7,6 +7,7 @@ import {
   leaveNoticeMet,
   noticeClockForShift,
   noticePeriodNotMetMessage,
+  skipNoticeForHalfDaySickLeave,
 } from './notice-deadline';
 
 const evening = {
@@ -116,6 +117,13 @@ describe('leave notice vs shift start', () => {
       shift: evening,
     });
     expect(deadline.toISOString()).toBe('2026-09-15T08:00:00.000Z');
+  });
+
+  it('exempts only half-day sick leave from the pre-shift notice', () => {
+    expect(skipNoticeForHalfDaySickLeave({ leaveTypeCode: 'SL', duration: 'half' })).toBe(true);
+    expect(skipNoticeForHalfDaySickLeave({ leaveTypeCode: 'sl', duration: 'half' })).toBe(true);
+    expect(skipNoticeForHalfDaySickLeave({ leaveTypeCode: 'SL', duration: 'full' })).toBe(false);
+    expect(skipNoticeForHalfDaySickLeave({ leaveTypeCode: 'CL', duration: 'half' })).toBe(false);
   });
 
   it('names the shift and apply-until time in the error', () => {

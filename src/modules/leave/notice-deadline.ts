@@ -76,6 +76,20 @@ export function leaveNoticeDeadline(input: {
   return new Date(shiftStart.getTime() - input.noticeHours * 3_600_000);
 }
 
+/**
+ * Half-day sick leave is for illness during the working day, so the
+ * “apply N hours before shift start” rule does not apply.
+ */
+export function skipNoticeForHalfDaySickLeave(input: {
+  leaveTypeCode?: string | null;
+  duration?: string | null;
+}): boolean {
+  return (
+    String(input.duration ?? '').toLowerCase() === 'half' &&
+    String(input.leaveTypeCode ?? '').trim().toUpperCase() === 'SL'
+  );
+}
+
 export function leaveNoticeMet(input: {
   startDate: string;
   now: Date;
