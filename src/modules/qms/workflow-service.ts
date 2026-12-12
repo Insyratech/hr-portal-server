@@ -1100,22 +1100,23 @@ export function createQmsWorkflowService(
 
       const { data: version, error } = await supabase
         .from('qms_document_versions')
-        .select('id, document_id, storage_object_id, qms_documents(department_id)')
+        .select('id, document_id, storage_object_id')
         .eq('id', versionId)
         .maybeSingle();
       if (error || !version) {
         throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Version not found.', 404);
       }
-      const departmentId = one(
-        version.qms_documents as
-          | { department_id: string }
-          | { department_id: string }[]
-          | null,
-      )?.department_id;
-      if (!departmentId) {
+      // Do not embed qms_documents here: versions↔documents has two FKs
+      // (document_id and documents.current_version_id), so PostgREST embed is ambiguous.
+      const { data: document, error: docError } = await supabase
+        .from('qms_documents')
+        .select('id, department_id')
+        .eq('id', version.document_id as string)
+        .maybeSingle();
+      if (docError || !document?.department_id) {
         throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Version department missing.', 500);
       }
-      assertCanAccessQmsDepartment(access, departmentId);
+      assertCanAccessQmsDepartment(access, document.department_id as string);
 
       return storage.createDownloadSession(
         actor,
