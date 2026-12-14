@@ -186,6 +186,45 @@ function parseAttributes(raw: unknown): Record<string, string> {
   return out;
 }
 
+function normalizePlasticKey(value: string): string {
+  return value.trim().toLowerCase().replace(/[µμ]/g, 'u').replace(/\s+/g, '');
+}
+
+function sizesMatch(left: string, right: string): boolean {
+  return normalizePlasticKey(left) === normalizePlasticKey(right);
+}
+
+function manufacturersCompatible(left: string, right: string): boolean {
+  const a = normalizePlasticKey(left);
+  const b = normalizePlasticKey(right);
+  if (!a || !b) return true;
+  return a === b;
+}
+
+function pickPlasticStockMatch(
+  rows: PlasticStockRow[],
+  input: { centralQrId: string; manufacturer: string; sizeLabel: string },
+): PlasticStockRow | null {
+  const inArea = rows.filter((row) => {
+    if (row.status === 'void') return false;
+    if (row.status !== 'active' && row.status !== 'depleted') return false;
+    return !row.central_qr_id || row.central_qr_id === input.centralQrId;
+  });
+  if (!inArea.length) return null;
+
+  const compatible = inArea.filter((row) => manufacturersCompatible(row.manufacturer, input.manufacturer));
+  const pool = compatible.length ? compatible : inArea;
+  const sizeHits = pool.filter((row) => sizesMatch(row.size_label, input.sizeLabel));
+  const candidates = sizeHits.length ? sizeHits : pool.length === 1 ? pool : [];
+  if (!candidates.length) return null;
+
+  return [...candidates].sort((a, b) => {
+    const onHand = asInt(b.boxes_on_hand) - asInt(a.boxes_on_hand);
+    if (onHand !== 0) return onHand;
+    return String(a.created_at).localeCompare(String(b.created_at));
+  })[0] ?? null;
+}
+
 function normalizeAttributes(input: unknown): Record<string, string> {
   if (input === undefined || input === null) return {};
   if (typeof input !== 'object' || Array.isArray(input)) {
@@ -687,33 +726,45 @@ export function createInventoryPlasticService(supabase: SupabaseClient) {
         throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Total cost must be zero or positive.', 400);
       }
 
-      // Add to an existing active matching SKU line when present (same item/location/room/mfr/size).
-      const { data: existing } = await supabase
+      // Same catalog item at this location / usage area should add packs to the existing line.
+      const { data: existingRows, error: existingError } = await supabase
         .from('inventory_plastic_stock')
         .select(PLASTIC_SELECT)
         .eq('catalog_item_id', input.catalogItemId)
         .eq('location_id', input.locationId)
-        .eq('central_qr_id', central.id)
-        .eq('manufacturer', manufacturer)
-        .eq('size_label', sizeLabel)
-        .eq('status', 'active')
-        .maybeSingle();
+        .in('status', ['active', 'depleted']);
+      if (existingError) {
+        throw new AppError(
+          API_ERROR_CODES.INTERNAL_ERROR,
+          existingError.message ?? 'Failed to look up existing plastic stock.',
+          500,
+        );
+      }
+      const existing = pickPlasticStockMatch((existingRows ?? []) as PlasticStockRow[], {
+        centralQrId: central.id,
+        manufacturer,
+        sizeLabel,
+      });
 
       if (existing) {
-        const current = mapPlasticStock(existing as PlasticStockRow);
+        const current = mapPlasticStock(existing);
         const newReceived = current.boxesReceived + boxes;
         const newOnHand = current.boxesOnHand + boxes;
         const newCost = Math.round((current.totalCost + totalCost) * 10000) / 10000;
+        const patch: Record<string, unknown> = {
+          boxes_received: newReceived,
+          boxes_on_hand: newOnHand,
+          total_cost: newCost,
+          status: newOnHand > 0 ? 'active' : current.status,
+          qty_chips: chips,
+          notes: (input.notes ?? '').trim() || current.notes,
+        };
+        if (!current.manufacturer.trim() && manufacturer) patch.manufacturer = manufacturer;
+        if (!current.centralQrId) patch.central_qr_id = central.id;
+
         const { data: updated, error: updateError } = await supabase
           .from('inventory_plastic_stock')
-          .update({
-            boxes_received: newReceived,
-            boxes_on_hand: newOnHand,
-            total_cost: newCost,
-            status: 'active',
-            qty_chips: chips,
-            notes: (input.notes ?? '').trim() || current.notes,
-          })
+          .update(patch)
           .eq('id', current.id)
           .eq('boxes_on_hand', current.boxesOnHand)
           .select(PLASTIC_SELECT)
