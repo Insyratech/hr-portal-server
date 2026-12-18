@@ -107,11 +107,10 @@ export function createStubStorageDriver(supabase: SupabaseClient): QmsStorageDri
 
     async createDownloadUrl(input: CreateDownloadUrlInput): Promise<CreateDownloadUrlResult> {
       const ttl = input.ttlSeconds ?? DEFAULT_TTL_SECONDS;
+      // Omit `download` so Supabase serves inline (view) instead of Content-Disposition: attachment.
       const { data, error } = await supabase.storage
         .from(QMS_TEMP_BUCKET)
-        .createSignedUrl(input.objectKey, ttl, {
-          download: input.downloadFileName || undefined,
-        });
+        .createSignedUrl(input.objectKey, ttl);
       if (error || !data?.signedUrl) {
         throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Stored object not found.', 404);
       }

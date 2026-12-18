@@ -40,7 +40,10 @@ export type CreateDownloadUrlInput = {
   storageSaEmail: string;
   publicApiBase: string;
   ttlSeconds?: number;
+  /** Hint for Content-Disposition filename (always served inline for view). */
   downloadFileName?: string;
+  /** Override response Content-Type so browsers can preview (e.g. PDF). */
+  contentType?: string;
 };
 
 export type CreateDownloadUrlResult = {

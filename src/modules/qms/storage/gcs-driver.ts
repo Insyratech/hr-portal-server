@@ -206,9 +206,11 @@ export function createGcsStorageDriver(config: {
       }
 
       const queryParams: Record<string, string> = {};
-      if (input.downloadFileName) {
-        const safe = input.downloadFileName.replace(/"/g, '');
-        queryParams['response-content-disposition'] = `inline; filename="${safe}"`;
+      // Always inline so View opens in-browser (PDF) or Office Online can fetch the bytes.
+      const safeName = (input.downloadFileName || 'document').replace(/"/g, '');
+      queryParams['response-content-disposition'] = `inline; filename="${safeName}"`;
+      if (input.contentType) {
+        queryParams['response-content-type'] = input.contentType;
       }
 
       const [downloadUrl] = await withGcsError('signed download URL', () =>

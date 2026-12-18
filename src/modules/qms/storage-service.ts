@@ -52,6 +52,8 @@ export type QmsStorageDownloadSession = {
   objectId: string;
   downloadUrl: string;
   expiresAt: string;
+  fileName: string | null;
+  contentType: string | null;
 };
 
 type StorageObjectRow = {
@@ -328,6 +330,7 @@ export function createQmsStorageService(
         storageSaEmail: existing.storage_sa_email,
         publicApiBase,
         downloadFileName: existing.original_file_name || undefined,
+        contentType: existing.content_type || undefined,
       });
 
       await writeAuditLog(supabase, {
@@ -343,6 +346,8 @@ export function createQmsStorageService(
         objectId,
         downloadUrl: signed.downloadUrl,
         expiresAt: signed.expiresAt,
+        fileName: existing.original_file_name || null,
+        contentType: existing.content_type || null,
       };
     },
   };
