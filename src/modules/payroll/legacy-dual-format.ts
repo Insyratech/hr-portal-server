@@ -1,5 +1,5 @@
 /**
- * Sep/Oct 2026 dual-format view: keep stored legacy slips untouched.
+ * Jun–Oct 2026 dual-format view: keep stored legacy slips untouched.
  * New-regime view is derived at read time:
  *   salary = 2 × published basic → Option A 80/20 split
  *   Incentive/Variable Pay = full package variable + published incentives
@@ -17,7 +17,7 @@ import { splitSalaryPackage } from './new-structure';
 import type { YtdSlipComponents } from './playground-ytd';
 
 /** Published legacy months that also offer a derived new-regime view. */
-export const DUAL_FORMAT_PERIODS = ['2026-09', '2026-10'] as const;
+export const DUAL_FORMAT_PERIODS = ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10'] as const;
 
 export type DualFormatPeriod = (typeof DUAL_FORMAT_PERIODS)[number];
 

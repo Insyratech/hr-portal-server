@@ -720,7 +720,7 @@ const NEW_REGIME_FY_DEFAULT = '2026-27';
 type MappedSalarySlip = Awaited<ReturnType<typeof mapSlip>>;
 
 /**
- * Read-only new-regime presentation for Sep/Oct legacy slips.
+ * Read-only new-regime presentation for Jun–Oct legacy slips.
  * Does not write salary_slips / regime_snapshot.
  */
 async function buildDualFormatNewRegimeSlip(

@@ -6,11 +6,14 @@ import {
 } from './legacy-dual-format';
 
 describe('isDualFormatPeriod', () => {
-  it('is true only for Sep and Oct 2026', () => {
+  it('is true for Jun–Oct 2026 legacy months', () => {
+    expect(isDualFormatPeriod('2026-06')).toBe(true);
+    expect(isDualFormatPeriod('2026-07')).toBe(true);
+    expect(isDualFormatPeriod('2026-08')).toBe(true);
     expect(isDualFormatPeriod('2026-09')).toBe(true);
     expect(isDualFormatPeriod('2026-10')).toBe(true);
     expect(isDualFormatPeriod('2026-11')).toBe(false);
-    expect(isDualFormatPeriod('2026-08')).toBe(false);
+    expect(isDualFormatPeriod('2026-05')).toBe(false);
   });
 });
 
