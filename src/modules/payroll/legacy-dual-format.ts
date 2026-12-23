@@ -1,10 +1,14 @@
 /**
  * Jun–Oct 2026 dual-format view: keep stored legacy slips untouched.
  * New-regime view is derived at read time:
- *   salary = 2 × published basic → Option A 80/20 split
- *   Incentive/Variable Pay = full package variable + published incentives
+ *   salary = published basic + DA + HRA + fuel (package stays the same)
+ *   Option A 80/20 split → Basic / HRA / Special / Variable
+ *   Incentive/Variable Pay = package variable + published incentives
  *   Other Allowance = published other_earnings
  *   Deductions (PT/TDS/welfare/etc.) stay as published; gross/net/LOP recomputed.
+ *
+ * Sep/Oct Sandip basic was already half of CTC, so 2 × basic equalled the package.
+ * Jun–Aug basic was not half of CTC; using 2 × basic understated gross and net.
  */
 
 import {
@@ -13,7 +17,8 @@ import {
   type CompensationParts,
   type LeaveParticulars,
 } from './calc';
-import { splitSalaryPackage } from './new-structure';
+import { legacyPackageSalary, splitSalaryPackage } from './new-structure';
+import type { PreErpMonthRow } from './pre-erp-ytd';
 import type { YtdSlipComponents } from './playground-ytd';
 
 /** Published legacy months that also offer a derived new-regime view. */
@@ -44,7 +49,7 @@ export type LegacySlipMoneyRow = {
 };
 
 export type DerivedNewRegimeMoney = {
-  /** 2 × published basic */
+  /** Published fixed package: basic + DA + HRA + fuel */
   salary: number;
   packageVariable: number;
   publishedIncentives: number;
@@ -53,14 +58,18 @@ export type DerivedNewRegimeMoney = {
 };
 
 /**
- * salary = 2 × basic → Option A Fixed/Variable → Basic/HRA/Special.
+ * salary = published package → Option A Fixed/Variable → Basic/HRA/Special.
  * Incentive line = package variable + published incentives column.
  */
 export function deriveNewRegimeFromLegacyBasic(row: LegacySlipMoneyRow): DerivedNewRegimeMoney {
-  const publishedBasic = roundMoney(Math.max(0, row.basic));
   const publishedIncentives = roundMoney(Math.max(0, row.incentives));
   const other = roundMoney(Math.max(0, row.otherEarnings) + Math.max(0, row.shiftAllowance ?? 0));
-  const salary = roundMoney(publishedBasic * 2);
+  const salary = legacyPackageSalary({
+    basic: row.basic,
+    da: row.da,
+    hra: row.hra,
+    fuel: row.fuel,
+  });
   const split = splitSalaryPackage(salary);
   const compensation: CompensationParts = {
     basic: split.basic,
@@ -114,6 +123,44 @@ export function legacyRowToDualFormatYtdComponents(
     otherDeductions: c.otherDeductions,
     lopAmount: m.lopAmount,
     gross: m.gross,
+  };
+}
+
+/** Remap curated Apr–Aug history into the same new-structure YTD buckets. */
+export function preErpRowToDualFormatYtdComponents(row: PreErpMonthRow): YtdSlipComponents {
+  const derived = deriveNewRegimeFromLegacyBasic({
+    basic: row.basic,
+    da: row.da,
+    hra: row.hra,
+    fuel: row.fuel,
+    incentives: row.incentives,
+    otherEarnings: row.other,
+    professionalTax: row.professionalTax,
+    tds: row.tds,
+    employeeWelfare: row.employeeWelfare,
+    kpi: row.kpi,
+    otherDeductions: row.otherDeductions,
+    calendarDays: 30,
+    workingDays: 30,
+    lopDays: 0,
+  });
+  const c = derived.compensation;
+  const gross = roundMoney(derived.money.gross - derived.money.lopAmount);
+  return {
+    period: row.period,
+    basic: c.basic,
+    da: c.da,
+    hra: c.hra,
+    fuel: c.fuel,
+    incentives: c.incentives,
+    other: c.other,
+    professionalTax: c.professionalTax,
+    tds: c.tds,
+    employeeWelfare: c.employeeWelfare,
+    kpi: c.kpi,
+    otherDeductions: c.otherDeductions,
+    lopAmount: roundMoney(row.lopAmount),
+    gross: roundMoney(gross - row.lopAmount),
   };
 }
 

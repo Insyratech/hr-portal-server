@@ -38,6 +38,7 @@ import {
   isDualFormatPeriod,
   legacyRowToDualFormatYtdComponents,
   legacySlipRowFromDb,
+  preErpRowToDualFormatYtdComponents,
 } from './legacy-dual-format';
 import { buildParticulars, loadPayrollInput } from './payroll-input';
 import { financialYearForPeriod } from './new-regime-tax';
@@ -798,7 +799,7 @@ async function buildDualFormatNewRegimeSlip(
   for (const raw of preErpRows ?? []) {
     const mapped = mapPreErpDbRow(raw as Record<string, unknown>);
     if (!mapped.includeInYtd) continue;
-    preErpPriors.push(preErpRowToYtdComponents(mapped));
+    preErpPriors.push(preErpRowToDualFormatYtdComponents(mapped));
   }
 
   const priorPublishedSlips = mergeYtdSources(erpPriors, preErpPriors);
