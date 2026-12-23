@@ -68,7 +68,25 @@ function scalesWithNx(mode: InventoryLabUsageMode): boolean {
 }
 
 function normalizeManualUnit(value: string): string {
-  return value.trim().toLowerCase();
+  return value.trim().toLowerCase().replace('µ', 'u').replace('μ', 'u');
+}
+
+const VOLUME_TO_UL: Record<string, number> = { ul: 1, ml: 1000, l: 1_000_000 };
+const MASS_TO_MG: Record<string, number> = { mg: 1, g: 1000 };
+
+/** Convert qty between compatible lab units. Null when units cannot be compared. */
+function convertLabQty(qty: number, fromUnit: string, toUnit: string): number | null {
+  const from = normalizeManualUnit(fromUnit);
+  const to = normalizeManualUnit(toUnit);
+  if (!from || !to) return null;
+  if (from === to) return qty;
+  if (VOLUME_TO_UL[from] && VOLUME_TO_UL[to]) {
+    return (qty * VOLUME_TO_UL[from]) / VOLUME_TO_UL[to];
+  }
+  if (MASS_TO_MG[from] && MASS_TO_MG[to]) {
+    return (qty * MASS_TO_MG[from]) / MASS_TO_MG[to];
+  }
+  return null;
 }
 
 function nxItemLabel(mode: InventoryLabUsageMode): string {
@@ -1212,6 +1230,13 @@ export function createInventoryLabRecipesService(supabase: SupabaseClient) {
           recipe.components.find((row) => row.catalogItemId)?.catalogItemId ??
           recipe.components[0]?.catalogItemId ??
           null;
+        if (!masterCatalogId) {
+          throw new AppError(
+            API_ERROR_CODES.VALIDATION_ERROR,
+            `Stock is not available for ${recipe.name}. Link the master mix to a catalog item and receive a lot first.`,
+            400,
+          );
+        }
         const masterTotal =
           Math.round(volumePerReaction * quantityMultiplier * 10000) / 10000;
 
@@ -1365,6 +1390,7 @@ export function createInventoryLabRecipesService(supabase: SupabaseClient) {
         const catalogItemId = line.catalogItemId || null;
 
         if (catalogItemId && qty !== null && qty > 0) {
+          const requestUnit = normalizeManualUnit(line.quantityUnit || '');
           const { data: lotRows, error: lotError } = await supabase
             .from('inventory_lots')
             .select('id, remaining_qty, unit, status, lot_code')
@@ -1382,11 +1408,49 @@ export function createInventoryLabRecipesService(supabase: SupabaseClient) {
             unit: string;
             lot_code: string;
           }>;
+          if (lots.length === 0) {
+            throw new AppError(
+              API_ERROR_CODES.VALIDATION_ERROR,
+              `Stock is not available for ${name}.`,
+              400,
+            );
+          }
+          const compareUnit = requestUnit || normalizeManualUnit(lots[0]?.unit || '');
+          let availableInRequestUnit = 0;
+          for (const lot of lots) {
+            const lotUnit = normalizeManualUnit(lot.unit || compareUnit);
+            const converted = convertLabQty(Number(lot.remaining_qty), lotUnit, compareUnit);
+            if (converted === null) {
+              throw new AppError(
+                API_ERROR_CODES.VALIDATION_ERROR,
+                `Stock is not available for ${name}. Lot unit ${lot.unit} does not match ${line.quantityUnit || 'the entered unit'}.`,
+                400,
+              );
+            }
+            availableInRequestUnit += converted;
+          }
+          availableInRequestUnit = Math.round(availableInRequestUnit * 10000) / 10000;
+          if (availableInRequestUnit + 0.0001 < qty) {
+            throw new AppError(
+              API_ERROR_CODES.VALIDATION_ERROR,
+              `Stock is not available for ${name}.`,
+              400,
+            );
+          }
           let remainingToIssue = qty;
           for (const lot of lots) {
             if (remainingToIssue <= 0) break;
+            const lotUnit = normalizeManualUnit(lot.unit || compareUnit);
+            const needInLotUnit = convertLabQty(remainingToIssue, compareUnit, lotUnit);
+            if (needInLotUnit === null) {
+              throw new AppError(
+                API_ERROR_CODES.VALIDATION_ERROR,
+                `Stock is not available for ${name}. Lot unit ${lot.unit} does not match ${line.quantityUnit || 'the entered unit'}.`,
+                400,
+              );
+            }
             const available = Number(lot.remaining_qty);
-            const take = Math.min(available, remainingToIssue);
+            const take = Math.min(available, needInLotUnit);
             if (take <= 0) continue;
             const { error: rpcError } = await supabase.rpc('inventory_issue_lot', {
               p_lot_id: lot.id,
@@ -1406,12 +1470,13 @@ export function createInventoryLabRecipesService(supabase: SupabaseClient) {
               );
             }
             if (!lotId) lotId = lot.id;
-            remainingToIssue = Math.round((remainingToIssue - take) * 10000) / 10000;
+            const takenInRequestUnit = convertLabQty(take, lotUnit, compareUnit) ?? take;
+            remainingToIssue = Math.round((remainingToIssue - takenInRequestUnit) * 10000) / 10000;
           }
-          if (remainingToIssue > 0) {
+          if (remainingToIssue > 0.0001) {
             throw new AppError(
               API_ERROR_CODES.VALIDATION_ERROR,
-              `Not enough stock for ${name} under Inside lab (need ${qty}, short ${remainingToIssue}).`,
+              `Stock is not available for ${name}.`,
               400,
             );
           }
