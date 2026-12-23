@@ -38,7 +38,6 @@ import {
   isDualFormatPeriod,
   legacyRowToDualFormatYtdComponents,
   legacySlipRowFromDb,
-  preErpRowToDualFormatYtdComponents,
 } from './legacy-dual-format';
 import { buildParticulars, loadPayrollInput } from './payroll-input';
 import { financialYearForPeriod } from './new-regime-tax';
@@ -731,7 +730,10 @@ async function buildDualFormatNewRegimeSlip(
   period: string,
 ): Promise<MappedSalarySlip> {
   const moneyRow = legacySlipRowFromDb(dbRow);
-  const derived = deriveNewRegimeFromLegacyBasic(moneyRow);
+  const derived = deriveNewRegimeFromLegacyBasic(moneyRow, {
+    period,
+    employeeCode: legacySlip.employeeCode,
+  });
   const c = derived.compensation;
   const m = derived.money;
   const employeeId = legacySlip.employeeId;
@@ -774,7 +776,9 @@ async function buildDualFormatNewRegimeSlip(
     const slipPublished = Boolean(row.published_at) || run?.status === 'PUBLISHED';
     if (!slipPublished || !run?.period) continue;
     if (isDualFormatPeriod(run.period) && parseSlipFormat(run.slip_format) === 'legacy') {
-      erpPriors.push(legacyRowToDualFormatYtdComponents(run.period, legacySlipRowFromDb(row)));
+      erpPriors.push(
+        legacyRowToDualFormatYtdComponents(run.period, legacySlipRowFromDb(row), employeeCode),
+      );
     } else {
       erpPriors.push({
         period: run.period,
@@ -799,7 +803,7 @@ async function buildDualFormatNewRegimeSlip(
   for (const raw of preErpRows ?? []) {
     const mapped = mapPreErpDbRow(raw as Record<string, unknown>);
     if (!mapped.includeInYtd) continue;
-    preErpPriors.push(preErpRowToDualFormatYtdComponents(mapped));
+    preErpPriors.push(preErpRowToYtdComponents(mapped));
   }
 
   const priorPublishedSlips = mergeYtdSources(erpPriors, preErpPriors);
