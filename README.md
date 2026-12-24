@@ -368,8 +368,9 @@ Reminders run inside this process every 5 minutes and self-gate on Asia/Kolkata.
 | `POST /api/v1/jobs/work/retention-purge` | Drops work rows past retention |
 | `POST /api/v1/jobs/leave/annual-allocation` | Leave grant |
 | `POST /api/v1/jobs/leave/carry-forward` | Carry forward |
+| `POST /api/v1/jobs/leave/approval-reminders` | Daily from 20:00 IST — one digest for each person with a pending leave approval |
 | `POST /api/v1/jobs/inventory/alerts/daily` | Reorder, velocity, expiry |
-| `POST /api/v1/jobs/reminders/daily` | Leave reminders + Monday priorities + close missing days |
+| `POST /api/v1/jobs/reminders/daily` | Policy reminders + Monday priorities + close missing days |
 
 Code: `src/modules/work/`, `src/jobs/`.
 

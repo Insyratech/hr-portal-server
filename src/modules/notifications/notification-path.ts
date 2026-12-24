@@ -1,3 +1,5 @@
+import { leaveApprovalReminderPath } from '../leave/leave-approval-reminder';
+
 type NotificationPathInput = {
   referenceType: string;
   referenceId: string | null;
@@ -47,6 +49,10 @@ export function pathForNotificationPush(input: NotificationPathInput): string {
   const gm = isGeneralManager(roles);
   const cso = isCso(roles);
   const finance = isFinanceManager(roles);
+
+  if (referenceType === 'leave_approval_reminder') {
+    return leaveApprovalReminderPath({ referenceId: id, message, roles });
+  }
 
   if (referenceType === 'leave_application' && id) {
     const handoverRequest = /handover requested/i.test(title) || /asked you to take handover/i.test(message);

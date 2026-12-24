@@ -8,12 +8,18 @@ const BORDER = '#d4d4d4';
 export const PORTAL_BRAND = 'ERP Portal';
 export const PORTAL_BRAND_MARK = 'ERP PORTAL';
 
+export type PortalMailSection = {
+  title: string;
+  details: { label: string; value: string }[];
+};
+
 export type PortalMailContent = {
   eyebrow?: string;
   title: string;
   greeting?: string;
   paragraphs: string[];
   details?: { label: string; value: string }[];
+  sections?: PortalMailSection[];
   cta?: { label: string; href: string };
 };
 
@@ -33,6 +39,13 @@ function paragraphsToText(content: PortalMailContent): string {
   }
   if (content.details?.length) {
     for (const row of content.details) {
+      lines.push(`${row.label}: ${row.value}`);
+    }
+    lines.push('');
+  }
+  for (const section of content.sections ?? []) {
+    lines.push(section.title);
+    for (const row of section.details) {
       lines.push(`${row.label}: ${row.value}`);
     }
     lines.push('');
@@ -98,6 +111,16 @@ export function renderPortalEmail(content: PortalMailContent): { html: string; t
         </td></tr>
       </table>`
     : '';
+  const sections = (content.sections ?? [])
+    .map(
+      (section) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 16px;background:${BG};border:1px solid ${BORDER};">
+        <tr><td style="padding:16px 20px;">
+          <p style="margin:0 0 8px;font-size:14px;line-height:1.4;font-weight:700;color:${INK};">${escapeHtml(section.title)}</p>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${detailRows(section.details)}</table>
+        </td></tr>
+      </table>`,
+    )
+    .join('');
   const cta = content.cta ? ctaBlock(content.cta) : '';
   const brandMark = escapeHtml(PORTAL_BRAND_MARK);
   const brandName = escapeHtml(PORTAL_BRAND);
@@ -127,6 +150,7 @@ export function renderPortalEmail(content: PortalMailContent): { html: string; t
               ${greeting}
               ${body}
               ${details}
+              ${sections}
               ${cta}
             </td>
           </tr>

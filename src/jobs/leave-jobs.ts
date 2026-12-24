@@ -162,55 +162,9 @@ export async function runDailyReminders(supabase: SupabaseClient, now = new Date
   const dayStart = `${today}T00:00:00.000Z`;
   const dayEnd = `${today}T23:59:59.999Z`;
 
-  let leaveReminders = 0;
+  // Stage-aware leave approval reminders run at 8:00 pm IST in leave-approval-reminders.ts.
+  const leaveReminders = 0;
   let policyReminders = 0;
-
-  const { data: pendingLeaves } = await supabase
-    .from('leave_applications')
-    .select('id, employees ( full_name )')
-    .eq('status', 'PENDING');
-
-  const { data: adminRoles } = await supabase
-    .from('employee_roles')
-    .select('employees ( user_id ), roles ( code )');
-
-  const adminUserIds = new Set<string>();
-  for (const row of adminRoles ?? []) {
-    const role = (row as { roles?: { code?: string } | { code?: string }[] }).roles;
-    const code = Array.isArray(role) ? role[0]?.code : role?.code;
-    if (code !== 'HR_MANAGER') continue;
-    const employee = (row as { employees?: { user_id?: string } | { user_id?: string }[] }).employees;
-    const userId = Array.isArray(employee) ? employee[0]?.user_id : employee?.user_id;
-    if (userId) adminUserIds.add(userId);
-  }
-
-  for (const leave of pendingLeaves ?? []) {
-    const leaveId = leave.id as string;
-    const nameRel = (leave as { employees?: { full_name?: string } | { full_name?: string }[] }).employees;
-    const name = Array.isArray(nameRel) ? nameRel[0]?.full_name : nameRel?.full_name;
-
-    for (const userId of adminUserIds) {
-      const { count } = await supabase
-        .from('notifications')
-        .select('id', { count: 'exact', head: true })
-        .eq('user_id', userId)
-        .eq('type', 'leave_reminder')
-        .eq('reference_id', leaveId)
-        .gte('created_at', dayStart)
-        .lte('created_at', dayEnd);
-      if ((count ?? 0) > 0) continue;
-
-      await supabase.from('notifications').insert({
-        user_id: userId,
-        type: 'leave_reminder',
-        title: 'Pending leave approval',
-        message: `${name ?? 'An employee'} still has a leave request awaiting approval.`,
-        reference_type: 'leave_application',
-        reference_id: leaveId,
-      });
-      leaveReminders += 1;
-    }
-  }
 
   const { data: policies } = await supabase.from('hr_policies').select('id, title');
   for (const policy of policies ?? []) {

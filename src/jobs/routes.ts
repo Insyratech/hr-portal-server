@@ -15,6 +15,7 @@ import {
 import { runWorkRetentionPurge } from '../modules/work/retention-purge';
 import { runWorkReminderJobs } from './scheduler';
 import { runAnnualLeaveAllocation, runDailyReminders } from './leave-jobs';
+import { runLeaveApprovalReminders } from './leave-approval-reminders';
 import { createInventoryAlertsService } from '../modules/inventory/alerts-service';
 
 function requireCronSecret(env: Env) {
@@ -71,6 +72,11 @@ export async function registerJobRoutes(app: FastifyInstance, env: Env): Promise
   app.post('/api/v1/jobs/work/retention-purge', { preHandler: [cronAuth] }, async () => {
     const supabase = requireSupabase(app.supabase);
     return ok(await runWorkRetentionPurge(supabase));
+  });
+
+  app.post('/api/v1/jobs/leave/approval-reminders', { preHandler: [cronAuth] }, async () => {
+    const supabase = requireSupabase(app.supabase);
+    return ok(await runLeaveApprovalReminders(supabase));
   });
 
   app.post('/api/v1/jobs/leave/annual-allocation', { preHandler: [cronAuth] }, async (request) => {

@@ -39,4 +39,23 @@ describe('renderPortalEmail', () => {
     expect(html).toContain('https://example.com/path?x=&lt;y&gt;&quot;');
     expect(html).not.toMatch(/<a\b[^>]*href\s*=/i);
   });
+
+  it('renders combined leave reminder sections', () => {
+    const { html, text } = renderPortalEmail({
+      title: '2 leave approvals waiting',
+      paragraphs: ['These leave requests are waiting on you.'],
+      sections: [
+        {
+          title: 'Badur Chakritha · Menstrual Leave',
+          details: [
+            { label: 'Track', value: 'Handover accepted · Project lead waiting · HR waiting' },
+            { label: 'Stage', value: 'Project lead' },
+          ],
+        },
+      ],
+    });
+    expect(html).toContain('Badur Chakritha · Menstrual Leave');
+    expect(html).toContain('Project lead waiting');
+    expect(text).toContain('Stage: Project lead');
+  });
 });
