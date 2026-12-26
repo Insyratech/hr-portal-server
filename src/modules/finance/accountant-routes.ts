@@ -12,7 +12,7 @@ function metaOf(request: { ip: string; headers: { 'user-agent'?: string } }) {
 }
 
 function requireDb(app: FastifyInstance, request: { user?: unknown }) {
-  if (!app.supabase || !request.user) {
+  if (!app.db || !request.user) {
     throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
   }
 }
@@ -76,7 +76,7 @@ export async function registerFinanceAccountantRoutes(app: FastifyInstance): Pro
     requireDb(app, request);
     const query = request.query as { fromDate?: string; toDate?: string; status?: 'draft' | 'posted' | 'reversed' };
     return ok(
-      await createAccountantService(app.supabase!).listJournals(request.user!, {
+      await createAccountantService(app.db!).listJournals(request.user!, {
         fromDate: query.fromDate,
         toDate: query.toDate,
         status: query.status,
@@ -87,7 +87,7 @@ export async function registerFinanceAccountantRoutes(app: FastifyInstance): Pro
   app.get('/api/v1/finance/journals/:id', { preHandler: [requirePermission(...viewPerms)] }, async (request) => {
     requireDb(app, request);
     const { id } = request.params as { id: string };
-    return ok(await createAccountantService(app.supabase!).getJournal(request.user!, id));
+    return ok(await createAccountantService(app.db!).getJournal(request.user!, id));
   });
 
   app.post(
@@ -96,7 +96,7 @@ export async function registerFinanceAccountantRoutes(app: FastifyInstance): Pro
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createAccountantService(app.supabase!).createManualJournal(
+        await createAccountantService(app.db!).createManualJournal(
           request.user!,
           request.body as {
             entryDate: string;
@@ -117,7 +117,7 @@ export async function registerFinanceAccountantRoutes(app: FastifyInstance): Pro
       requireDb(app, request);
       const { id } = request.params as { id: string };
       return ok(
-        await createAccountantService(app.supabase!).updateManualJournal(
+        await createAccountantService(app.db!).updateManualJournal(
           request.user!,
           id,
           request.body as {
@@ -137,7 +137,7 @@ export async function registerFinanceAccountantRoutes(app: FastifyInstance): Pro
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createAccountantService(app.supabase!).postManualJournal(request.user!, id, metaOf(request)));
+      return ok(await createAccountantService(app.db!).postManualJournal(request.user!, id, metaOf(request)));
     },
   );
 
@@ -147,7 +147,7 @@ export async function registerFinanceAccountantRoutes(app: FastifyInstance): Pro
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createAccountantService(app.supabase!).reverseJournal(request.user!, id, metaOf(request)));
+      return ok(await createAccountantService(app.db!).reverseJournal(request.user!, id, metaOf(request)));
     },
   );
 
@@ -159,7 +159,7 @@ export async function registerFinanceAccountantRoutes(app: FastifyInstance): Pro
       throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'accountId is required.', 400);
     }
     return ok(
-      await createAccountantService(app.supabase!).getGeneralLedger(request.user!, {
+      await createAccountantService(app.db!).getGeneralLedger(request.user!, {
         accountId: query.accountId,
         fromDate: query.fromDate,
         toDate: query.toDate,
@@ -173,13 +173,13 @@ export async function registerFinanceAccountantRoutes(app: FastifyInstance): Pro
     if (!query.asOfDate) {
       throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'asOfDate is required.', 400);
     }
-    return ok(await createAccountantService(app.supabase!).getTrialBalance(request.user!, { asOfDate: query.asOfDate }));
+    return ok(await createAccountantService(app.db!).getTrialBalance(request.user!, { asOfDate: query.asOfDate }));
   });
 
   // --- Period locks ---
   app.get('/api/v1/finance/period-locks', { preHandler: [requirePermission(...viewPerms)] }, async (request) => {
     requireDb(app, request);
-    return ok(await createAccountantService(app.supabase!).listPeriodLocks(request.user!));
+    return ok(await createAccountantService(app.db!).listPeriodLocks(request.user!));
   });
 
   app.post(
@@ -188,7 +188,7 @@ export async function registerFinanceAccountantRoutes(app: FastifyInstance): Pro
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createAccountantService(app.supabase!).lockPeriod(
+        await createAccountantService(app.db!).lockPeriod(
           request.user!,
           request.body as { periodYear: number; periodMonth: number; notes?: string },
           metaOf(request),
@@ -204,7 +204,7 @@ export async function registerFinanceAccountantRoutes(app: FastifyInstance): Pro
       requireDb(app, request);
       const { year, month } = request.params as { year: string; month: string };
       return ok(
-        await createAccountantService(app.supabase!).unlockPeriod(
+        await createAccountantService(app.db!).unlockPeriod(
           request.user!,
           { periodYear: Number(year), periodMonth: Number(month) },
           metaOf(request),
@@ -216,7 +216,7 @@ export async function registerFinanceAccountantRoutes(app: FastifyInstance): Pro
   // --- Opening balances ---
   app.get('/api/v1/finance/opening-balances', { preHandler: [requirePermission(...viewPerms)] }, async (request) => {
     requireDb(app, request);
-    return ok(await createAccountantService(app.supabase!).listOpeningBalanceSets(request.user!));
+    return ok(await createAccountantService(app.db!).listOpeningBalanceSets(request.user!));
   });
 
   app.get(
@@ -225,7 +225,7 @@ export async function registerFinanceAccountantRoutes(app: FastifyInstance): Pro
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createAccountantService(app.supabase!).getOpeningBalanceSet(request.user!, id));
+      return ok(await createAccountantService(app.db!).getOpeningBalanceSet(request.user!, id));
     },
   );
 
@@ -235,7 +235,7 @@ export async function registerFinanceAccountantRoutes(app: FastifyInstance): Pro
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createAccountantService(app.supabase!).createOpeningBalanceSet(
+        await createAccountantService(app.db!).createOpeningBalanceSet(
           request.user!,
           request.body as {
             asOfDate: string;
@@ -255,7 +255,7 @@ export async function registerFinanceAccountantRoutes(app: FastifyInstance): Pro
       requireDb(app, request);
       const { id } = request.params as { id: string };
       return ok(
-        await createAccountantService(app.supabase!).updateOpeningBalanceSet(
+        await createAccountantService(app.db!).updateOpeningBalanceSet(
           request.user!,
           id,
           request.body as {
@@ -276,7 +276,7 @@ export async function registerFinanceAccountantRoutes(app: FastifyInstance): Pro
       requireDb(app, request);
       const { id } = request.params as { id: string };
       return ok(
-        await createAccountantService(app.supabase!).postOpeningBalanceSet(request.user!, id, metaOf(request)),
+        await createAccountantService(app.db!).postOpeningBalanceSet(request.user!, id, metaOf(request)),
       );
     },
   );

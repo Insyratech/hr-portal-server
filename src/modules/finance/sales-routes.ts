@@ -12,7 +12,7 @@ function metaOf(request: { ip: string; headers: { 'user-agent'?: string } }) {
 }
 
 function requireDb(app: FastifyInstance, request: { user?: unknown }) {
-  if (!app.supabase || !request.user) {
+  if (!app.db || !request.user) {
     throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
   }
 }
@@ -165,7 +165,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
   // --- Quotes ---
   app.get('/api/v1/finance/quotes', { preHandler: [requirePermission(...salesViewPerms)] }, async (request) => {
     requireDb(app, request);
-    return ok(await createSalesService(app.supabase!).listQuotes(request.user!));
+    return ok(await createSalesService(app.db!).listQuotes(request.user!));
   });
 
   app.get(
@@ -173,7 +173,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
     { preHandler: [requirePermission(...salesViewPerms)] },
     async (request) => {
       requireDb(app, request);
-      return ok(await createSalesService(app.supabase!).peekNextQuoteNumber(request.user!));
+      return ok(await createSalesService(app.db!).peekNextQuoteNumber(request.user!));
     },
   );
 
@@ -193,14 +193,14 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
     async (request) => {
       requireDb(app, request);
       const body = request.body as { gstin: string };
-      return ok(await createSalesService(app.supabase!).lookupGstin(request.user!, body.gstin));
+      return ok(await createSalesService(app.db!).lookupGstin(request.user!, body.gstin));
     },
   );
 
   app.get('/api/v1/finance/quotes/:id', { preHandler: [requirePermission(...salesViewPerms)] }, async (request) => {
     requireDb(app, request);
     const { id } = request.params as { id: string };
-    return ok(await createSalesService(app.supabase!).getQuote(request.user!, id));
+    return ok(await createSalesService(app.db!).getQuote(request.user!, id));
   });
 
   app.get(
@@ -209,7 +209,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createSalesService(app.supabase!).getQuotePrint(request.user!, id));
+      return ok(await createSalesService(app.db!).getQuotePrint(request.user!, id));
     },
   );
 
@@ -219,7 +219,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createSalesService(app.supabase!).createQuote(
+        await createSalesService(app.db!).createQuote(
           request.user!,
           request.body as {
             customerId: string;
@@ -259,7 +259,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
       requireDb(app, request);
       const { id } = request.params as { id: string };
       return ok(
-        await createSalesService(app.supabase!).updateQuote(
+        await createSalesService(app.db!).updateQuote(
           request.user!,
           id,
           request.body as Record<string, unknown>,
@@ -275,7 +275,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createSalesService(app.supabase!).sendQuote(request.user!, id, metaOf(request)));
+      return ok(await createSalesService(app.db!).sendQuote(request.user!, id, metaOf(request)));
     },
   );
 
@@ -286,7 +286,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
       requireDb(app, request);
       const { id } = request.params as { id: string };
       return ok(
-        await createSalesService(app.supabase!).decideQuote(
+        await createSalesService(app.db!).decideQuote(
           request.user!,
           id,
           request.body as { decision: 'accept' | 'decline' },
@@ -302,7 +302,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createSalesService(app.supabase!).expireQuote(request.user!, id, metaOf(request)));
+      return ok(await createSalesService(app.db!).expireQuote(request.user!, id, metaOf(request)));
     },
   );
 
@@ -312,7 +312,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createSalesService(app.supabase!).convertQuoteToSalesOrder(request.user!, id, metaOf(request)));
+      return ok(await createSalesService(app.db!).convertQuoteToSalesOrder(request.user!, id, metaOf(request)));
     },
   );
 
@@ -322,7 +322,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createSalesService(app.supabase!).convertQuoteToInvoice(request.user!, id, metaOf(request)));
+      return ok(await createSalesService(app.db!).convertQuoteToInvoice(request.user!, id, metaOf(request)));
     },
   );
 
@@ -332,7 +332,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createSalesService(app.supabase!).listQuoteVersions(request.user!, id));
+      return ok(await createSalesService(app.db!).listQuoteVersions(request.user!, id));
     },
   );
 
@@ -343,7 +343,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
       requireDb(app, request);
       const { id } = request.params as { id: string };
       return ok(
-        await createSalesService(app.supabase!).emailQuote(
+        await createSalesService(app.db!).emailQuote(
           request.user!,
           id,
           request.body as { to: string; subject?: string; message?: string; saveEmailToCustomer?: boolean },
@@ -356,7 +356,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
   // --- Sales orders ---
   app.get('/api/v1/finance/sales-orders', { preHandler: [requirePermission(...salesViewPerms)] }, async (request) => {
     requireDb(app, request);
-    return ok(await createSalesService(app.supabase!).listSalesOrders(request.user!));
+    return ok(await createSalesService(app.db!).listSalesOrders(request.user!));
   });
 
   app.get(
@@ -365,7 +365,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createSalesService(app.supabase!).getSalesOrder(request.user!, id));
+      return ok(await createSalesService(app.db!).getSalesOrder(request.user!, id));
     },
   );
 
@@ -375,7 +375,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createSalesService(app.supabase!).createSalesOrder(
+        await createSalesService(app.db!).createSalesOrder(
           request.user!,
           request.body as {
             customerId: string;
@@ -393,7 +393,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createSalesService(app.supabase!).createSalesOrderFromQuote(
+        await createSalesService(app.db!).createSalesOrderFromQuote(
           request.user!,
           request.body as { quoteId: string },
           metaOf(request),
@@ -408,14 +408,14 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createSalesService(app.supabase!).confirmSalesOrder(request.user!, id, metaOf(request)));
+      return ok(await createSalesService(app.db!).confirmSalesOrder(request.user!, id, metaOf(request)));
     },
   );
 
   // --- Delivery notes ---
   app.get('/api/v1/finance/delivery-notes', { preHandler: [requirePermission(...salesViewPerms)] }, async (request) => {
     requireDb(app, request);
-    return ok(await createSalesService(app.supabase!).listDeliveryNotes(request.user!));
+    return ok(await createSalesService(app.db!).listDeliveryNotes(request.user!));
   });
 
   app.get(
@@ -424,7 +424,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createSalesService(app.supabase!).getDeliveryNote(request.user!, id));
+      return ok(await createSalesService(app.db!).getDeliveryNote(request.user!, id));
     },
   );
 
@@ -434,7 +434,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createSalesService(app.supabase!).getDeliveryNotePrint(request.user!, id));
+      return ok(await createSalesService(app.db!).getDeliveryNotePrint(request.user!, id));
     },
   );
 
@@ -444,7 +444,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createSalesService(app.supabase!).createDeliveryNoteFromSalesOrder(
+        await createSalesService(app.db!).createDeliveryNoteFromSalesOrder(
           request.user!,
           request.body as {
             salesOrderId: string;
@@ -462,20 +462,20 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createSalesService(app.supabase!).postDeliveryNote(request.user!, id, metaOf(request)));
+      return ok(await createSalesService(app.db!).postDeliveryNote(request.user!, id, metaOf(request)));
     },
   );
 
   // --- Invoices ---
   app.get('/api/v1/finance/invoices', { preHandler: [requirePermission(...salesViewPerms)] }, async (request) => {
     requireDb(app, request);
-    return ok(await createSalesService(app.supabase!).listInvoices(request.user!));
+    return ok(await createSalesService(app.db!).listInvoices(request.user!));
   });
 
   app.get('/api/v1/finance/invoices/:id', { preHandler: [requirePermission(...salesViewPerms)] }, async (request) => {
     requireDb(app, request);
     const { id } = request.params as { id: string };
-    return ok(await createSalesService(app.supabase!).getInvoice(request.user!, id));
+    return ok(await createSalesService(app.db!).getInvoice(request.user!, id));
   });
 
   app.get(
@@ -484,7 +484,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createSalesService(app.supabase!).getInvoicePrint(request.user!, id));
+      return ok(await createSalesService(app.db!).getInvoicePrint(request.user!, id));
     },
   );
 
@@ -494,7 +494,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createSalesService(app.supabase!).createInvoiceFromSalesOrder(
+        await createSalesService(app.db!).createInvoiceFromSalesOrder(
           request.user!,
           request.body as { salesOrderId: string },
           metaOf(request),
@@ -509,7 +509,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createSalesService(app.supabase!).createInvoiceFromQuote(
+        await createSalesService(app.db!).createInvoiceFromQuote(
           request.user!,
           request.body as { quoteId: string },
           metaOf(request),
@@ -524,7 +524,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createSalesService(app.supabase!).sendInvoice(request.user!, id, metaOf(request)));
+      return ok(await createSalesService(app.db!).sendInvoice(request.user!, id, metaOf(request)));
     },
   );
 
@@ -534,7 +534,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createSalesService(app.supabase!).postInvoice(request.user!, id, metaOf(request)));
+      return ok(await createSalesService(app.db!).postInvoice(request.user!, id, metaOf(request)));
     },
   );
 
@@ -544,7 +544,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
     { preHandler: [requirePermission(...salesViewPerms)] },
     async (request) => {
       requireDb(app, request);
-      return ok(await createSalesService(app.supabase!).listCustomerPayments(request.user!));
+      return ok(await createSalesService(app.db!).listCustomerPayments(request.user!));
     },
   );
 
@@ -554,7 +554,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createSalesService(app.supabase!).getCustomerPayment(request.user!, id));
+      return ok(await createSalesService(app.db!).getCustomerPayment(request.user!, id));
     },
   );
 
@@ -567,7 +567,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createSalesService(app.supabase!).createCustomerPayment(
+        await createSalesService(app.db!).createCustomerPayment(
           request.user!,
           request.body as {
             customerId: string;
@@ -587,14 +587,14 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createSalesService(app.supabase!).postCustomerPayment(request.user!, id, metaOf(request)));
+      return ok(await createSalesService(app.db!).postCustomerPayment(request.user!, id, metaOf(request)));
     },
   );
 
   // --- Credit notes ---
   app.get('/api/v1/finance/credit-notes', { preHandler: [requirePermission(...salesViewPerms)] }, async (request) => {
     requireDb(app, request);
-    return ok(await createSalesService(app.supabase!).listCreditNotes(request.user!));
+    return ok(await createSalesService(app.db!).listCreditNotes(request.user!));
   });
 
   app.get(
@@ -603,7 +603,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createSalesService(app.supabase!).getCreditNote(request.user!, id));
+      return ok(await createSalesService(app.db!).getCreditNote(request.user!, id));
     },
   );
 
@@ -613,7 +613,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createSalesService(app.supabase!).createCreditNote(
+        await createSalesService(app.db!).createCreditNote(
           request.user!,
           request.body as {
             customerId: string;
@@ -631,7 +631,7 @@ export async function registerFinanceSalesRoutes(app: FastifyInstance): Promise<
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createSalesService(app.supabase!).postCreditNote(request.user!, id, metaOf(request)));
+      return ok(await createSalesService(app.db!).postCreditNote(request.user!, id, metaOf(request)));
     },
   );
 }

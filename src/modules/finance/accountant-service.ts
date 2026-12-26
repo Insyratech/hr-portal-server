@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -122,7 +122,7 @@ function validateBalancedLines(lines: ManualLineInput[]): void {
   }
 }
 
-async function accountMap(supabase: SupabaseClient, ids: string[]): Promise<Map<string, AccountInfo>> {
+async function accountMap(supabase: HrDataClient, ids: string[]): Promise<Map<string, AccountInfo>> {
   const unique = [...new Set(ids.filter(Boolean))];
   if (!unique.length) return new Map();
   const { data, error } = await supabase
@@ -144,7 +144,7 @@ async function accountMap(supabase: SupabaseClient, ids: string[]): Promise<Map<
   );
 }
 
-async function employeeNames(supabase: SupabaseClient, ids: string[]): Promise<Map<string, string>> {
+async function employeeNames(supabase: HrDataClient, ids: string[]): Promise<Map<string, string>> {
   const unique = [...new Set(ids.filter(Boolean))];
   if (!unique.length) return new Map();
   const { data, error } = await supabase.from('employees').select('id, full_name').in('id', unique);
@@ -190,7 +190,7 @@ function mapJournal(row: JournalRow, lines: JournalLine[]): JournalEntry {
 }
 
 async function loadJournalLines(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   journalIds: string[],
 ): Promise<Map<string, JournalLineRow[]>> {
   const unique = [...new Set(journalIds.filter(Boolean))];
@@ -212,7 +212,7 @@ async function loadJournalLines(
   return byJournal;
 }
 
-async function loadJournal(supabase: SupabaseClient, id: string): Promise<JournalEntry> {
+async function loadJournal(supabase: HrDataClient, id: string): Promise<JournalEntry> {
   const { data, error } = await supabase.from('finance_journal_entries').select('*').eq('id', id).maybeSingle();
   if (error) {
     throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load journal.', 500);
@@ -260,7 +260,7 @@ function mapOpeningSet(row: OpeningSetRow, lines: OpeningBalanceLine[]): Opening
   };
 }
 
-async function loadOpeningBalanceSet(supabase: SupabaseClient, id: string): Promise<OpeningBalanceSet> {
+async function loadOpeningBalanceSet(supabase: HrDataClient, id: string): Promise<OpeningBalanceSet> {
   const { data, error } = await supabase.from('finance_opening_balance_sets').select('*').eq('id', id).maybeSingle();
   if (error) {
     throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load opening balance set.', 500);
@@ -284,7 +284,7 @@ async function loadOpeningBalanceSet(supabase: SupabaseClient, id: string): Prom
   return mapOpeningSet(row, mapOpeningLines(lineRows, accounts));
 }
 
-export function createAccountantService(supabase: SupabaseClient) {
+export function createAccountantService(supabase: HrDataClient) {
   return {
     async listJournals(
       actor: RequestUser,

@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -29,7 +29,7 @@ export function mapWorkWeek(row: WorkWeekRow): WorkWeekRecord & { id: string } {
 }
 
 export async function listWorkWeekRows(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   employeeId?: string,
 ): Promise<WorkWeekRecord[]> {
   let query = supabase
@@ -51,7 +51,7 @@ export async function listWorkWeekRows(
   }));
 }
 
-export function createWorkWeekService(supabase: SupabaseClient) {
+export function createWorkWeekService(supabase: HrDataClient) {
   return {
     async listForEmployee(_actor: RequestUser, employeeId: string) {
       const { data: employee } = await supabase

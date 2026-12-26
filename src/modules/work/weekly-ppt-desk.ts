@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../shared/constants/permissions';
 import { assertCsoDomainOwner, assertGmDomainOwner, isCsoDomainOwner } from '../../shared/domain-owners';
@@ -26,7 +26,7 @@ type RequestMeta = { ipAddress?: string | null; userAgent?: string | null };
 type FileRemovedReason = 'downloaded' | 'emailed' | 'deleted';
 
 async function loadSharedWeeklyUpdateIds(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   updateIds: string[],
 ): Promise<Set<string>> {
   const unique = [...new Set(updateIds.filter(Boolean))];
@@ -38,7 +38,7 @@ async function loadSharedWeeklyUpdateIds(
   return new Set((data ?? []).map((row) => row.update_id as string));
 }
 
-async function isWeeklyUpdateSharedToGm(supabase: SupabaseClient, updateId: string): Promise<boolean> {
+async function isWeeklyUpdateSharedToGm(supabase: HrDataClient, updateId: string): Promise<boolean> {
   const { data } = await supabase
     .from('weekly_ppt_share_items')
     .select('update_id')
@@ -113,7 +113,7 @@ function assertCsoDesk(actor: RequestUser): void {
   }
 }
 
-export function createWeeklyPptDeskService(supabase: SupabaseClient) {
+export function createWeeklyPptDeskService(supabase: HrDataClient) {
   async function signedDownload(storagePath: string, fileName: string) {
     const { data: signed, error: signError } = await supabase.storage
       .from(WEEKLY_PPT_BUCKET)

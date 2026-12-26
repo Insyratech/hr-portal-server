@@ -12,7 +12,7 @@ function metaOf(request: { ip: string; headers: { 'user-agent'?: string } }) {
 }
 
 function requireDb(app: FastifyInstance, request: { user?: unknown }) {
-  if (!app.supabase || !request.user) {
+  if (!app.db || !request.user) {
     throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
   }
 }
@@ -198,7 +198,7 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
     { preHandler: [requirePermission(...financePerms)] },
     async (request) => {
       requireDb(app, request);
-      return ok(await createFinanceService(app.supabase!).getSetup(request.user!));
+      return ok(await createFinanceService(app.db!).getSetup(request.user!));
     },
   );
 
@@ -207,7 +207,7 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
     { preHandler: [requirePermission(PERMISSIONS.FINANCE_ORG_MANAGE)] },
     async (request) => {
       requireDb(app, request);
-      return ok(await createFinanceService(app.supabase!).getOrganization(request.user!));
+      return ok(await createFinanceService(app.db!).getOrganization(request.user!));
     },
   );
 
@@ -217,7 +217,7 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createFinanceService(app.supabase!).updateOrganization(
+        await createFinanceService(app.db!).updateOrganization(
           request.user!,
           request.body as Record<string, unknown>,
           metaOf(request),
@@ -231,7 +231,7 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
     { preHandler: [requirePermission(PERMISSIONS.FINANCE_COA_VIEW, PERMISSIONS.FINANCE_COA_MANAGE)] },
     async (request) => {
       requireDb(app, request);
-      return ok(await createFinanceService(app.supabase!).listAccounts(request.user!));
+      return ok(await createFinanceService(app.db!).listAccounts(request.user!));
     },
   );
 
@@ -241,7 +241,7 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createFinanceService(app.supabase!).createAccount(
+        await createFinanceService(app.db!).createAccount(
           request.user!,
           request.body as { code: string; name: string; accountType: 'asset' | 'liability' | 'equity' | 'income' | 'expense'; sortOrder?: number },
           metaOf(request),
@@ -257,7 +257,7 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
       requireDb(app, request);
       const { id } = request.params as { id: string };
       return ok(
-        await createFinanceService(app.supabase!).updateAccount(
+        await createFinanceService(app.db!).updateAccount(
           request.user!,
           id,
           request.body as { name?: string; isActive?: boolean; sortOrder?: number },
@@ -272,7 +272,7 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
     { preHandler: [requirePermission(PERMISSIONS.FINANCE_TAX_MANAGE, PERMISSIONS.FINANCE_ITEMS_MANAGE)] },
     async (request) => {
       requireDb(app, request);
-      return ok(await createFinanceService(app.supabase!).listTaxRates(request.user!));
+      return ok(await createFinanceService(app.db!).listTaxRates(request.user!));
     },
   );
 
@@ -281,7 +281,7 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
     { preHandler: [requirePermission(PERMISSIONS.FINANCE_TAX_MANAGE, PERMISSIONS.FINANCE_ITEMS_MANAGE)] },
     async (request) => {
       requireDb(app, request);
-      return ok(await createFinanceService(app.supabase!).listTaxGroups(request.user!));
+      return ok(await createFinanceService(app.db!).listTaxGroups(request.user!));
     },
   );
 
@@ -290,7 +290,7 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
     { preHandler: [requirePermission(PERMISSIONS.FINANCE_TAX_MANAGE)] },
     async (request) => {
       requireDb(app, request);
-      return ok(await createFinanceService(app.supabase!).listTdsRates(request.user!));
+      return ok(await createFinanceService(app.db!).listTdsRates(request.user!));
     },
   );
 
@@ -299,7 +299,7 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
     { preHandler: [requirePermission(PERMISSIONS.FINANCE_PARTIES_MANAGE)] },
     async (request) => {
       requireDb(app, request);
-      return ok(await createFinanceService(app.supabase!).listCustomers(request.user!));
+      return ok(await createFinanceService(app.db!).listCustomers(request.user!));
     },
   );
 
@@ -309,7 +309,7 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createFinanceService(app.supabase!).createCustomer(
+        await createFinanceService(app.db!).createCustomer(
           request.user!,
           request.body as { displayName: string },
           metaOf(request),
@@ -325,7 +325,7 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
       requireDb(app, request);
       const { id } = request.params as { id: string };
       return ok(
-        await createFinanceService(app.supabase!).updateCustomer(
+        await createFinanceService(app.db!).updateCustomer(
           request.user!,
           id,
           request.body as Record<string, unknown>,
@@ -341,7 +341,7 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createFinanceService(app.supabase!).listCustomerChangeHistory(request.user!, id));
+      return ok(await createFinanceService(app.db!).listCustomerChangeHistory(request.user!, id));
     },
   );
 
@@ -350,7 +350,7 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
     { preHandler: [requirePermission(PERMISSIONS.FINANCE_PARTIES_MANAGE)] },
     async (request) => {
       requireDb(app, request);
-      return ok(await createFinanceService(app.supabase!).listVendors(request.user!));
+      return ok(await createFinanceService(app.db!).listVendors(request.user!));
     },
   );
 
@@ -360,7 +360,7 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createFinanceService(app.supabase!).createVendor(
+        await createFinanceService(app.db!).createVendor(
           request.user!,
           request.body as { displayName: string },
           metaOf(request),
@@ -376,7 +376,7 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
       requireDb(app, request);
       const { id } = request.params as { id: string };
       return ok(
-        await createFinanceService(app.supabase!).updateVendor(
+        await createFinanceService(app.db!).updateVendor(
           request.user!,
           id,
           request.body as Record<string, unknown>,
@@ -392,7 +392,7 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createFinanceService(app.supabase!).deleteVendor(request.user!, id, metaOf(request)));
+      return ok(await createFinanceService(app.db!).deleteVendor(request.user!, id, metaOf(request)));
     },
   );
 
@@ -401,7 +401,7 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
     { preHandler: [requirePermission(PERMISSIONS.FINANCE_ITEMS_MANAGE)] },
     async (request) => {
       requireDb(app, request);
-      return ok(await createFinanceService(app.supabase!).listItems(request.user!));
+      return ok(await createFinanceService(app.db!).listItems(request.user!));
     },
   );
 
@@ -411,7 +411,7 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createFinanceService(app.supabase!).createItem(
+        await createFinanceService(app.db!).createItem(
           request.user!,
           request.body as { code: string; name: string; itemType: 'goods' | 'service' },
           metaOf(request),
@@ -427,7 +427,7 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
       requireDb(app, request);
       const { id } = request.params as { id: string };
       return ok(
-        await createFinanceService(app.supabase!).updateItem(
+        await createFinanceService(app.db!).updateItem(
           request.user!,
           id,
           request.body as Record<string, unknown>,
@@ -442,7 +442,7 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
     { preHandler: [requirePermission(PERMISSIONS.FINANCE_SERIES_MANAGE, PERMISSIONS.FINANCE_ORG_MANAGE)] },
     async (request) => {
       requireDb(app, request);
-      return ok(await createFinanceService(app.supabase!).listSeries(request.user!));
+      return ok(await createFinanceService(app.db!).listSeries(request.user!));
     },
   );
 
@@ -453,7 +453,7 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
       requireDb(app, request);
       const { id } = request.params as { id: string };
       return ok(
-        await createFinanceService(app.supabase!).updateSeries(
+        await createFinanceService(app.db!).updateSeries(
           request.user!,
           id,
           request.body as { prefix?: string; padLength?: number; nextNumber?: number; resetYearly?: boolean },

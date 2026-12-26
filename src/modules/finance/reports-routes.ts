@@ -7,7 +7,7 @@ import { requirePermission } from '../../plugins/permissions';
 import { createFinanceReportsService } from './reports-service';
 
 function requireDb(app: FastifyInstance, request: { user?: unknown }) {
-  if (!app.supabase || !request.user) {
+  if (!app.db || !request.user) {
     throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
   }
 }
@@ -38,7 +38,7 @@ export async function registerFinanceReportsRoutes(app: FastifyInstance): Promis
   app.get('/api/v1/finance/dashboard', { preHandler: [requirePermission(...viewPerms)] }, async (request) => {
     requireDb(app, request);
     const query = request.query as { fromDate?: string; toDate?: string };
-    return ok(await createFinanceReportsService(app.supabase!).getDashboard(request.user!, query));
+    return ok(await createFinanceReportsService(app.db!).getDashboard(request.user!, query));
   });
 
   app.get(
@@ -47,7 +47,7 @@ export async function registerFinanceReportsRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       const query = request.query as { fromDate?: string; toDate?: string };
-      return ok(await createFinanceReportsService(app.supabase!).getSalesOverview(request.user!, query));
+      return ok(await createFinanceReportsService(app.db!).getSalesOverview(request.user!, query));
     },
   );
 
@@ -57,13 +57,13 @@ export async function registerFinanceReportsRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       const query = request.query as { fromDate?: string; toDate?: string };
-      return ok(await createFinanceReportsService(app.supabase!).getPurchaseOverview(request.user!, query));
+      return ok(await createFinanceReportsService(app.db!).getPurchaseOverview(request.user!, query));
     },
   );
 
   app.get('/api/v1/finance/reports/catalog', { preHandler: [requirePermission(...viewPerms)] }, async (request) => {
     requireDb(app, request);
-    return ok(createFinanceReportsService(app.supabase!).getCatalog(request.user!));
+    return ok(createFinanceReportsService(app.db!).getCatalog(request.user!));
   });
 
   app.get(
@@ -72,7 +72,7 @@ export async function registerFinanceReportsRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       const query = request.query as { fromDate?: string; toDate?: string };
-      return ok(await createFinanceReportsService(app.supabase!).getProfitAndLoss(request.user!, query));
+      return ok(await createFinanceReportsService(app.db!).getProfitAndLoss(request.user!, query));
     },
   );
 
@@ -82,7 +82,7 @@ export async function registerFinanceReportsRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       const query = request.query as { asOfDate?: string };
-      return ok(await createFinanceReportsService(app.supabase!).getBalanceSheet(request.user!, query));
+      return ok(await createFinanceReportsService(app.db!).getBalanceSheet(request.user!, query));
     },
   );
 
@@ -92,7 +92,7 @@ export async function registerFinanceReportsRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       const query = request.query as { fromDate?: string; toDate?: string };
-      return ok(await createFinanceReportsService(app.supabase!).getCashFlow(request.user!, query));
+      return ok(await createFinanceReportsService(app.db!).getCashFlow(request.user!, query));
     },
   );
 
@@ -102,7 +102,7 @@ export async function registerFinanceReportsRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       const query = request.query as { fromDate?: string; toDate?: string };
-      return ok(await createFinanceReportsService(app.supabase!).getSalesByCustomer(request.user!, query));
+      return ok(await createFinanceReportsService(app.db!).getSalesByCustomer(request.user!, query));
     },
   );
 
@@ -112,7 +112,7 @@ export async function registerFinanceReportsRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       const query = request.query as { fromDate?: string; toDate?: string };
-      return ok(await createFinanceReportsService(app.supabase!).getSalesByItem(request.user!, query));
+      return ok(await createFinanceReportsService(app.db!).getSalesByItem(request.user!, query));
     },
   );
 
@@ -122,7 +122,7 @@ export async function registerFinanceReportsRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       const query = request.query as { fromDate?: string; toDate?: string };
-      return ok(await createFinanceReportsService(app.supabase!).getInvoiceDetails(request.user!, query));
+      return ok(await createFinanceReportsService(app.db!).getInvoiceDetails(request.user!, query));
     },
   );
 
@@ -132,7 +132,7 @@ export async function registerFinanceReportsRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       const query = request.query as { asOfDate?: string };
-      return ok(await createFinanceReportsService(app.supabase!).getArAging(request.user!, query));
+      return ok(await createFinanceReportsService(app.db!).getArAging(request.user!, query));
     },
   );
 
@@ -142,7 +142,7 @@ export async function registerFinanceReportsRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       const query = request.query as { asOfDate?: string };
-      return ok(await createFinanceReportsService(app.supabase!).getCustomerBalances(request.user!, query));
+      return ok(await createFinanceReportsService(app.db!).getCustomerBalances(request.user!, query));
     },
   );
 
@@ -152,7 +152,7 @@ export async function registerFinanceReportsRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       const query = request.query as { asOfDate?: string };
-      return ok(await createFinanceReportsService(app.supabase!).getApAging(request.user!, query));
+      return ok(await createFinanceReportsService(app.db!).getApAging(request.user!, query));
     },
   );
 
@@ -162,13 +162,13 @@ export async function registerFinanceReportsRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       const query = request.query as { asOfDate?: string };
-      return ok(await createFinanceReportsService(app.supabase!).getVendorBalances(request.user!, query));
+      return ok(await createFinanceReportsService(app.db!).getVendorBalances(request.user!, query));
     },
   );
 
   app.get('/api/v1/finance/reports/po-status', { preHandler: [requirePermission(...viewPerms)] }, async (request) => {
     requireDb(app, request);
-    return ok(await createFinanceReportsService(app.supabase!).getPoStatus(request.user!));
+    return ok(await createFinanceReportsService(app.db!).getPoStatus(request.user!));
   });
 
   app.get(
@@ -177,7 +177,7 @@ export async function registerFinanceReportsRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       const query = request.query as { fromDate?: string; toDate?: string };
-      return ok(await createFinanceReportsService(app.supabase!).getPurchasesByVendor(request.user!, query));
+      return ok(await createFinanceReportsService(app.db!).getPurchasesByVendor(request.user!, query));
     },
   );
 
@@ -187,7 +187,7 @@ export async function registerFinanceReportsRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       const query = request.query as { fromDate?: string; toDate?: string };
-      return ok(await createFinanceReportsService(app.supabase!).getPurchasesByItem(request.user!, query));
+      return ok(await createFinanceReportsService(app.db!).getPurchasesByItem(request.user!, query));
     },
   );
 
@@ -197,7 +197,7 @@ export async function registerFinanceReportsRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       const query = request.query as { fromDate?: string; toDate?: string };
-      return ok(await createFinanceReportsService(app.supabase!).getTaxSummary(request.user!, query));
+      return ok(await createFinanceReportsService(app.db!).getTaxSummary(request.user!, query));
     },
   );
 
@@ -206,13 +206,13 @@ export async function registerFinanceReportsRoutes(app: FastifyInstance): Promis
     { preHandler: [requirePermission(...viewPerms)] },
     async (request) => {
       requireDb(app, request);
-      return ok(await createFinanceReportsService(app.supabase!).getBankingReconciliationSummary(request.user!));
+      return ok(await createFinanceReportsService(app.db!).getBankingReconciliationSummary(request.user!));
     },
   );
 
   app.get('/api/v1/finance/reports/activity', { preHandler: [requirePermission(...viewPerms)] }, async (request) => {
     requireDb(app, request);
     const query = request.query as { fromDate?: string; toDate?: string };
-    return ok(await createFinanceReportsService(app.supabase!).getActivity(request.user!, query));
+    return ok(await createFinanceReportsService(app.db!).getActivity(request.user!, query));
   });
 }

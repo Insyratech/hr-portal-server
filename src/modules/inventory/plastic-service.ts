@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -279,7 +279,7 @@ function stationKindFallback(name: string, locationName: string): string {
 }
 
 async function withCategoryNames(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   stations: InventoryStation[],
 ): Promise<InventoryStation[]> {
   const ids = [...new Set(stations.map((station) => station.categoryId).filter((id): id is string => Boolean(id)))];
@@ -297,7 +297,7 @@ async function withCategoryNames(
 }
 
 async function resolveStationCategoryId(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: { categoryId?: string; stationName: string; locationName: string; locationCode: string },
 ): Promise<string | null> {
   if (input.categoryId?.trim()) {
@@ -400,7 +400,7 @@ const STATION_SELECT = '*, inventory_locations(code, name)';
 const PLASTIC_SELECT =
   '*, inventory_catalog_items(id, name, brand_name, catalog_number, category_id, inventory_categories(id, code, name)), inventory_locations(code, name), inventory_central_qrs(id, kind, name)';
 
-async function loadActiveEmployees(supabase: SupabaseClient): Promise<InventoryEmployeeOption[]> {
+async function loadActiveEmployees(supabase: HrDataClient): Promise<InventoryEmployeeOption[]> {
   const { data: employees, error } = await supabase
     .from('employees')
     .select('id, employee_code, full_name, email')
@@ -423,7 +423,7 @@ async function loadActiveEmployees(supabase: SupabaseClient): Promise<InventoryE
   }));
 }
 
-export function createInventoryPlasticService(supabase: SupabaseClient) {
+export function createInventoryPlasticService(supabase: HrDataClient) {
   return {
     async listStations(actor: RequestUser): Promise<InventoryStation[]> {
       if (!canManagePlastic(actor)) {

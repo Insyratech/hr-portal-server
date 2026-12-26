@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -60,7 +60,7 @@ function asNumberOrNull(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-async function signedUrl(supabase: SupabaseClient, bucket: string, path: string | null): Promise<string | null> {
+async function signedUrl(supabase: HrDataClient, bucket: string, path: string | null): Promise<string | null> {
   if (!path) return null;
   const { data } = await supabase.storage.from(bucket).createSignedUrl(path, 60 * 60);
   return data?.signedUrl ?? null;
@@ -287,7 +287,7 @@ function vendorPatchFromInput(input: Record<string, unknown>): Record<string, un
   return patch;
 }
 
-export function createVendorRegistrationService(supabase: SupabaseClient) {
+export function createVendorRegistrationService(supabase: HrDataClient) {
   return {
     async listGstProfiles(actor: RequestUser): Promise<FinanceOrgGstProfile[]> {
       if (!canManageFinanceOrg(actor) && !canManageParties(actor)) {

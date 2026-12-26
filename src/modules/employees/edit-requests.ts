@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS, ROLE_CODES } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
@@ -67,7 +67,7 @@ const SELECT =
   'id, target_employee_id, requester_id, reason, field_hints, status, decided_by, decision_note, unlocked_until, created_at, updated_at, decided_at, fulfilled_at, employees!directory_edit_requests_target_employee_id_fkey ( full_name, employee_code ), requester:employees!directory_edit_requests_requester_id_fkey ( full_name )';
 
 async function loadSuperAdminContacts(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
 ): Promise<{ userId: string; email: string; name: string }[]> {
   const { data } = await supabase
     .from('employee_roles')
@@ -96,7 +96,7 @@ async function loadSuperAdminContacts(
 }
 
 async function markFulfilled(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   id: string,
   actorId: string | null,
   meta: RequestMeta,
@@ -124,7 +124,7 @@ async function markFulfilled(
 
 /** Active approved unlock for this employee (not expired). Expires stale rows to FULFILLED. */
 export async function findActiveUnlock(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   targetEmployeeId: string,
 ): Promise<DirectoryEditRequest | null> {
   const { data, error } = await supabase
@@ -147,7 +147,7 @@ export async function findActiveUnlock(
   return mapped;
 }
 
-export function createDirectoryEditRequestService(supabase: SupabaseClient) {
+export function createDirectoryEditRequestService(supabase: HrDataClient) {
   return {
     async list(actor: RequestUser, status?: EditRequestStatus): Promise<DirectoryEditRequest[]> {
       if (!actor.permissions.includes(PERMISSIONS.USERS_VIEW) && !actor.permissions.includes(PERMISSIONS.USERS_MANAGE)) {

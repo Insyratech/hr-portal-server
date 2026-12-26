@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { portalLoginUrl, sendPortalMail } from './mail';
 import { notifyUser } from './notify-user';
 
@@ -35,7 +35,7 @@ function mapStaff(row: {
 const STAFF_SELECT = 'id, user_id, email, full_name, notification_email';
 const STAFF_SELECT_LEGACY = 'id, user_id, email, full_name';
 
-export async function listActiveStaff(supabase: SupabaseClient): Promise<StaffContact[]> {
+export async function listActiveStaff(supabase: HrDataClient): Promise<StaffContact[]> {
   const primary = await supabase.from('employees').select(STAFF_SELECT).eq('status', 'active');
   const fallback = primary.error
     ? await supabase.from('employees').select(STAFF_SELECT_LEGACY).eq('status', 'active')
@@ -55,7 +55,7 @@ export async function listActiveStaff(supabase: SupabaseClient): Promise<StaffCo
   return people;
 }
 
-export async function loadStaffById(supabase: SupabaseClient, employeeId: string): Promise<StaffContact | null> {
+export async function loadStaffById(supabase: HrDataClient, employeeId: string): Promise<StaffContact | null> {
   const primary = await supabase.from('employees').select(STAFF_SELECT).eq('id', employeeId).maybeSingle();
   const fallback = primary.error
     ? await supabase.from('employees').select(STAFF_SELECT_LEGACY).eq('id', employeeId).maybeSingle()
@@ -72,7 +72,7 @@ export async function loadStaffById(supabase: SupabaseClient, employeeId: string
 }
 
 /** Active employees holding a given role code (e.g. CSO). */
-export async function listStaffByRole(supabase: SupabaseClient, roleCode: string): Promise<StaffContact[]> {
+export async function listStaffByRole(supabase: HrDataClient, roleCode: string): Promise<StaffContact[]> {
   const { data, error } = await supabase
     .from('employee_roles')
     .select('employees ( id, user_id, email, full_name, notification_email, status ), roles ( code )');
@@ -134,7 +134,7 @@ export type NotifyStaffResult = {
 };
 
 export async function notifyStaff(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   people: StaffContact | StaffContact[] | null,
   input: {
     type: string;

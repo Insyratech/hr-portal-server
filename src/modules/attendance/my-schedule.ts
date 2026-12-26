@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -33,7 +33,7 @@ function sortCurrentFirst<T extends { effectiveFrom: string; effectiveTo: string
 }
 
 /** Signed-in employee only — never returns another person’s assignments. */
-export function createMyScheduleService(supabase: SupabaseClient) {
+export function createMyScheduleService(supabase: HrDataClient) {
   const workWeeks = createWorkWeekService(supabase);
 
   return {

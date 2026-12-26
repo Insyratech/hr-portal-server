@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -192,7 +192,7 @@ function itcAmountFor(eligibility: string, taxTotal: number): number {
   return 0;
 }
 
-async function loadOrg(supabase: SupabaseClient): Promise<OrgSnapshot> {
+async function loadOrg(supabase: HrDataClient): Promise<OrgSnapshot> {
   const { data, error } = await supabase
     .from('finance_organizations')
     .select('state_code, gstin')
@@ -207,7 +207,7 @@ async function loadOrg(supabase: SupabaseClient): Promise<OrgSnapshot> {
   };
 }
 
-async function loadCustomers(supabase: SupabaseClient, ids: string[]): Promise<Map<string, PartySnapshot>> {
+async function loadCustomers(supabase: HrDataClient, ids: string[]): Promise<Map<string, PartySnapshot>> {
   const unique = [...new Set(ids.filter(Boolean))];
   if (!unique.length) return new Map();
   const { data, error } = await supabase
@@ -230,7 +230,7 @@ async function loadCustomers(supabase: SupabaseClient, ids: string[]): Promise<M
   );
 }
 
-async function loadVendors(supabase: SupabaseClient, ids: string[]): Promise<Map<string, PartySnapshot>> {
+async function loadVendors(supabase: HrDataClient, ids: string[]): Promise<Map<string, PartySnapshot>> {
   const unique = [...new Set(ids.filter(Boolean))];
   if (!unique.length) return new Map();
   const { data, error } = await supabase
@@ -253,7 +253,7 @@ async function loadVendors(supabase: SupabaseClient, ids: string[]): Promise<Map
   );
 }
 
-async function loadItemHsnMap(supabase: SupabaseClient, itemIds: string[]): Promise<Map<string, string>> {
+async function loadItemHsnMap(supabase: HrDataClient, itemIds: string[]): Promise<Map<string, string>> {
   const unique = [...new Set(itemIds.filter(Boolean))];
   if (!unique.length) return new Map();
   const { data, error } = await supabase.from('finance_items').select('id, hsn_sac').in('id', unique);
@@ -264,7 +264,7 @@ async function loadItemHsnMap(supabase: SupabaseClient, itemIds: string[]): Prom
 }
 
 async function linesMissingHsn(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   table: 'finance_invoice_lines' | 'finance_credit_note_lines' | 'finance_vendor_bill_lines',
   parentColumn: 'invoice_id' | 'credit_note_id' | 'bill_id',
   parentIds: string[],
@@ -294,7 +294,7 @@ async function linesMissingHsn(
 }
 
 async function fetchPostedInvoices(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   fromDate: string,
   toDate: string,
 ): Promise<InvoiceDoc[]> {
@@ -314,7 +314,7 @@ async function fetchPostedInvoices(
 }
 
 async function fetchPostedCreditNotes(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   fromDate: string,
   toDate: string,
 ): Promise<CreditNoteDoc[]> {
@@ -334,7 +334,7 @@ async function fetchPostedCreditNotes(
 }
 
 async function fetchPostedBills(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   fromDate: string,
   toDate: string,
 ): Promise<BillDoc[]> {
@@ -480,7 +480,7 @@ function mapInwardBill(
 }
 
 async function loadHsnLines(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   table: 'finance_invoice_lines' | 'finance_credit_note_lines' | 'finance_vendor_bill_lines',
   parentColumn: 'invoice_id' | 'credit_note_id' | 'bill_id',
   parents: Array<{ id: string; isIntraState: boolean }>,
@@ -508,7 +508,7 @@ async function loadHsnLines(
   }));
 }
 
-export function createGstService(supabase: SupabaseClient) {
+export function createGstService(supabase: HrDataClient) {
   return {
     async getOutwardRegister(actor: RequestUser, range: { fromDate: string; toDate: string }): Promise<GstOutwardRow[]> {
       requireView(actor);

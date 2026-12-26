@@ -12,7 +12,7 @@ function metaOf(request: { ip: string; headers: { 'user-agent'?: string } }) {
 }
 
 function requireDb(app: FastifyInstance, request: { user?: unknown }) {
-  if (!app.supabase || !request.user) {
+  if (!app.db || !request.user) {
     throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
   }
 }
@@ -82,13 +82,13 @@ export async function registerFinanceBankingRoutes(app: FastifyInstance): Promis
   // --- Bank accounts ---
   app.get('/api/v1/finance/bank-accounts', { preHandler: [requirePermission(...viewPerms)] }, async (request) => {
     requireDb(app, request);
-    return ok(await createBankingService(app.supabase!).listBankAccounts(request.user!));
+    return ok(await createBankingService(app.db!).listBankAccounts(request.user!));
   });
 
   app.get('/api/v1/finance/bank-accounts/:id', { preHandler: [requirePermission(...viewPerms)] }, async (request) => {
     requireDb(app, request);
     const { id } = request.params as { id: string };
-    return ok(await createBankingService(app.supabase!).getBankAccount(request.user!, id));
+    return ok(await createBankingService(app.db!).getBankAccount(request.user!, id));
   });
 
   app.post(
@@ -97,7 +97,7 @@ export async function registerFinanceBankingRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createBankingService(app.supabase!).createBankAccount(
+        await createBankingService(app.db!).createBankAccount(
           request.user!,
           request.body as {
             glAccountId: string;
@@ -120,7 +120,7 @@ export async function registerFinanceBankingRoutes(app: FastifyInstance): Promis
       requireDb(app, request);
       const { id } = request.params as { id: string };
       return ok(
-        await createBankingService(app.supabase!).updateBankAccount(
+        await createBankingService(app.db!).updateBankAccount(
           request.user!,
           id,
           request.body as {
@@ -147,7 +147,7 @@ export async function registerFinanceBankingRoutes(app: FastifyInstance): Promis
       toDate?: string;
     };
     return ok(
-      await createBankingService(app.supabase!).listTransactions(request.user!, {
+      await createBankingService(app.db!).listTransactions(request.user!, {
         bankAccountId: query.bankAccountId,
         status: query.status,
         fromDate: query.fromDate,
@@ -162,7 +162,7 @@ export async function registerFinanceBankingRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createBankingService(app.supabase!).getTransaction(request.user!, id));
+      return ok(await createBankingService(app.db!).getTransaction(request.user!, id));
     },
   );
 
@@ -172,7 +172,7 @@ export async function registerFinanceBankingRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createBankingService(app.supabase!).createManualTransaction(
+        await createBankingService(app.db!).createManualTransaction(
           request.user!,
           request.body as {
             bankAccountId: string;
@@ -196,7 +196,7 @@ export async function registerFinanceBankingRoutes(app: FastifyInstance): Promis
       requireDb(app, request);
       const { id } = request.params as { id: string };
       return ok(
-        await createBankingService(app.supabase!).matchTransaction(
+        await createBankingService(app.db!).matchTransaction(
           request.user!,
           id,
           request.body as {
@@ -216,7 +216,7 @@ export async function registerFinanceBankingRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createBankingService(app.supabase!).unmatchTransaction(request.user!, id, metaOf(request)));
+      return ok(await createBankingService(app.db!).unmatchTransaction(request.user!, id, metaOf(request)));
     },
   );
 
@@ -227,7 +227,7 @@ export async function registerFinanceBankingRoutes(app: FastifyInstance): Promis
       requireDb(app, request);
       const { id } = request.params as { id: string };
       return ok(
-        await createBankingService(app.supabase!).categorizeTransaction(
+        await createBankingService(app.db!).categorizeTransaction(
           request.user!,
           id,
           request.body as { categoryAccountId: string },
@@ -243,7 +243,7 @@ export async function registerFinanceBankingRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createBankingService(app.supabase!).excludeTransaction(request.user!, id, metaOf(request)));
+      return ok(await createBankingService(app.db!).excludeTransaction(request.user!, id, metaOf(request)));
     },
   );
 
@@ -253,7 +253,7 @@ export async function registerFinanceBankingRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createBankingService(app.supabase!).unexcludeTransaction(request.user!, id, metaOf(request)));
+      return ok(await createBankingService(app.db!).unexcludeTransaction(request.user!, id, metaOf(request)));
     },
   );
 
@@ -264,7 +264,7 @@ export async function registerFinanceBankingRoutes(app: FastifyInstance): Promis
       requireDb(app, request);
       const { id } = request.params as { id: string };
       const query = request.query as { bankAccountId?: string };
-      const service = createBankingService(app.supabase!);
+      const service = createBankingService(app.db!);
       const txn = await service.getTransaction(request.user!, id);
       const bankAccountId = query.bankAccountId ?? txn.bankAccountId;
       return ok(
@@ -283,7 +283,7 @@ export async function registerFinanceBankingRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createBankingService(app.supabase!).importStatementCsv(
+        await createBankingService(app.db!).importStatementCsv(
           request.user!,
           request.body as { bankAccountId: string; filename?: string; csvText: string },
           metaOf(request),
@@ -313,7 +313,7 @@ export async function registerFinanceBankingRoutes(app: FastifyInstance): Promis
         throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'statementEndingBalance is required.', 400);
       }
       return ok(
-        await createBankingService(app.supabase!).getReconciliationReport(request.user!, {
+        await createBankingService(app.db!).getReconciliationReport(request.user!, {
           bankAccountId: query.bankAccountId,
           asOfDate: query.asOfDate,
           statementEndingBalance: Number(query.statementEndingBalance),
@@ -327,7 +327,7 @@ export async function registerFinanceBankingRoutes(app: FastifyInstance): Promis
     { preHandler: [requirePermission(...viewPerms)] },
     async (request) => {
       requireDb(app, request);
-      return ok(await createBankingService(app.supabase!).listReconciliations(request.user!));
+      return ok(await createBankingService(app.db!).listReconciliations(request.user!));
     },
   );
 
@@ -337,7 +337,7 @@ export async function registerFinanceBankingRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createBankingService(app.supabase!).saveReconciliation(
+        await createBankingService(app.db!).saveReconciliation(
           request.user!,
           request.body as {
             bankAccountId: string;

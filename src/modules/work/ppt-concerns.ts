@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS, ROLE_CODES } from '../../shared/constants/permissions';
 import { assertCsoDomainOwner, isCsoDomainOwner, isGmDomainOwner } from '../../shared/domain-owners';
@@ -86,7 +86,7 @@ function canReviewConcerns(actor: RequestUser): boolean {
   );
 }
 
-export function createPptConcernsService(supabase: SupabaseClient) {
+export function createPptConcernsService(supabase: HrDataClient) {
   async function loadName(employeeId: string): Promise<string> {
     const { data } = await supabase.from('employees').select('full_name').eq('id', employeeId).maybeSingle();
     return (data?.full_name as string) || 'Employee';

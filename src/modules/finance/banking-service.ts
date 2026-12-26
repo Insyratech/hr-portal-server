@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -110,7 +110,7 @@ function requireManage(actor: RequestUser): void {
   }
 }
 
-async function loadGlAccount(supabase: SupabaseClient, id: string): Promise<GlAccountInfo> {
+async function loadGlAccount(supabase: HrDataClient, id: string): Promise<GlAccountInfo> {
   const { data, error } = await supabase
     .from('finance_accounts')
     .select('id, code, name, account_type, system_role')
@@ -131,7 +131,7 @@ async function loadGlAccount(supabase: SupabaseClient, id: string): Promise<GlAc
   };
 }
 
-async function glAccountMap(supabase: SupabaseClient, ids: string[]): Promise<Map<string, GlAccountInfo>> {
+async function glAccountMap(supabase: HrDataClient, ids: string[]): Promise<Map<string, GlAccountInfo>> {
   const unique = [...new Set(ids.filter(Boolean))];
   if (!unique.length) return new Map();
   const { data, error } = await supabase
@@ -155,7 +155,7 @@ async function glAccountMap(supabase: SupabaseClient, ids: string[]): Promise<Ma
   );
 }
 
-async function bankAccountNameMap(supabase: SupabaseClient, ids: string[]): Promise<Map<string, string>> {
+async function bankAccountNameMap(supabase: HrDataClient, ids: string[]): Promise<Map<string, string>> {
   const unique = [...new Set(ids.filter(Boolean))];
   if (!unique.length) return new Map();
   const { data, error } = await supabase
@@ -249,7 +249,7 @@ function mapReconciliation(row: ReconciliationRow, bankName: string | null): Ban
 }
 
 async function resolveMatchLabel(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   matchType: BankTransaction['matchType'],
   matchId: string | null,
   transferBankAccountId: string | null,
@@ -329,7 +329,7 @@ async function resolveMatchLabel(
   return matchId;
 }
 
-async function loadBankAccountRow(supabase: SupabaseClient, id: string): Promise<BankAccountRow> {
+async function loadBankAccountRow(supabase: HrDataClient, id: string): Promise<BankAccountRow> {
   const { data, error } = await supabase.from('finance_bank_accounts').select('*').eq('id', id).maybeSingle();
   if (error) {
     throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load bank account.', 500);
@@ -340,13 +340,13 @@ async function loadBankAccountRow(supabase: SupabaseClient, id: string): Promise
   return data as BankAccountRow;
 }
 
-async function loadBankAccount(supabase: SupabaseClient, id: string): Promise<BankAccount> {
+async function loadBankAccount(supabase: HrDataClient, id: string): Promise<BankAccount> {
   const row = await loadBankAccountRow(supabase, id);
   const gl = await loadGlAccount(supabase, row.gl_account_id);
   return mapBankAccount(row, gl);
 }
 
-async function loadTransaction(supabase: SupabaseClient, id: string): Promise<BankTransaction> {
+async function loadTransaction(supabase: HrDataClient, id: string): Promise<BankTransaction> {
   const { data, error } = await supabase.from('finance_bank_transactions').select('*').eq('id', id).maybeSingle();
   if (error) {
     throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load bank transaction.', 500);
@@ -371,7 +371,7 @@ async function loadTransaction(supabase: SupabaseClient, id: string): Promise<Ba
 }
 
 async function alreadyMatchedIds(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   matchType: NonNullable<BankTransaction['matchType']>,
 ): Promise<Set<string>> {
   const { data, error } = await supabase
@@ -526,7 +526,7 @@ function parseStatementCsv(csvText: string): ParsedCsvRow[] {
   return rows;
 }
 
-async function computeBookBalance(supabase: SupabaseClient, bankAccountId: string, asOfDate: string): Promise<number> {
+async function computeBookBalance(supabase: HrDataClient, bankAccountId: string, asOfDate: string): Promise<number> {
   const bank = await loadBankAccountRow(supabase, bankAccountId);
   const { data: lineData, error: lineErr } = await supabase
     .from('finance_journal_lines')
@@ -563,7 +563,7 @@ async function computeBookBalance(supabase: SupabaseClient, bankAccountId: strin
 }
 
 async function buildReconciliationReport(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: { bankAccountId: string; asOfDate: string; statementEndingBalance: number },
 ): Promise<BankReconciliationReport> {
   const bank = await loadBankAccount(supabase, input.bankAccountId);
@@ -622,7 +622,7 @@ async function buildReconciliationReport(
   };
 }
 
-export function createBankingService(supabase: SupabaseClient) {
+export function createBankingService(supabase: HrDataClient) {
   return {
     async listBankAccounts(actor: RequestUser): Promise<BankAccount[]> {
       requireView(actor);

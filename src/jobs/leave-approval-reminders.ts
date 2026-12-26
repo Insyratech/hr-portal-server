@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../db/hr-client';
 import {
   LEAVE_APPROVAL_REMINDER_HOUR,
   LEAVE_APPROVAL_REMINDER_TYPE,
@@ -92,7 +92,7 @@ function toSnapshot(row: LeaveRow, names: Record<string, string>): LeaveApproval
   };
 }
 
-async function loadEmployeeNames(supabase: SupabaseClient, rows: LeaveRow[]): Promise<Record<string, string>> {
+async function loadEmployeeNames(supabase: HrDataClient, rows: LeaveRow[]): Promise<Record<string, string>> {
   const ids = [
     ...new Set(
       rows.flatMap((row) => [row.employee_id, row.handover_employee_id]).filter((id): id is string => Boolean(id)),
@@ -110,7 +110,7 @@ async function loadEmployeeNames(supabase: SupabaseClient, rows: LeaveRow[]): Pr
   return names;
 }
 
-async function hydrateHandoverIds(supabase: SupabaseClient, rows: LeaveRow[]): Promise<LeaveRow[]> {
+async function hydrateHandoverIds(supabase: HrDataClient, rows: LeaveRow[]): Promise<LeaveRow[]> {
   const unresolved = rows.filter((row) => !row.handover_employee_id && row.handover);
   if (unresolved.length === 0) return rows;
   const labels = [...new Set(unresolved.map((row) => row.handover as string))];
@@ -122,7 +122,7 @@ async function hydrateHandoverIds(supabase: SupabaseClient, rows: LeaveRow[]): P
   }));
 }
 
-async function loadPendingLeaveSnapshots(supabase: SupabaseClient): Promise<LeaveApprovalSnapshot[]> {
+async function loadPendingLeaveSnapshots(supabase: HrDataClient): Promise<LeaveApprovalSnapshot[]> {
   const columns =
     'id, employee_id, status, reviewer_comment, start_date, end_date, duration, quantity, reason, handover, handover_employee_id, project_id, leave_types ( name ), projects ( name, lead_employee_id ), leave_approvals ( approver_role, status )';
   const primary = await supabase
@@ -150,7 +150,7 @@ async function loadPendingLeaveSnapshots(supabase: SupabaseClient): Promise<Leav
   return hydrated.map((row) => toSnapshot(row, names));
 }
 
-async function hydrateProjectLeads(supabase: SupabaseClient, rows: LeaveRow[]): Promise<LeaveRow[]> {
+async function hydrateProjectLeads(supabase: HrDataClient, rows: LeaveRow[]): Promise<LeaveRow[]> {
   const missing = rows.filter((row) => row.project_id && !first(row.projects)?.lead_employee_id);
   if (missing.length === 0) return rows;
   const projectIds = [...new Set(missing.map((row) => row.project_id as string))];
@@ -175,7 +175,7 @@ async function hydrateProjectLeads(supabase: SupabaseClient, rows: LeaveRow[]): 
 }
 
 async function claimReminder(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   employeeId: string,
   reminderDate: string,
 ): Promise<boolean> {
@@ -189,7 +189,7 @@ async function claimReminder(
 }
 
 async function releaseReminder(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   employeeId: string,
   reminderDate: string,
 ): Promise<void> {
@@ -231,7 +231,7 @@ function digestSections(items: LeaveReminderItem[]) {
 }
 
 async function deliverDigest(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   person: StaffContact,
   items: LeaveReminderItem[],
   reminderDate: string,
@@ -293,7 +293,7 @@ async function deliverDigest(
  * Self-gates on 8:00 pm IST and later the same day, and sends once per person per date.
  */
 export async function runLeaveApprovalReminders(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   now = new Date(),
 ): Promise<LeaveApprovalReminderResult> {
   const clock = zonedClock(now);

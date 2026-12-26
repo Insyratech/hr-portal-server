@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { truncateTime, type ShiftRow } from '../attendance/support';
 import { listApprovedShiftOverrides, overrideShiftIdOnDate } from '../shift-changes/service';
 import type { LeaveNoticeShift } from './types';
@@ -26,7 +26,7 @@ function toNoticeShift(row: ShiftRow): LeaveNoticeShift {
  * Shift that applies on the first leave day: approved shift-change override, else assignment.
  */
 export async function loadShiftForLeaveDate(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   employeeId: string,
   isoDate: string,
 ): Promise<LeaveNoticeShift | null> {

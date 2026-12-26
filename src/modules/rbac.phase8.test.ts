@@ -7,7 +7,7 @@ import { createEmployeeService } from './employees/service';
 import type { EmployeeRepository } from './employees/repository';
 import { canApprove, canSeeLeavePresence } from './leave/support';
 import { createOrganizationService } from './organization/service';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../db/hr-client';
 
 const superAdmin: RequestUser = {
   authUserId: 'sa',
@@ -50,7 +50,7 @@ describe('phase 1 role restructure RBAC', () => {
       limit: vi.fn().mockReturnThis(),
       maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
     };
-    const supabase = { from: vi.fn(() => chain) } as unknown as SupabaseClient;
+    const supabase = { from: vi.fn(() => chain) } as unknown as HrDataClient;
     const employees = {
       findById: vi.fn().mockResolvedValue({
         id: 'emp-2',
@@ -69,13 +69,13 @@ describe('phase 1 role restructure RBAC', () => {
 
   it('blocks Super Admin from PATCHing a company (HR owns org)', async () => {
     await expect(
-      createCompanyService({} as SupabaseClient).update(superAdmin, 'co-1', { name: 'Insyra' }, {}),
+      createCompanyService({} as HrDataClient).update(superAdmin, 'co-1', { name: 'Insyra' }, {}),
     ).rejects.toMatchObject({ code: API_ERROR_CODES.FORBIDDEN });
   });
 
   it('blocks Super Admin from PATCHing working days (HR owns system.manage)', async () => {
     await expect(
-      createOrganizationService({} as SupabaseClient).updateSettings(superAdmin, ['MON', 'TUE', 'WED', 'THU', 'FRI'], {}),
+      createOrganizationService({} as HrDataClient).updateSettings(superAdmin, ['MON', 'TUE', 'WED', 'THU', 'FRI'], {}),
     ).rejects.toMatchObject({ code: API_ERROR_CODES.FORBIDDEN });
   });
 
@@ -94,7 +94,7 @@ describe('phase 1 role restructure RBAC', () => {
         if (table === 'audit_logs') return { insert: vi.fn().mockResolvedValue({ error: null }) };
         throw new Error(table);
       }),
-    } as unknown as SupabaseClient;
+    } as unknown as HrDataClient;
 
     const created = await createOrganizationService(supabase).createDesignation(
       superAdmin,

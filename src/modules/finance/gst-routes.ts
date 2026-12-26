@@ -12,7 +12,7 @@ function metaOf(request: { ip: string; headers: { 'user-agent'?: string } }) {
 }
 
 function requireDb(app: FastifyInstance, request: { user?: unknown }) {
-  if (!app.supabase || !request.user) {
+  if (!app.db || !request.user) {
     throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
   }
 }
@@ -56,7 +56,7 @@ export async function registerFinanceGstRoutes(app: FastifyInstance): Promise<vo
     async (request) => {
       requireDb(app, request);
       const query = request.query as { fromDate: string; toDate: string };
-      return ok(await createGstService(app.supabase!).getPeriodSummary(request.user!, query));
+      return ok(await createGstService(app.db!).getPeriodSummary(request.user!, query));
     },
   );
 
@@ -66,7 +66,7 @@ export async function registerFinanceGstRoutes(app: FastifyInstance): Promise<vo
     async (request) => {
       requireDb(app, request);
       const query = request.query as { fromDate: string; toDate: string };
-      return ok(await createGstService(app.supabase!).getOutwardRegister(request.user!, query));
+      return ok(await createGstService(app.db!).getOutwardRegister(request.user!, query));
     },
   );
 
@@ -76,7 +76,7 @@ export async function registerFinanceGstRoutes(app: FastifyInstance): Promise<vo
     async (request) => {
       requireDb(app, request);
       const query = request.query as { fromDate: string; toDate: string };
-      return ok(await createGstService(app.supabase!).getInwardRegister(request.user!, query));
+      return ok(await createGstService(app.db!).getInwardRegister(request.user!, query));
     },
   );
 
@@ -86,7 +86,7 @@ export async function registerFinanceGstRoutes(app: FastifyInstance): Promise<vo
     async (request) => {
       requireDb(app, request);
       const query = request.query as { fromDate: string; toDate: string };
-      return ok(await createGstService(app.supabase!).getItcTracker(request.user!, query));
+      return ok(await createGstService(app.db!).getItcTracker(request.user!, query));
     },
   );
 
@@ -96,7 +96,7 @@ export async function registerFinanceGstRoutes(app: FastifyInstance): Promise<vo
     async (request) => {
       requireDb(app, request);
       const query = request.query as { fromDate: string; toDate: string };
-      return ok(await createGstService(app.supabase!).getHsnSummary(request.user!, query));
+      return ok(await createGstService(app.db!).getHsnSummary(request.user!, query));
     },
   );
 
@@ -106,7 +106,7 @@ export async function registerFinanceGstRoutes(app: FastifyInstance): Promise<vo
     async (request) => {
       requireDb(app, request);
       const query = request.query as { fromDate: string; toDate: string };
-      return ok(await createGstService(app.supabase!).listTdsDeductions(request.user!, query));
+      return ok(await createGstService(app.db!).listTdsDeductions(request.user!, query));
     },
   );
 
@@ -117,7 +117,7 @@ export async function registerFinanceGstRoutes(app: FastifyInstance): Promise<vo
       requireDb(app, request);
       const query = request.query as { periodYear: string; periodMonth: string };
       return ok(
-        await createGstService(app.supabase!).exportGstr1Workbook(request.user!, {
+        await createGstService(app.db!).exportGstr1Workbook(request.user!, {
           periodYear: Number(query.periodYear),
           periodMonth: Number(query.periodMonth),
         }),
@@ -132,7 +132,7 @@ export async function registerFinanceGstRoutes(app: FastifyInstance): Promise<vo
       requireDb(app, request);
       const query = request.query as { periodYear: string; periodMonth: string };
       return ok(
-        await createGstService(app.supabase!).exportGstr2bWorkbook(request.user!, {
+        await createGstService(app.db!).exportGstr2bWorkbook(request.user!, {
           periodYear: Number(query.periodYear),
           periodMonth: Number(query.periodMonth),
         }),
@@ -147,7 +147,7 @@ export async function registerFinanceGstRoutes(app: FastifyInstance): Promise<vo
       requireDb(app, request);
       const { id } = request.params as { id: string };
       return ok(
-        await createGstService(app.supabase!).applyBillTds(
+        await createGstService(app.db!).applyBillTds(
           request.user!,
           id,
           request.body as { tdsSection: string; tdsPercent: number },
@@ -164,7 +164,7 @@ export async function registerFinanceGstRoutes(app: FastifyInstance): Promise<vo
       requireDb(app, request);
       const { id } = request.params as { id: string };
       return ok(
-        await createGstService(app.supabase!).setBillItcEligibility(
+        await createGstService(app.db!).setBillItcEligibility(
           request.user!,
           id,
           request.body as { itcEligibility: 'eligible' | 'ineligible' | 'claimed' | 'reversed' },

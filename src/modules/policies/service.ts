@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../shared/constants/permissions';
 import { isSuperAdminOwner } from '../../shared/domain-owners';
@@ -58,7 +58,7 @@ function pickCurrent(versions: VersionRow[]): VersionRow | null {
   return published[0] ?? null;
 }
 
-export function createPolicyService(supabase: SupabaseClient) {
+export function createPolicyService(supabase: HrDataClient) {
   return {
     async list(actor: RequestUser) {
       if (!canView(actor)) {

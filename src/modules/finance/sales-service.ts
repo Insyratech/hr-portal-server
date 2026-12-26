@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -134,7 +134,7 @@ function requireSalesManage(actor: RequestUser): void {
   }
 }
 
-async function customerNames(supabase: SupabaseClient, ids: string[]): Promise<Map<string, string>> {
+async function customerNames(supabase: HrDataClient, ids: string[]): Promise<Map<string, string>> {
   const unique = [...new Set(ids.filter(Boolean))];
   if (!unique.length) return new Map();
   const { data, error } = await supabase.from('finance_customers').select('id, display_name').in('id', unique);
@@ -145,7 +145,7 @@ async function customerNames(supabase: SupabaseClient, ids: string[]): Promise<M
 }
 
 async function resolveIncomeAccountId(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   itemId: string | null | undefined,
   explicit?: string | null,
 ): Promise<string> {
@@ -166,7 +166,7 @@ async function resolveIncomeAccountId(
   return data.id as string;
 }
 
-async function isIntraState(supabase: SupabaseClient, customerId: string): Promise<boolean> {
+async function isIntraState(supabase: HrDataClient, customerId: string): Promise<boolean> {
   const [{ data: org }, { data: customer }] = await Promise.all([
     supabase.from('finance_organizations').select('state_code').eq('id', ORG_ID).maybeSingle(),
     supabase.from('finance_customers').select('state_code').eq('id', customerId).maybeSingle(),
@@ -349,7 +349,7 @@ function invoiceStatusAfterPost(dueDate: string | null): 'sent' | 'overdue' {
   return 'sent';
 }
 
-export function createSalesService(supabase: SupabaseClient) {
+export function createSalesService(supabase: HrDataClient) {
   async function loadQuote(id: string): Promise<SalesQuote> {
     const { data, error } = await supabase.from('finance_sales_quotes').select('*').eq('id', id).maybeSingle();
     if (error) throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load quote.', 500);

@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../shared/constants/permissions';
 import { assertHrDomainOwner, isHrDomainOwner, isSuperAdminOwner } from '../../shared/domain-owners';
@@ -78,7 +78,7 @@ function mapNamed(row: NamedRow): NamedRecord {
   };
 }
 
-export function createOrganizationRepository(supabase: SupabaseClient) {
+export function createOrganizationRepository(supabase: HrDataClient) {
   return {
     async listNamed(table: 'departments' | 'designations'): Promise<NamedRecord[]> {
       const { data, error } = await supabase.from(table).select('id, name, code, status').order('name');
@@ -190,7 +190,7 @@ export function createOrganizationRepository(supabase: SupabaseClient) {
   };
 }
 
-export function createOrganizationService(supabase: SupabaseClient) {
+export function createOrganizationService(supabase: HrDataClient) {
   const repo = createOrganizationRepository(supabase);
 
   return {

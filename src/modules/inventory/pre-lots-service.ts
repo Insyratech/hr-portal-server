@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -54,7 +54,7 @@ function assertCanManage(actor: RequestUser): void {
   }
 }
 
-export function createInventoryPreLotsService(supabase: SupabaseClient) {
+export function createInventoryPreLotsService(supabase: HrDataClient) {
   const lots = () => createInventoryLotsService(supabase);
 
   return {

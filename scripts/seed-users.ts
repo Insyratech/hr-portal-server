@@ -1,8 +1,8 @@
-import { createClient } from '@supabase/supabase-js';
-import { loadEnv } from '../src/config/env';
+import { loadEnv, isHrAuthConfigured } from '../src/config/env';
 import { isPostgresConfigured } from '../src/db/config';
-import { createDataClient } from '../src/db/data-client';
+import { createHrDataClient, type HrDataClient } from '../src/db/hr-client';
 import { closePool } from '../src/db/pool';
+import { createCloudAuthUser, findCloudAuthUserByEmail } from '../src/modules/auth/directory';
 import { migrationHelp, schemaMissingError } from '../src/modules/organization/schema-ready';
 import { assertEmployeesTable } from './assert-schema';
 
@@ -24,39 +24,19 @@ type SeedSpec = {
 };
 
 async function ensureAuthUser(
-  supabase: ReturnType<typeof createClient>,
+  env: ReturnType<typeof loadEnv>,
   email: string,
   password: string,
 ): Promise<string> {
-  const { data, error } = await supabase.auth.admin.createUser({
-    email,
-    password,
-    email_confirm: true,
-  });
-
-  if (data.user) {
-    return data.user.id;
+  const existing = await findCloudAuthUserByEmail(env, email);
+  if (existing) {
+    return existing;
   }
-
-  if (!error?.message.toLowerCase().includes('already')) {
-    throw error ?? new Error(`Failed to create ${email}`);
-  }
-
-  const { data: list, error: listError } = await supabase.auth.admin.listUsers();
-  if (listError) {
-    throw listError;
-  }
-
-  const existing = list.users.find((user) => user.email === email);
-  if (!existing) {
-    throw new Error(`User ${email} already exists but could not be loaded.`);
-  }
-
-  return existing.id;
+  return createCloudAuthUser(env, email, password);
 }
 
 async function upsertEmployee(
-  supabase: ReturnType<typeof createClient>,
+  db: HrDataClient,
   input: {
     userId: string;
     employeeCode: string;
@@ -65,7 +45,7 @@ async function upsertEmployee(
     roleId: string;
   },
 ): Promise<void> {
-  const { data: existing } = await supabase
+  const { data: existing } = await db
     .from('employees')
     .select('id')
     .eq('email', input.email)
@@ -74,7 +54,7 @@ async function upsertEmployee(
   let employeeId = existing?.id as string | undefined;
 
   if (!employeeId) {
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from('employees')
       .insert({
         user_id: input.userId,
@@ -94,8 +74,8 @@ async function upsertEmployee(
     employeeId = data.id as string;
   }
 
-  await supabase.from('employee_roles').delete().eq('employee_id', employeeId);
-  const { error: roleError } = await supabase.from('employee_roles').insert({
+  await db.from('employee_roles').delete().eq('employee_id', employeeId);
+  const { error: roleError } = await db.from('employee_roles').insert({
     employee_id: employeeId,
     role_id: input.roleId,
   });
@@ -114,16 +94,13 @@ async function main(): Promise<void> {
   const env = loadEnv();
   const password = process.env.SEED_PASSWORD ?? '';
 
-  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY || !password) {
-    throw new Error('Set SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and SEED_PASSWORD before seeding.');
+  if (!isPostgresConfigured(env) || !isHrAuthConfigured(env) || !password) {
+    throw new Error('Set Cloud SQL, HR_JWT_SECRET, and SEED_PASSWORD before seeding.');
   }
 
-  const raw = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
-  const supabase = isPostgresConfigured(env) ? createDataClient(raw, env) : raw;
+  const db = createHrDataClient(env);
 
-  await assertEmployeesTable(supabase);
+  await assertEmployeesTable(db);
 
   const includeOptional = truthy(process.env.SEED_OPTIONAL_ROLES ?? 'true');
 
@@ -172,13 +149,13 @@ async function main(): Promise<void> {
   const active = seeds.filter((seed) => !seed.optional || includeOptional);
 
   for (const seed of active) {
-    const userId = await ensureAuthUser(supabase, seed.email, password);
-    await upsertEmployee(supabase, { ...seed, userId });
+    const userId = await ensureAuthUser(env, seed.email, password);
+    await upsertEmployee(db, { ...seed, userId });
     console.log(`Seeded ${seed.email} (${seed.fullName})`);
   }
 
   const flexibleShiftId = '00000000-0000-4000-8000-000000000401';
-  const { data: employees } = await supabase
+  const { data: employees } = await db
     .from('employees')
     .select('id')
     .in(
@@ -186,14 +163,14 @@ async function main(): Promise<void> {
       active.map((s) => s.email),
     );
   for (const employee of employees ?? []) {
-    const { data: existing } = await supabase
+    const { data: existing } = await db
       .from('shift_assignments')
       .select('id')
       .eq('employee_id', employee.id)
       .eq('effective_from', '2026-01-01')
       .maybeSingle();
     if (existing) continue;
-    const { error } = await supabase.from('shift_assignments').insert({
+    const { error } = await db.from('shift_assignments').insert({
       employee_id: employee.id,
       shift_id: flexibleShiftId,
       effective_from: '2026-01-01',

@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
@@ -233,7 +233,7 @@ function assertMonth(value: string | undefined, fallback: string): string {
   return fallback;
 }
 
-export function createWorkAnalyticsService(supabase: SupabaseClient) {
+export function createWorkAnalyticsService(supabase: HrDataClient) {
   return {
     async getAnalytics(actor: RequestUser, filters: WorkAnalyticsFilters = {}) {
       const teamView = canViewOthersWork(actor);

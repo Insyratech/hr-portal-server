@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -466,7 +466,7 @@ function orgReady(org: FinanceOrganization): boolean {
   );
 }
 
-export function createFinanceService(supabase: SupabaseClient) {
+export function createFinanceService(supabase: HrDataClient) {
   return {
     async getSetup(actor: RequestUser): Promise<FinanceSetupChecklist> {
       if (!canAccessFinanceDesk(actor)) {

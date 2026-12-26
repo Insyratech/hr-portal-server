@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import { loadStaffById, notifyStaff } from '../notifications/notify-staff';
@@ -21,7 +21,7 @@ export type ApprovalStepInsert = {
 
 /** Active projects the employee belongs to that have a project lead. */
 export async function listLeaveProjectOptions(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   employeeId: string,
 ): Promise<LeaveProjectOption[]> {
   const { data: memberRows, error } = await supabase
@@ -59,7 +59,7 @@ export async function listLeaveProjectOptions(
 }
 
 export async function loadProjectForLeave(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   projectId: string,
   applicantId: string,
 ): Promise<LeaveProjectOption> {
@@ -153,7 +153,7 @@ export function leaveWorkflowStillPending(input: {
 }
 
 export async function resetLeaveApprovals(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   applicationId: string,
   options: {
     withHandover: boolean;
@@ -173,7 +173,7 @@ export async function resetLeaveApprovals(
 }
 
 export async function persistLeaveProjectId(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   applicationId: string,
   projectId: string | null,
 ): Promise<void> {
@@ -187,7 +187,7 @@ export async function persistLeaveProjectId(
 }
 
 export async function currentLeadEmployeeId(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   projectId: string | null | undefined,
 ): Promise<string | null> {
   if (!projectId) return null;
@@ -200,7 +200,7 @@ export async function currentLeadEmployeeId(
 }
 
 export async function notifyProjectLeadApproval(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: {
     applicationId: string;
     projectName: string;
@@ -236,7 +236,7 @@ export async function notifyProjectLeadApproval(
 
 /** When the project lead changes, pending PROJECT_LEAD steps move with the role — notify the new lead. */
 export async function notifyNewLeadOfPendingLeave(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: { projectId: string; projectName: string; leadEmployeeId: string },
 ): Promise<void> {
   const { data: apps, error } = await supabase

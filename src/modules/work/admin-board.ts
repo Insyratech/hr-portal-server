@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
@@ -62,7 +62,7 @@ export type PrioritiesApprovedItem = {
   weekEnd: string;
 };
 
-export function createWorkBoardService(supabase: SupabaseClient) {
+export function createWorkBoardService(supabase: HrDataClient) {
   return {
     async getBoard(actor: RequestUser, filters: WorkBoardFilters) {
       if (

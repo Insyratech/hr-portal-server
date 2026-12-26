@@ -3,7 +3,7 @@ import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS, ROLE_CODES } from '../../shared/constants/permissions';
 import type { RequestUser } from '../../shared/types/request-user';
 import { createCompanyService } from './service';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 
 const hr: RequestUser = {
   authUserId: 'a',
@@ -30,7 +30,7 @@ describe('company service', () => {
         select: vi.fn().mockReturnThis(),
         order: vi.fn().mockResolvedValue({ data: [], error: null }),
       })),
-    } as unknown as SupabaseClient;
+    } as unknown as HrDataClient;
     const service = createCompanyService(supabase);
     await expect(service.list(superAdmin)).resolves.toEqual([]);
     await expect(service.create(superAdmin, { name: 'Insyra', address: 'Pune' }, {})).rejects.toMatchObject({
@@ -70,7 +70,7 @@ describe('company service', () => {
         }
         throw new Error(table);
       }),
-    } as unknown as SupabaseClient;
+    } as unknown as HrDataClient;
     const created = await createCompanyService(supabase).create(hr, { name: 'Insyra', address: 'Pune' }, {});
     expect(created.name).toBe('Insyra');
     expect(insert).toHaveBeenCalled();

@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../shared/constants/permissions';
 import { assertSuperAdminOwner } from '../../shared/domain-owners';
@@ -92,7 +92,7 @@ function assertHour(value: number, label: string): number {
   return value;
 }
 
-export function createWorkSettingsService(supabase: SupabaseClient) {
+export function createWorkSettingsService(supabase: HrDataClient) {
   async function loadRow(): Promise<SettingsRow> {
     const { data, error } = await supabase.from('organization_settings').select(SETTINGS_SELECT).limit(1).maybeSingle();
     if (error || !data) {

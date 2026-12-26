@@ -1,10 +1,10 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 
 /** Atomically allocate the next document number for a series type (current FY label preferred). */
 export async function allocateDocumentNumber(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   documentType: string,
   fiscalYearLabel = '2026-27',
 ): Promise<string> {
@@ -47,7 +47,7 @@ export async function allocateDocumentNumber(
 
 /** Preview next document number without consuming the series counter. */
 export async function peekDocumentNumber(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   documentType: string,
   fiscalYearLabel = '2026-27',
 ): Promise<string> {

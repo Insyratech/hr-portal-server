@@ -1,11 +1,25 @@
 import { describe, expect, it, vi } from 'vitest';
+import { loadEnv } from '../../config/env';
 import { createEmployeeService } from './service';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../shared/constants/permissions';
 import type { RequestUser } from '../../shared/types/request-user';
 import type { EmployeeRepository } from './repository';
 import type { EmployeeRecord } from './types';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
+import { deleteCloudAuthUser } from '../auth/directory';
+
+vi.mock('../auth/directory', () => ({
+  createCloudAuthUser: vi.fn(async () => 'auth-2'),
+  updateCloudAuthEmail: vi.fn(async () => undefined),
+  deleteCloudAuthUser: vi.fn(async () => undefined),
+}));
+
+const env = loadEnv({
+  NODE_ENV: 'test',
+  DATABASE_URL: 'postgres://hr.test/hr_db',
+  HR_JWT_SECRET: 'test-jwt-secret-value-32chars!!!',
+});
 
 const actor: RequestUser = {
   authUserId: 'auth-1',
@@ -43,7 +57,7 @@ const created: EmployeeRecord = {
 
 describe('createEmployeeService', () => {
   it('refuses list without users.view or users.manage', async () => {
-    const service = createEmployeeService({} as SupabaseClient, {} as EmployeeRepository);
+    const service = createEmployeeService({} as HrDataClient, {} as EmployeeRepository, env);
     const employeeActor: RequestUser = {
       ...actor,
       permissions: [PERMISSIONS.LEAVE_VIEW],
@@ -58,7 +72,7 @@ describe('createEmployeeService', () => {
     const employees = {
       findById: vi.fn(),
     } as unknown as EmployeeRepository;
-    const service = createEmployeeService({} as SupabaseClient, employees);
+    const service = createEmployeeService({} as HrDataClient, employees, env);
     const employeeActor: RequestUser = {
       ...actor,
       employeeId: 'emp-1',
@@ -92,7 +106,7 @@ describe('createEmployeeService', () => {
         }
         throw new Error(`unexpected table ${table}`);
       }),
-    } as unknown as SupabaseClient;
+    } as unknown as HrDataClient;
 
     const employees = {
       findByEmail: vi.fn().mockResolvedValue(null),
@@ -103,7 +117,7 @@ describe('createEmployeeService', () => {
       findById: vi.fn().mockResolvedValue(created),
     } as unknown as EmployeeRepository;
 
-    const service = createEmployeeService(supabase, employees);
+    const service = createEmployeeService(supabase, employees, env);
     const result = await service.create(
       actor,
       {
@@ -141,7 +155,7 @@ describe('createEmployeeService', () => {
         if (table === 'notifications') return { insert: vi.fn().mockResolvedValue({ error: null }) };
         throw new Error(`unexpected table ${table}`);
       }),
-    } as unknown as SupabaseClient;
+    } as unknown as HrDataClient;
     const employees = {
       findByEmail: vi.fn().mockResolvedValue(null),
       findByCode: vi.fn().mockResolvedValue(null),
@@ -151,7 +165,7 @@ describe('createEmployeeService', () => {
       findById: vi.fn().mockResolvedValue({ ...created, id: 'emp-5' }),
     } as unknown as EmployeeRepository;
 
-    const result = await createEmployeeService(supabase, employees).create(
+    const result = await createEmployeeService(supabase, employees, env).create(
       actor,
       {
         employeeCode: 'E-5',
@@ -187,7 +201,7 @@ describe('createEmployeeService', () => {
         if (table === 'notifications') return { insert: vi.fn().mockResolvedValue({ error: null }) };
         throw new Error(`unexpected table ${table}`);
       }),
-    } as unknown as SupabaseClient;
+    } as unknown as HrDataClient;
     const employees = {
       findByEmail: vi.fn().mockResolvedValue(null),
       findByCode: vi.fn().mockResolvedValue(null),
@@ -197,7 +211,7 @@ describe('createEmployeeService', () => {
       findById: vi.fn().mockResolvedValue({ ...created, id: 'emp-3' }),
     } as unknown as EmployeeRepository;
 
-    await createEmployeeService(supabase, employees).create(
+    await createEmployeeService(supabase, employees, env).create(
       actor,
       {
         employeeCode: 'E-3',
@@ -234,7 +248,7 @@ describe('createEmployeeService', () => {
         }
         throw new Error(`unexpected table ${table}`);
       }),
-    } as unknown as SupabaseClient;
+    } as unknown as HrDataClient;
     const employees = {
       findByEmail: vi.fn().mockResolvedValue(null),
       findByCode: vi.fn().mockResolvedValue(null),
@@ -243,7 +257,7 @@ describe('createEmployeeService', () => {
       setRoles: vi.fn().mockResolvedValue(undefined),
       findById: vi.fn().mockResolvedValue({ ...created, id: 'emp-gm', roleCodes: ['EMPLOYEE'] }),
     } as unknown as EmployeeRepository;
-    const service = createEmployeeService(supabase, employees);
+    const service = createEmployeeService(supabase, employees, env);
 
     const result = await service.create(
       actor,
@@ -279,12 +293,12 @@ describe('createEmployeeService', () => {
         error: null,
       }),
     };
-    const supabase = { from: vi.fn(() => chain) } as unknown as SupabaseClient;
+    const supabase = { from: vi.fn(() => chain) } as unknown as HrDataClient;
     const employees = {
       findById: vi.fn().mockResolvedValue(created),
       update: vi.fn(),
     } as unknown as EmployeeRepository;
-    const service = createEmployeeService(supabase, employees);
+    const service = createEmployeeService(supabase, employees, env);
 
     await expect(service.update(actor, 'emp-2', { companyId: 'co-2' }, {})).rejects.toMatchObject({
       code: API_ERROR_CODES.VALIDATION_ERROR,
@@ -310,7 +324,7 @@ describe('createEmployeeService', () => {
         if (table === 'audit_logs') return { insert };
         throw new Error(table);
       }),
-    } as unknown as SupabaseClient;
+    } as unknown as HrDataClient;
     const employees = {
       findById: vi
         .fn()
@@ -328,7 +342,7 @@ describe('createEmployeeService', () => {
       permissions: [PERMISSIONS.COMPANIES_MANAGE, PERMISSIONS.USERS_VIEW],
     };
 
-    const result = await createEmployeeService(supabase, employees).updateCompany(hr, 'emp-2', 'co-1', {});
+    const result = await createEmployeeService(supabase, employees, env).updateCompany(hr, 'emp-2', 'co-1', {});
     expect(result.companyId).toBe('co-1');
     expect(employees.update).toHaveBeenCalledWith('emp-2', { company_id: 'co-1' });
     expect(insert.mock.calls[0][0].action).toBe('employee.company_change');
@@ -342,12 +356,12 @@ describe('createEmployeeService', () => {
       limit: vi.fn().mockReturnThis(),
       maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
     };
-    const supabase = { from: vi.fn(() => chain) } as unknown as SupabaseClient;
+    const supabase = { from: vi.fn(() => chain) } as unknown as HrDataClient;
     const employees = {
       findById: vi.fn().mockResolvedValue(created),
       update: vi.fn().mockResolvedValue(undefined),
     } as unknown as EmployeeRepository;
-    const service = createEmployeeService(supabase, employees);
+    const service = createEmployeeService(supabase, employees, env);
 
     await expect(service.update(actor, 'emp-2', { fullName: 'Ada' }, {})).rejects.toMatchObject({
       code: API_ERROR_CODES.FORBIDDEN,
@@ -391,13 +405,13 @@ describe('createEmployeeService', () => {
         }
         throw new Error(`unexpected table ${table}`);
       }),
-    } as unknown as SupabaseClient;
+    } as unknown as HrDataClient;
     const employees = {
       findById: vi.fn().mockResolvedValue({ ...created, fullName: 'Ada Lovelace' }),
       update: vi.fn().mockResolvedValue(undefined),
     } as unknown as EmployeeRepository;
 
-    const result = await createEmployeeService(supabase, employees).update(
+    const result = await createEmployeeService(supabase, employees, env).update(
       actor,
       'emp-2',
       { fullName: 'Ada Lovelace' },
@@ -426,7 +440,7 @@ describe('createEmployeeService', () => {
         }
         throw new Error(`unexpected table ${table}`);
       }),
-    } as unknown as SupabaseClient;
+    } as unknown as HrDataClient;
     const employees = {
       findByEmail: vi.fn().mockResolvedValue(null),
       findByCode: vi.fn().mockResolvedValue(null),
@@ -435,7 +449,7 @@ describe('createEmployeeService', () => {
       setRoles: vi.fn().mockResolvedValue(undefined),
       findById: vi.fn().mockResolvedValue({ ...created, id: 'emp-4' }),
     } as unknown as EmployeeRepository;
-    const service = createEmployeeService(supabase, employees);
+    const service = createEmployeeService(supabase, employees, env);
 
     const result = await service.create(
       actor,
@@ -459,7 +473,7 @@ describe('createEmployeeService', () => {
       roleExists: vi.fn().mockResolvedValue(true),
       findRoleCode: vi.fn().mockResolvedValue('EMPLOYEE'),
     } as unknown as EmployeeRepository;
-    const service = createEmployeeService({} as SupabaseClient, employees);
+    const service = createEmployeeService({} as HrDataClient, employees, env);
     const gm: RequestUser = {
       ...actor,
       roles: ['GENERAL_MANAGER'],
@@ -506,7 +520,7 @@ describe('createEmployeeService', () => {
         if (table === 'web_push_subscriptions') return webPushUpdate;
         throw new Error(table);
       }),
-    } as unknown as SupabaseClient;
+    } as unknown as HrDataClient;
     const employees = {
       findById: vi.fn().mockResolvedValueOnce(created).mockResolvedValueOnce({ ...created, status: 'inactive' }),
       update: vi.fn().mockResolvedValue(undefined),
@@ -516,7 +530,7 @@ describe('createEmployeeService', () => {
       roles: ['SUPER_ADMIN'],
       permissions: [PERMISSIONS.USERS_MANAGE, PERMISSIONS.USERS_VIEW],
     };
-    const result = await createEmployeeService(supabase, employees).setStatus(superAdmin, 'emp-2', 'inactive', {});
+    const result = await createEmployeeService(supabase, employees, env).setStatus(superAdmin, 'emp-2', 'inactive', {});
     expect(result.status).toBe('inactive');
     expect(insert.mock.calls[0][0].action).toBe('employee.deactivate');
     expect(insert.mock.calls[0][0].new_values).toEqual(
@@ -526,20 +540,18 @@ describe('createEmployeeService', () => {
 
   it('lets Super Admin permanently remove an employee', async () => {
     const insert = vi.fn().mockResolvedValue({ error: null });
-    const deleteUser = vi.fn().mockResolvedValue({ error: null });
     const emptyMembershipSelect = {
       select: vi.fn().mockReturnValue({
         eq: vi.fn().mockResolvedValue({ data: [], error: null }),
       }),
     };
     const supabase = {
-      auth: { admin: { deleteUser } },
       from: vi.fn((table: string) => {
         if (table === 'audit_logs') return { insert };
         if (table === 'project_members' || table === 'projects') return emptyMembershipSelect;
         throw new Error(table);
       }),
-    } as unknown as SupabaseClient;
+    } as unknown as HrDataClient;
     const employees = {
       findById: vi.fn().mockResolvedValue(created),
       update: vi.fn().mockResolvedValue(undefined),
@@ -549,12 +561,12 @@ describe('createEmployeeService', () => {
       roles: ['SUPER_ADMIN'],
       permissions: [PERMISSIONS.USERS_MANAGE, PERMISSIONS.USERS_VIEW],
     };
-    await createEmployeeService(supabase, employees).remove(superAdmin, 'emp-2', {});
+    await createEmployeeService(supabase, employees, env).remove(superAdmin, 'emp-2', {});
     expect(employees.update).toHaveBeenCalledWith(
       'emp-2',
       expect.objectContaining({ status: 'inactive', user_id: null }),
     );
-    expect(deleteUser).toHaveBeenCalledWith('auth-2');
+    expect(deleteCloudAuthUser).toHaveBeenCalledWith(env, 'auth-2');
     expect(insert.mock.calls[0][0].action).toBe('employee.delete');
     expect(insert.mock.calls[0][0].new_values).toEqual(
       expect.objectContaining({ leftProjectIds: [], clearedLeadProjectIds: [] }),
@@ -568,7 +580,7 @@ describe('createEmployeeService', () => {
         if (table === 'audit_logs') return { insert };
         throw new Error(`unexpected table ${table}`);
       }),
-    } as unknown as SupabaseClient;
+    } as unknown as HrDataClient;
     const employees = {
       findById: vi
         .fn()
@@ -587,7 +599,7 @@ describe('createEmployeeService', () => {
       setRoles: vi.fn().mockResolvedValue(undefined),
     } as unknown as EmployeeRepository;
 
-    const result = await createEmployeeService(supabase, employees).updateRoles(
+    const result = await createEmployeeService(supabase, employees, env).updateRoles(
       actor,
       'emp-2',
       {
@@ -619,7 +631,7 @@ describe('createEmployeeService', () => {
         if (table === 'audit_logs') return { insert };
         throw new Error(table);
       }),
-    } as unknown as SupabaseClient;
+    } as unknown as HrDataClient;
     const employees = {
       findById: vi
         .fn()
@@ -630,7 +642,7 @@ describe('createEmployeeService', () => {
       setRoles: vi.fn().mockResolvedValue(undefined),
     } as unknown as EmployeeRepository;
 
-    const result = await createEmployeeService(supabase, employees).updateRoles(actor, 'emp-2', { roleIds: [] }, {});
+    const result = await createEmployeeService(supabase, employees, env).updateRoles(actor, 'emp-2', { roleIds: [] }, {});
     expect(employees.setRoles).toHaveBeenCalledWith('emp-2', ['00000000-0000-4000-8000-000000000003']);
     expect(result.roleCodes).toEqual(['EMPLOYEE']);
   });
@@ -646,7 +658,7 @@ describe('createEmployeeService', () => {
     };
 
     await expect(
-      createEmployeeService({} as SupabaseClient, employees).updateRoles(
+      createEmployeeService({} as HrDataClient, employees, env).updateRoles(
         gm,
         'emp-2',
         { roleIds: ['00000000-0000-4000-8000-000000000004'] },
@@ -663,7 +675,7 @@ describe('createEmployeeService', () => {
     } as unknown as EmployeeRepository;
 
     await expect(
-      createEmployeeService({} as SupabaseClient, employees).updateRoles(
+      createEmployeeService({} as HrDataClient, employees, env).updateRoles(
         actor,
         'emp-2',
         { roleIds: ['00000000-0000-4000-8000-000000000004'] },

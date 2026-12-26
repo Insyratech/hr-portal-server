@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../shared/constants/permissions';
 import { isHrDomainOwner } from '../../shared/domain-owners';
@@ -70,7 +70,7 @@ function mapRow(row: PermissionRow, remaining: number, monthLabel: string): Work
   };
 }
 
-async function loadHrManagers(supabase: SupabaseClient): Promise<StaffContact[]> {
+async function loadHrManagers(supabase: HrDataClient): Promise<StaffContact[]> {
   const { data } = await supabase
     .from('employee_roles')
     .select('employees ( id, user_id, email, notification_email, full_name ), roles ( code )');
@@ -98,7 +98,7 @@ async function loadHrManagers(supabase: SupabaseClient): Promise<StaffContact[]>
 }
 
 async function monthRows(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   employeeId: string,
   isoDate: string,
 ): Promise<PermissionRow[]> {
@@ -116,7 +116,7 @@ async function monthRows(
 }
 
 async function remainingMap(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   rows: PermissionRow[],
 ): Promise<Map<string, { remaining: number; label: string }>> {
   const result = new Map<string, { remaining: number; label: string }>();
@@ -157,7 +157,7 @@ function withRemaining(rows: PermissionRow[], remaining: Map<string, { remaining
   });
 }
 
-export function createWorkPermissionService(supabase: SupabaseClient) {
+export function createWorkPermissionService(supabase: HrDataClient) {
   return {
     async listMine(actor: RequestUser): Promise<WorkPermissionMine> {
       if (!actor.permissions.includes(PERMISSIONS.WORK_PERMISSION_APPLY)) {

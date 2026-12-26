@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -29,7 +29,7 @@ export function mapNotification(row: NotificationRow) {
   };
 }
 
-export function createNotificationService(supabase: SupabaseClient) {
+export function createNotificationService(supabase: HrDataClient) {
   return {
     async list(actor: RequestUser, unreadOnly = false) {
       let query = supabase

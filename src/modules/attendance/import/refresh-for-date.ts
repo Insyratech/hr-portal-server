@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../../db/hr-client';
 import { refreshOpenImportDayReviews } from './service';
 
 /**
@@ -6,7 +6,7 @@ import { refreshOpenImportDayReviews } from './service';
  * after leave compensation changes, so LOP/leave overlays refresh before payroll.
  */
 export async function refreshOpenImportsForEmployeeDate(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   employeeId: string,
   isoDate: string,
 ): Promise<void> {

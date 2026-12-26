@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS, ROLE_CODES } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
@@ -139,7 +139,7 @@ function mapMilestoneRow(row: Record<string, unknown>): ProjectMilestoneOut {
   };
 }
 
-export function createProjectGoalsMilestonesService(supabase: SupabaseClient) {
+export function createProjectGoalsMilestonesService(supabase: HrDataClient) {
   async function loadProjectRow(projectId: string) {
     const { data, error } = await supabase
       .from('projects')

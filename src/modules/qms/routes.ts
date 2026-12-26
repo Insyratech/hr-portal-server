@@ -27,7 +27,7 @@ function metaOf(request: { ip: string; headers: { 'user-agent'?: string } }) {
 }
 
 function requireDb(app: FastifyInstance, request: { user?: unknown }) {
-  if (!app.supabase || !request.user) {
+  if (!app.db || !request.user) {
     throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
   }
 }
@@ -94,15 +94,15 @@ const STUB_UPLOAD_MIME_TYPES = [
 export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise<void> {
   let cachedDriver: ReturnType<typeof createQmsStorageDriver> | null = null;
   const driver = () => {
-    if (!app.supabase) {
+    if (!app.db) {
       throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
     }
-    if (!cachedDriver) cachedDriver = createQmsStorageDriver(env, app.supabase);
+    if (!cachedDriver) cachedDriver = createQmsStorageDriver(env, app.db);
     return cachedDriver;
   };
-  const svc = () => createQmsService(app.supabase!);
-  const storageSvc = () => createQmsStorageService(app.supabase!, driver());
-  const workflowSvc = () => createQmsWorkflowService(app.supabase!, driver());
+  const svc = () => createQmsService(app.db!);
+  const storageSvc = () => createQmsStorageService(app.db!, driver());
+  const workflowSvc = () => createQmsWorkflowService(app.db!, driver());
 
   for (const mime of STUB_UPLOAD_MIME_TYPES) {
     app.addContentTypeParser(mime, { parseAs: 'buffer' }, (_request, body, done) => {
@@ -239,7 +239,7 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
       },
     },
     async (request, reply) => {
-      if (!app.supabase) {
+      if (!app.db) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { token } = request.params as { token: string };
@@ -267,7 +267,7 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
         throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Content-Type does not match session.', 400);
       }
 
-      const { error: uploadError } = await app.supabase.storage
+      const { error: uploadError } = await app.db.storage
         .from(QMS_TEMP_BUCKET)
         .upload(pending.objectKey, bytes, {
           contentType: pending.contentType,

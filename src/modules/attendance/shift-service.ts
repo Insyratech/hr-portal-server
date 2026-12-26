@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../shared/constants/permissions';
 import { assertHrDomainOwner } from '../../shared/domain-owners';
@@ -13,7 +13,7 @@ import { mapShift, normalizeFlexibleShiftFields, FLEXIBLE_SHIFT_END, FLEXIBLE_SH
 
 type RequestMeta = { ipAddress?: string | null; userAgent?: string | null };
 
-export function createShiftService(supabase: SupabaseClient) {
+export function createShiftService(supabase: HrDataClient) {
   return {
     async list() {
       const { data, error } = await supabase.from('shifts').select('*').order('name');

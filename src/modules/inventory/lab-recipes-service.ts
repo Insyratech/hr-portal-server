@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -234,7 +234,7 @@ function mapRecipe(
 const RECIPE_SELECT = '*, inventory_lab_activities(name), inventory_sop_files(title)';
 const COMPONENT_SELECT = '*, inventory_catalog_items(name)';
 
-export function createInventoryLabRecipesService(supabase: SupabaseClient) {
+export function createInventoryLabRecipesService(supabase: HrDataClient) {
   async function loadComponents(recipeId: string): Promise<InventoryLabRecipeComponent[]> {
     const { data, error } = await supabase
       .from('inventory_lab_recipe_components')

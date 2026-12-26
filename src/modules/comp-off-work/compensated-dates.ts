@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 
@@ -12,7 +12,7 @@ function keyOf(employeeId: string, isoDate: string): string {
 
 /** Keys are `${employeeId}:${YYYY-MM-DD}` for approved compensated leave days (legacy offset). */
 export async function loadCompensatedLeaveDateKeys(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   start: string,
   end: string,
   employeeId?: string,
@@ -48,7 +48,7 @@ export function isLeaveDateCompensated(
 }
 
 export async function isLeaveDateCompensatedForEmployee(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   employeeId: string,
   isoDate: string,
 ): Promise<boolean> {
@@ -73,7 +73,7 @@ export type AdjustedLeaveDay = {
 
 /** Keys are `${employeeId}:${YYYY-MM-DD}` for leave days paid from COMP after an approved adjustment. */
 export async function loadAdjustedLeaveDateMap(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   start: string,
   end: string,
   employeeId?: string,

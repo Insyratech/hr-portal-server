@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS, ROLE_CODES } from '../../shared/constants/permissions';
 import { assertCsoDomainOwner, assertGmDomainOwner } from '../../shared/domain-owners';
@@ -121,7 +121,7 @@ function isValidEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
-export function createJcPptDeskService(supabase: SupabaseClient) {
+export function createJcPptDeskService(supabase: HrDataClient) {
   async function insertEvent(
     jcPptId: string,
     actorId: string,

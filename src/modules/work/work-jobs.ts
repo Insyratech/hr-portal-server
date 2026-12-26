@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { addUtcDays, formatIsoDate, parseIsoDate } from '../leave/day-count';
 import { loadWorkingDays } from '../leave/support';
 import { portalUrl } from '../notifications/mail';
@@ -86,7 +86,7 @@ export function shouldSkipMondayPriorityReminder(
 /** Configured daily reminder hours (IST), ascending. Defaults to 17 / 20 / 23. */
 export type ReminderHours = { hours: number[]; timeZone: string };
 
-export async function loadReminderHours(supabase: SupabaseClient): Promise<ReminderHours> {
+export async function loadReminderHours(supabase: HrDataClient): Promise<ReminderHours> {
   const { data, error } = await supabase
     .from('organization_settings')
     .select('work_update_reminder_hour, work_update_second_reminder_hour, work_update_third_reminder_hour')
@@ -120,7 +120,7 @@ export async function loadReminderHours(supabase: SupabaseClient): Promise<Remin
 
 /** Reserves one reminder slot for one person per day. A duplicate key means it already went out. */
 async function claimReminder(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   employeeId: string,
   workDate: string,
   kind: ReminderKind,
@@ -138,7 +138,7 @@ async function claimReminder(
 
 /** Frees a claimed slot after a delivery failure so the next run can retry it. */
 async function releaseReminder(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   employeeId: string,
   workDate: string,
   kind: ReminderKind,
@@ -160,7 +160,7 @@ async function releaseReminder(
  * notification is not duplicated on every run.
  */
 async function deliverReminder(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   person: StaffContact,
   workDate: string,
   kind: ReminderKind,
@@ -180,7 +180,7 @@ function inWorkReminderLoop(roles: string[] | undefined): boolean {
 }
 
 /** True when the employee has already submitted at least one priority for project lead review this week. */
-async function hasSubmittedPrioritiesForApproval(supabase: SupabaseClient, planId: string): Promise<boolean> {
+async function hasSubmittedPrioritiesForApproval(supabase: HrDataClient, planId: string): Promise<boolean> {
   const { data } = await supabase
     .from('weekly_priorities')
     .select('id, approval_status, status')
@@ -193,7 +193,7 @@ async function hasSubmittedPrioritiesForApproval(supabase: SupabaseClient, planI
 }
 
 async function prioritiesReadyForDaily(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   employeeId: string,
   isoDate: string,
   workingDays: string[],
@@ -215,7 +215,7 @@ async function prioritiesReadyForDaily(
   return active.some((row) => ((row.approval_status as string) ?? 'DRAFT') === 'APPROVED');
 }
 
-async function openPriorities(supabase: SupabaseClient, planId: string) {
+async function openPriorities(supabase: HrDataClient, planId: string) {
   const { data } = await supabase
     .from('weekly_priorities')
     .select('id, title, status, priority_type')
@@ -229,7 +229,7 @@ async function openPriorities(supabase: SupabaseClient, planId: string) {
 }
 
 export async function markMissingIfNeeded(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   employeeId: string,
   isoDate: string,
 ): Promise<boolean> {
@@ -255,7 +255,7 @@ export async function markMissingIfNeeded(
 }
 
 export async function runCloseMissingDays(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   isoDate: string,
 ): Promise<{ date: string; marked: number; snapshots: number }> {
   const workingDays = await loadWorkingDays(supabase);
@@ -286,7 +286,7 @@ export type MondayReminderResult = {
 };
 
 export async function runMondayPriorityReminders(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   now = new Date(),
 ): Promise<MondayReminderResult> {
   const clock = zonedClock(now);
@@ -348,7 +348,7 @@ export async function runMondayPriorityReminders(
 }
 
 async function remindDailyUpdate(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   person: StaffContact,
   today: string,
   kind: DailyReminderKind,
@@ -377,7 +377,7 @@ async function remindDailyUpdate(
 }
 
 async function writeWeekSnapshot(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   employeeId: string,
   week: { start: string; end: string },
 ): Promise<boolean> {
@@ -407,7 +407,7 @@ async function writeWeekSnapshot(
 }
 
 async function snapshotAndCarryPrompt(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   person: StaffContact,
   today: string,
   week: { start: string; end: string },
@@ -452,7 +452,7 @@ export type EveningWorkResult = {
 };
 
 export async function runWorkEveningReminders(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   now = new Date(),
 ): Promise<EveningWorkResult> {
   const clock = zonedClock(now);
@@ -516,7 +516,7 @@ export type WeeklyPptReminderResult = {
 };
 
 export async function runWeeklyPptReminders(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   now = new Date(),
 ): Promise<WeeklyPptReminderResult> {
   const clock = zonedClock(now);
@@ -602,7 +602,7 @@ export type WeeklyPptCsoDigestResult = {
 };
 
 export async function runWeeklyPptCsoDigest(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   now = new Date(),
 ): Promise<WeeklyPptCsoDigestResult> {
   const clock = zonedClock(now);

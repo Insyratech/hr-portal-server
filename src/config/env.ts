@@ -7,12 +7,9 @@ export type Env = {
   CORS_ORIGIN: string;
   /** Public web app URL for emails and password-reset links (e.g. https://your-app.vercel.app). */
   PORTAL_PUBLIC_URL: string;
-  SUPABASE_URL: string;
-  SUPABASE_SERVICE_ROLE_KEY: string;
-  SUPABASE_JWT_SECRET: string;
-  /** Signs HR access tokens after login moves to Cloud SQL. */
+  /** Signs HR access tokens. */
   HR_JWT_SECRET: string;
-  /** Shared secret for Supabase Cron → HTTP job routes (`x-cron-secret`). */
+  /** Shared secret for HTTP job routes (`x-cron-secret`). */
   CRON_SECRET: string;
   /** Run work reminder jobs from inside the API process. Disable when an external cron owns them. */
   WORK_CRON_ENABLED: boolean;
@@ -44,8 +41,8 @@ export type Env = {
    * Override only if the bucket is renamed.
    */
   GCS_BUCKET: string;
-  /** HR object storage: supabase (default) or gcs. */
-  HR_STORAGE_DRIVER: 'supabase' | 'gcs';
+  /** HR object storage. GCS is the only supported driver. */
+  HR_STORAGE_DRIVER: 'gcs';
   HR_GCS_BUCKET: string;
   HR_GCS_SERVICE_ACCOUNT_JSON: string;
   HR_GCS_KEY_FILE: string;
@@ -103,8 +100,6 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     bankFeedRaw === 'account_aggregator' || bankFeedRaw === 'manual_api' ? bankFeedRaw : 'none';
   const qmsDriverRaw = (source.QMS_STORAGE_DRIVER ?? 'stub').trim().toLowerCase();
   const qmsDriver: Env['QMS_STORAGE_DRIVER'] = qmsDriverRaw === 'gcs' ? 'gcs' : 'stub';
-  const hrStorageRaw = (source.HR_STORAGE_DRIVER ?? 'supabase').trim().toLowerCase();
-  const hrStorageDriver: Env['HR_STORAGE_DRIVER'] = hrStorageRaw === 'gcs' ? 'gcs' : 'supabase';
 
   return {
     NODE_ENV: source.NODE_ENV ?? 'development',
@@ -112,9 +107,6 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     HOST: readHost(source),
     CORS_ORIGIN: source.CORS_ORIGIN ?? 'http://localhost:3000',
     PORTAL_PUBLIC_URL: source.PORTAL_PUBLIC_URL ?? '',
-    SUPABASE_URL: source.SUPABASE_URL ?? '',
-    SUPABASE_SERVICE_ROLE_KEY: source.SUPABASE_SERVICE_ROLE_KEY ?? '',
-    SUPABASE_JWT_SECRET: source.SUPABASE_JWT_SECRET ?? '',
     HR_JWT_SECRET: source.HR_JWT_SECRET ?? '',
     CRON_SECRET: source.CRON_SECRET ?? '',
     WORK_CRON_ENABLED: readFlag(source.WORK_CRON_ENABLED, true),
@@ -139,7 +131,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     QMS_STORAGE_DRIVER: qmsDriver,
     GCS_BUCKET: (source.GCS_BUCKET ?? '30mg-qms-documents').trim() || '30mg-qms-documents',
     GCS_RUNTIME_SA_JSON: source.GCS_RUNTIME_SA_JSON ?? '',
-    HR_STORAGE_DRIVER: hrStorageDriver,
+    HR_STORAGE_DRIVER: 'gcs',
     HR_GCS_BUCKET: (source.HR_GCS_BUCKET ?? 'mg-hr-documents').trim() || 'mg-hr-documents',
     HR_GCS_SERVICE_ACCOUNT_JSON: source.HR_GCS_SERVICE_ACCOUNT_JSON ?? '',
     HR_GCS_KEY_FILE: source.HR_GCS_KEY_FILE ?? '',
@@ -164,14 +156,6 @@ export function gcsProjectIdFromRuntimeSaJson(runtimeSaJson: string): string | n
   } catch {
     return null;
   }
-}
-
-export function isSupabaseConfigured(env: Env): boolean {
-  return env.SUPABASE_URL.length > 0 && env.SUPABASE_SERVICE_ROLE_KEY.length > 0;
-}
-
-export function isAuthConfigured(env: Env): boolean {
-  return isSupabaseConfigured(env) && env.SUPABASE_JWT_SECRET.length > 0;
 }
 
 export function isHrAuthConfigured(env: Env): boolean {

@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { assertHrDomainOwner } from '../../shared/domain-owners';
 import { AppError } from '../../shared/errors/app-error';
@@ -132,14 +132,14 @@ function mapSummary(row: InvoiceRow): HrInvoiceSummary {
   };
 }
 
-async function signedLogoUrl(supabase: SupabaseClient, path: string | null): Promise<string | null> {
+async function signedLogoUrl(supabase: HrDataClient, path: string | null): Promise<string | null> {
   if (!path) return null;
   const { data, error } = await supabase.storage.from(LOGO_BUCKET).createSignedUrl(path, 60 * 60);
   if (error || !data?.signedUrl) return null;
   return data.signedUrl;
 }
 
-export function createHrInvoiceService(supabase: SupabaseClient) {
+export function createHrInvoiceService(supabase: HrDataClient) {
   return {
     async listClients(actor: RequestUser): Promise<HrInvoiceClient[]> {
       assertHr(actor);
@@ -363,7 +363,7 @@ export function createHrInvoiceService(supabase: SupabaseClient) {
 }
 
 async function resolveClient(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   actor: RequestUser,
   input: CreateHrInvoiceInput,
 ): Promise<{ client: HrInvoiceClient; created: boolean }> {

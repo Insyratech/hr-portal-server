@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -17,7 +17,7 @@ export function leadPriorityReviewHref(employeeId: string): string {
 }
 
 export async function loadLeadProjectIds(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   leadEmployeeId: string,
 ): Promise<string[]> {
   const { data } = await supabase
@@ -28,13 +28,13 @@ export async function loadLeadProjectIds(
   return (data ?? []).map((row) => row.id as string);
 }
 
-export async function isProjectLead(supabase: SupabaseClient, employeeId: string): Promise<boolean> {
+export async function isProjectLead(supabase: HrDataClient, employeeId: string): Promise<boolean> {
   const ids = await loadLeadProjectIds(supabase, employeeId);
   return ids.length > 0;
 }
 
 export async function canViewEmployeeAsPriorityApprover(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   approverEmployeeId: string,
   targetEmployeeId: string,
 ): Promise<boolean> {
@@ -51,7 +51,7 @@ export async function canViewEmployeeAsPriorityApprover(
 
 /** Project lead for a PROJECT line; all member project leads for REGULAR / SKILL. */
 export async function resolvePriorityApproverIds(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   priority: PriorityForApproval,
 ): Promise<string[]> {
   if (priority.project_id) {
@@ -80,7 +80,7 @@ export async function resolvePriorityApproverIds(
 }
 
 export async function canActorApprovePriority(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   actorEmployeeId: string,
   priority: PriorityForApproval,
 ): Promise<boolean> {
@@ -89,7 +89,7 @@ export async function canActorApprovePriority(
 }
 
 export async function assertCanApprovePriority(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   actor: RequestUser,
   priority: PriorityForApproval,
   action = 'review this priority',
@@ -102,7 +102,7 @@ export async function assertCanApprovePriority(
 
 /** True when the employee belongs to at least one active project. */
 export async function employeeHasActiveProjectMembership(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   employeeId: string,
 ): Promise<boolean> {
   const { data } = await supabase
@@ -134,7 +134,7 @@ export function canSkipLeadApproval(
 }
 
 export async function shouldAutoApprovePriorityWithoutLead(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   priority: PriorityForApproval,
 ): Promise<boolean> {
   if (priority.project_id || priority.priority_type === 'PROJECT') {
@@ -148,7 +148,7 @@ export async function shouldAutoApprovePriorityWithoutLead(
 }
 
 export async function assertHasPriorityApprovers(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   priority: PriorityForApproval,
 ): Promise<void> {
   const approvers = await resolvePriorityApproverIds(supabase, priority);
@@ -162,7 +162,7 @@ export async function assertHasPriorityApprovers(
 }
 
 export async function loadStaffContactsByIds(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   employeeIds: string[],
 ): Promise<StaffContact[]> {
   const unique = [...new Set(employeeIds.filter(Boolean))];
@@ -177,7 +177,7 @@ export async function loadStaffContactsByIds(
 type NotifyPayload = Parameters<typeof notifyStaff>[2];
 
 export async function notifyPriorityApprovers(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   priority: PriorityForApproval,
   payload: NotifyPayload,
 ): Promise<void> {
@@ -188,7 +188,7 @@ export async function notifyPriorityApprovers(
 }
 
 export async function collectApproverIdsForPriorities(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   priorities: PriorityForApproval[],
 ): Promise<string[]> {
   const leadIds = new Set<string>();

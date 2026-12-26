@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import { currentPeriod } from '../leave/balance';
@@ -13,7 +13,7 @@ export type CompLeaveType = {
   paid: boolean;
 };
 
-export async function loadCompLeaveType(supabase: SupabaseClient): Promise<CompLeaveType> {
+export async function loadCompLeaveType(supabase: HrDataClient): Promise<CompLeaveType> {
   const { data, error } = await supabase
     .from('leave_types')
     .select('id, code, name, paid')
@@ -30,7 +30,7 @@ export async function loadCompLeaveType(supabase: SupabaseClient): Promise<CompL
   };
 }
 
-export async function loadCompEarnCap(supabase: SupabaseClient): Promise<number> {
+export async function loadCompEarnCap(supabase: HrDataClient): Promise<number> {
   const type = await loadCompLeaveType(supabase);
   try {
     const policy = await loadActivePolicy(supabase, type.id);
@@ -41,7 +41,7 @@ export async function loadCompEarnCap(supabase: SupabaseClient): Promise<number>
 }
 
 export async function ensureCompAllocation(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   employeeId: string,
   period = currentPeriod(),
 ): Promise<{ id: string; available: number; earned: number }> {
@@ -105,7 +105,7 @@ export async function ensureCompAllocation(
 }
 
 export async function creditCompEarned(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: {
     employeeId: string;
     requestId: string;
@@ -138,7 +138,7 @@ export async function creditCompEarned(
 }
 
 export async function consumeCompBalance(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: {
     employeeId: string;
     quantity: number;
@@ -176,7 +176,7 @@ export async function consumeCompBalance(
 }
 
 export async function restoreOriginalLeaveBalance(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: {
     employeeId: string;
     leaveTypeId: string;

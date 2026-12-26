@@ -4,7 +4,7 @@ import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import { ok } from '../../shared/http/ok';
 import { requireAuth } from '../../plugins/permissions';
-import { requireSupabase } from '../leave/support';
+import { requireDb } from '../leave/support';
 import { createWebPushService } from './service';
 import type { WebPushSubscribeInput } from './types';
 
@@ -35,7 +35,7 @@ export async function registerWebPushRoutes(app: FastifyInstance): Promise<void>
       schema: { body: subscribeBody },
     },
     async (request) => {
-      const supabase = requireSupabase(app.supabase);
+      const supabase = requireDb(app.db);
       if (!request.user) {
         throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       }
@@ -58,7 +58,7 @@ export async function registerWebPushRoutes(app: FastifyInstance): Promise<void>
       schema: { body: unsubscribeBody },
     },
     async (request) => {
-      const supabase = requireSupabase(app.supabase);
+      const supabase = requireDb(app.db);
       if (!request.user) {
         throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       }

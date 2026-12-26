@@ -12,7 +12,7 @@ function metaOf(request: { ip: string; headers: { 'user-agent'?: string } }) {
 }
 
 function requireDb(app: FastifyInstance, request: { user?: unknown }) {
-  if (!app.supabase || !request.user) {
+  if (!app.db || !request.user) {
     throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
   }
 }
@@ -186,13 +186,13 @@ export async function registerFinanceProcurementRoutes(app: FastifyInstance): Pr
   // --- Indents ---
   app.get('/api/v1/finance/indents', { preHandler: [requirePermission(...indentPerms)] }, async (request) => {
     requireDb(app, request);
-    return ok(await createProcurementService(app.supabase!).listIndents(request.user!));
+    return ok(await createProcurementService(app.db!).listIndents(request.user!));
   });
 
   app.get('/api/v1/finance/indents/:id', { preHandler: [requirePermission(...indentPerms)] }, async (request) => {
     requireDb(app, request);
     const { id } = request.params as { id: string };
-    return ok(await createProcurementService(app.supabase!).getIndent(request.user!, id));
+    return ok(await createProcurementService(app.db!).getIndent(request.user!, id));
   });
 
   app.post(
@@ -201,7 +201,7 @@ export async function registerFinanceProcurementRoutes(app: FastifyInstance): Pr
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createProcurementService(app.supabase!).createIndent(
+        await createProcurementService(app.db!).createIndent(
           request.user!,
           request.body as {
             purpose: string;
@@ -220,7 +220,7 @@ export async function registerFinanceProcurementRoutes(app: FastifyInstance): Pr
       requireDb(app, request);
       const { id } = request.params as { id: string };
       return ok(
-        await createProcurementService(app.supabase!).updateIndent(
+        await createProcurementService(app.db!).updateIndent(
           request.user!,
           id,
           request.body as Record<string, unknown>,
@@ -233,7 +233,7 @@ export async function registerFinanceProcurementRoutes(app: FastifyInstance): Pr
   app.post('/api/v1/finance/indents/:id/submit', { preHandler: [requirePermission(...indentPerms)] }, async (request) => {
     requireDb(app, request);
     const { id } = request.params as { id: string };
-    return ok(await createProcurementService(app.supabase!).submitIndent(request.user!, id, metaOf(request)));
+    return ok(await createProcurementService(app.db!).submitIndent(request.user!, id, metaOf(request)));
   });
 
   app.post(
@@ -243,7 +243,7 @@ export async function registerFinanceProcurementRoutes(app: FastifyInstance): Pr
       requireDb(app, request);
       const { id } = request.params as { id: string };
       return ok(
-        await createProcurementService(app.supabase!).decideIndent(
+        await createProcurementService(app.db!).decideIndent(
           request.user!,
           id,
           request.body as { decision: 'approve' | 'reject'; comment?: string },
@@ -256,13 +256,13 @@ export async function registerFinanceProcurementRoutes(app: FastifyInstance): Pr
   // --- RFQs ---
   app.get('/api/v1/finance/rfqs', { preHandler: [requirePermission(...purchaseViewPerms)] }, async (request) => {
     requireDb(app, request);
-    return ok(await createProcurementService(app.supabase!).listRfqs(request.user!));
+    return ok(await createProcurementService(app.db!).listRfqs(request.user!));
   });
 
   app.get('/api/v1/finance/rfqs/:id', { preHandler: [requirePermission(...purchaseViewPerms)] }, async (request) => {
     requireDb(app, request);
     const { id } = request.params as { id: string };
-    return ok(await createProcurementService(app.supabase!).getRfq(request.user!, id));
+    return ok(await createProcurementService(app.db!).getRfq(request.user!, id));
   });
 
   app.post(
@@ -271,7 +271,7 @@ export async function registerFinanceProcurementRoutes(app: FastifyInstance): Pr
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createProcurementService(app.supabase!).createRfqFromIndent(
+        await createProcurementService(app.db!).createRfqFromIndent(
           request.user!,
           request.body as { indentId: string; vendorIds: string[] },
           metaOf(request),
@@ -286,7 +286,7 @@ export async function registerFinanceProcurementRoutes(app: FastifyInstance): Pr
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createProcurementService(app.supabase!).closeRfq(request.user!, id, metaOf(request)));
+      return ok(await createProcurementService(app.db!).closeRfq(request.user!, id, metaOf(request)));
     },
   );
 
@@ -297,7 +297,7 @@ export async function registerFinanceProcurementRoutes(app: FastifyInstance): Pr
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createProcurementService(app.supabase!).listQuotesForRfq(request.user!, id));
+      return ok(await createProcurementService(app.db!).listQuotesForRfq(request.user!, id));
     },
   );
 
@@ -312,7 +312,7 @@ export async function registerFinanceProcurementRoutes(app: FastifyInstance): Pr
         lines: { description: string; quantity: number; rate: number; taxPercent: number }[];
       };
       return ok(
-        await createProcurementService(app.supabase!).createVendorQuote(
+        await createProcurementService(app.db!).createVendorQuote(
           request.user!,
           { ...body, rfqId: id },
           metaOf(request),
@@ -327,7 +327,7 @@ export async function registerFinanceProcurementRoutes(app: FastifyInstance): Pr
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createProcurementService(app.supabase!).selectVendorQuote(request.user!, id, metaOf(request)));
+      return ok(await createProcurementService(app.db!).selectVendorQuote(request.user!, id, metaOf(request)));
     },
   );
 
@@ -337,7 +337,7 @@ export async function registerFinanceProcurementRoutes(app: FastifyInstance): Pr
     { preHandler: [requirePermission(...purchaseViewPerms)] },
     async (request) => {
       requireDb(app, request);
-      return ok(await createProcurementService(app.supabase!).listPurchaseOrders(request.user!));
+      return ok(await createProcurementService(app.db!).listPurchaseOrders(request.user!));
     },
   );
 
@@ -347,7 +347,7 @@ export async function registerFinanceProcurementRoutes(app: FastifyInstance): Pr
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createProcurementService(app.supabase!).getPurchaseOrder(request.user!, id));
+      return ok(await createProcurementService(app.db!).getPurchaseOrder(request.user!, id));
     },
   );
 
@@ -357,7 +357,7 @@ export async function registerFinanceProcurementRoutes(app: FastifyInstance): Pr
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createProcurementService(app.supabase!).getPurchaseOrderPrint(request.user!, id));
+      return ok(await createProcurementService(app.db!).getPurchaseOrderPrint(request.user!, id));
     },
   );
 
@@ -367,7 +367,7 @@ export async function registerFinanceProcurementRoutes(app: FastifyInstance): Pr
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createProcurementService(app.supabase!).createPurchaseOrder(
+        await createProcurementService(app.db!).createPurchaseOrder(
           request.user!,
           request.body as {
             vendorId: string;
@@ -385,7 +385,7 @@ export async function registerFinanceProcurementRoutes(app: FastifyInstance): Pr
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createProcurementService(app.supabase!).createPurchaseOrderFromQuote(
+        await createProcurementService(app.db!).createPurchaseOrderFromQuote(
           request.user!,
           request.body as { quoteId: string },
           metaOf(request),
@@ -400,7 +400,7 @@ export async function registerFinanceProcurementRoutes(app: FastifyInstance): Pr
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createProcurementService(app.supabase!).approvePurchaseOrder(request.user!, id, metaOf(request)));
+      return ok(await createProcurementService(app.db!).approvePurchaseOrder(request.user!, id, metaOf(request)));
     },
   );
 
@@ -410,20 +410,20 @@ export async function registerFinanceProcurementRoutes(app: FastifyInstance): Pr
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createProcurementService(app.supabase!).issuePurchaseOrder(request.user!, id, metaOf(request)));
+      return ok(await createProcurementService(app.db!).issuePurchaseOrder(request.user!, id, metaOf(request)));
     },
   );
 
   // --- Receipts ---
   app.get('/api/v1/finance/receipts', { preHandler: [requirePermission(...purchaseViewPerms)] }, async (request) => {
     requireDb(app, request);
-    return ok(await createProcurementService(app.supabase!).listReceipts(request.user!));
+    return ok(await createProcurementService(app.db!).listReceipts(request.user!));
   });
 
   app.get('/api/v1/finance/receipts/:id', { preHandler: [requirePermission(...purchaseViewPerms)] }, async (request) => {
     requireDb(app, request);
     const { id } = request.params as { id: string };
-    return ok(await createProcurementService(app.supabase!).getReceipt(request.user!, id));
+    return ok(await createProcurementService(app.db!).getReceipt(request.user!, id));
   });
 
   app.post(
@@ -432,7 +432,7 @@ export async function registerFinanceProcurementRoutes(app: FastifyInstance): Pr
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createProcurementService(app.supabase!).createReceipt(
+        await createProcurementService(app.db!).createReceipt(
           request.user!,
           request.body as {
             purchaseOrderId: string;
@@ -450,20 +450,20 @@ export async function registerFinanceProcurementRoutes(app: FastifyInstance): Pr
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createProcurementService(app.supabase!).postReceipt(request.user!, id, metaOf(request)));
+      return ok(await createProcurementService(app.db!).postReceipt(request.user!, id, metaOf(request)));
     },
   );
 
   // --- Bills ---
   app.get('/api/v1/finance/bills', { preHandler: [requirePermission(...purchaseViewPerms)] }, async (request) => {
     requireDb(app, request);
-    return ok(await createProcurementService(app.supabase!).listBills(request.user!));
+    return ok(await createProcurementService(app.db!).listBills(request.user!));
   });
 
   app.get('/api/v1/finance/bills/:id', { preHandler: [requirePermission(...purchaseViewPerms)] }, async (request) => {
     requireDb(app, request);
     const { id } = request.params as { id: string };
-    return ok(await createProcurementService(app.supabase!).getBill(request.user!, id));
+    return ok(await createProcurementService(app.db!).getBill(request.user!, id));
   });
 
   app.post(
@@ -472,7 +472,7 @@ export async function registerFinanceProcurementRoutes(app: FastifyInstance): Pr
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createProcurementService(app.supabase!).createBillFromPurchaseOrder(
+        await createProcurementService(app.db!).createBillFromPurchaseOrder(
           request.user!,
           request.body as { purchaseOrderId: string },
           metaOf(request),
@@ -487,20 +487,20 @@ export async function registerFinanceProcurementRoutes(app: FastifyInstance): Pr
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createProcurementService(app.supabase!).postBill(request.user!, id, metaOf(request)));
+      return ok(await createProcurementService(app.db!).postBill(request.user!, id, metaOf(request)));
     },
   );
 
   // --- Payments ---
   app.get('/api/v1/finance/payments', { preHandler: [requirePermission(...purchaseViewPerms)] }, async (request) => {
     requireDb(app, request);
-    return ok(await createProcurementService(app.supabase!).listPayments(request.user!));
+    return ok(await createProcurementService(app.db!).listPayments(request.user!));
   });
 
   app.get('/api/v1/finance/payments/:id', { preHandler: [requirePermission(...purchaseViewPerms)] }, async (request) => {
     requireDb(app, request);
     const { id } = request.params as { id: string };
-    return ok(await createProcurementService(app.supabase!).getPayment(request.user!, id));
+    return ok(await createProcurementService(app.db!).getPayment(request.user!, id));
   });
 
   app.post(
@@ -509,7 +509,7 @@ export async function registerFinanceProcurementRoutes(app: FastifyInstance): Pr
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createProcurementService(app.supabase!).createPayment(
+        await createProcurementService(app.db!).createPayment(
           request.user!,
           request.body as {
             vendorId: string;
@@ -528,7 +528,7 @@ export async function registerFinanceProcurementRoutes(app: FastifyInstance): Pr
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createProcurementService(app.supabase!).postPayment(request.user!, id, metaOf(request)));
+      return ok(await createProcurementService(app.db!).postPayment(request.user!, id, metaOf(request)));
     },
   );
 
@@ -538,7 +538,7 @@ export async function registerFinanceProcurementRoutes(app: FastifyInstance): Pr
     { preHandler: [requirePermission(...purchaseViewPerms)] },
     async (request) => {
       requireDb(app, request);
-      return ok(await createProcurementService(app.supabase!).listCredits(request.user!));
+      return ok(await createProcurementService(app.db!).listCredits(request.user!));
     },
   );
 
@@ -548,7 +548,7 @@ export async function registerFinanceProcurementRoutes(app: FastifyInstance): Pr
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createProcurementService(app.supabase!).getCredit(request.user!, id));
+      return ok(await createProcurementService(app.db!).getCredit(request.user!, id));
     },
   );
 
@@ -558,7 +558,7 @@ export async function registerFinanceProcurementRoutes(app: FastifyInstance): Pr
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createProcurementService(app.supabase!).createCredit(
+        await createProcurementService(app.db!).createCredit(
           request.user!,
           request.body as {
             vendorId: string;
@@ -576,7 +576,7 @@ export async function registerFinanceProcurementRoutes(app: FastifyInstance): Pr
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createProcurementService(app.supabase!).postCredit(request.user!, id, metaOf(request)));
+      return ok(await createProcurementService(app.db!).postCredit(request.user!, id, metaOf(request)));
     },
   );
 }

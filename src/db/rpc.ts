@@ -4,9 +4,10 @@ import { quoteIdent } from './identifiers';
 import { query } from './pool';
 
 type RpcResult = {
-  data: unknown;
+  data: any;
   error: QueryError | null;
 };
+
 
 const functionCache = new Map<string, { args: string[]; result: string }>();
 

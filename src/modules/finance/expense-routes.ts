@@ -12,7 +12,7 @@ function metaOf(request: { ip: string; headers: { 'user-agent'?: string } }) {
 }
 
 function requireDb(app: FastifyInstance, request: { user?: unknown }) {
-  if (!app.supabase || !request.user) {
+  if (!app.db || !request.user) {
     throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
   }
 }
@@ -122,20 +122,20 @@ export async function registerFinanceExpenseRoutes(app: FastifyInstance): Promis
     { preHandler: [requirePermission(...categoryPerms)] },
     async (request) => {
       requireDb(app, request);
-      return ok(await createExpenseService(app.supabase!).listCategories(request.user!));
+      return ok(await createExpenseService(app.db!).listCategories(request.user!));
     },
   );
 
   // --- Direct expenses ---
   app.get('/api/v1/finance/expenses', { preHandler: [requirePermission(...expenseViewPerms)] }, async (request) => {
     requireDb(app, request);
-    return ok(await createExpenseService(app.supabase!).listExpenses(request.user!));
+    return ok(await createExpenseService(app.db!).listExpenses(request.user!));
   });
 
   app.get('/api/v1/finance/expenses/:id', { preHandler: [requirePermission(...expenseViewPerms)] }, async (request) => {
     requireDb(app, request);
     const { id } = request.params as { id: string };
-    return ok(await createExpenseService(app.supabase!).getExpense(request.user!, id));
+    return ok(await createExpenseService(app.db!).getExpense(request.user!, id));
   });
 
   app.post(
@@ -144,7 +144,7 @@ export async function registerFinanceExpenseRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createExpenseService(app.supabase!).createExpense(
+        await createExpenseService(app.db!).createExpense(
           request.user!,
           request.body as {
             expenseDate?: string;
@@ -173,7 +173,7 @@ export async function registerFinanceExpenseRoutes(app: FastifyInstance): Promis
       requireDb(app, request);
       const { id } = request.params as { id: string };
       return ok(
-        await createExpenseService(app.supabase!).updateExpense(
+        await createExpenseService(app.db!).updateExpense(
           request.user!,
           id,
           request.body as {
@@ -202,20 +202,20 @@ export async function registerFinanceExpenseRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createExpenseService(app.supabase!).postExpense(request.user!, id, metaOf(request)));
+      return ok(await createExpenseService(app.db!).postExpense(request.user!, id, metaOf(request)));
     },
   );
 
   // --- Claims ---
   app.get('/api/v1/finance/expense-claims', { preHandler: [requirePermission(...claimPerms)] }, async (request) => {
     requireDb(app, request);
-    return ok(await createExpenseService(app.supabase!).listClaims(request.user!));
+    return ok(await createExpenseService(app.db!).listClaims(request.user!));
   });
 
   app.get('/api/v1/finance/expense-claims/:id', { preHandler: [requirePermission(...claimPerms)] }, async (request) => {
     requireDb(app, request);
     const { id } = request.params as { id: string };
-    return ok(await createExpenseService(app.supabase!).getClaim(request.user!, id));
+    return ok(await createExpenseService(app.db!).getClaim(request.user!, id));
   });
 
   app.post(
@@ -224,7 +224,7 @@ export async function registerFinanceExpenseRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createExpenseService(app.supabase!).createClaim(
+        await createExpenseService(app.db!).createClaim(
           request.user!,
           request.body as {
             categoryId?: string | null;
@@ -250,7 +250,7 @@ export async function registerFinanceExpenseRoutes(app: FastifyInstance): Promis
       requireDb(app, request);
       const { id } = request.params as { id: string };
       return ok(
-        await createExpenseService(app.supabase!).updateClaim(
+        await createExpenseService(app.db!).updateClaim(
           request.user!,
           id,
           request.body as {
@@ -276,7 +276,7 @@ export async function registerFinanceExpenseRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createExpenseService(app.supabase!).submitClaim(request.user!, id, metaOf(request)));
+      return ok(await createExpenseService(app.db!).submitClaim(request.user!, id, metaOf(request)));
     },
   );
 
@@ -290,7 +290,7 @@ export async function registerFinanceExpenseRoutes(app: FastifyInstance): Promis
       requireDb(app, request);
       const { id } = request.params as { id: string };
       const body = request.body as { decision: 'approve' | 'reject'; comment?: string };
-      return ok(await createExpenseService(app.supabase!).decideClaim(request.user!, id, body, metaOf(request)));
+      return ok(await createExpenseService(app.db!).decideClaim(request.user!, id, body, metaOf(request)));
     },
   );
 
@@ -300,7 +300,7 @@ export async function registerFinanceExpenseRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createExpenseService(app.supabase!).cancelClaim(request.user!, id, metaOf(request)));
+      return ok(await createExpenseService(app.db!).cancelClaim(request.user!, id, metaOf(request)));
     },
   );
 
@@ -310,7 +310,7 @@ export async function registerFinanceExpenseRoutes(app: FastifyInstance): Promis
     { preHandler: [requirePermission(...expenseViewPerms)] },
     async (request) => {
       requireDb(app, request);
-      return ok(await createExpenseService(app.supabase!).listReimbursements(request.user!));
+      return ok(await createExpenseService(app.db!).listReimbursements(request.user!));
     },
   );
 
@@ -320,7 +320,7 @@ export async function registerFinanceExpenseRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createExpenseService(app.supabase!).getReimbursement(request.user!, id));
+      return ok(await createExpenseService(app.db!).getReimbursement(request.user!, id));
     },
   );
 
@@ -333,7 +333,7 @@ export async function registerFinanceExpenseRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createExpenseService(app.supabase!).createReimbursement(
+        await createExpenseService(app.db!).createReimbursement(
           request.user!,
           request.body as {
             employeeId: string;
@@ -357,7 +357,7 @@ export async function registerFinanceExpenseRoutes(app: FastifyInstance): Promis
     async (request) => {
       requireDb(app, request);
       const { id } = request.params as { id: string };
-      return ok(await createExpenseService(app.supabase!).postReimbursement(request.user!, id, metaOf(request)));
+      return ok(await createExpenseService(app.db!).postReimbursement(request.user!, id, metaOf(request)));
     },
   );
 }

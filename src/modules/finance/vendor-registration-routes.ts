@@ -12,7 +12,7 @@ function metaOf(request: { ip: string; headers: { 'user-agent'?: string } }) {
 }
 
 function requireDb(app: FastifyInstance, request: { user?: unknown }) {
-  if (!app.supabase || !request.user) {
+  if (!app.db || !request.user) {
     throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
   }
 }
@@ -226,7 +226,7 @@ const partyPerms = [PERMISSIONS.FINANCE_PARTIES_MANAGE] as const;
 const orgOrPartyPerms = [PERMISSIONS.FINANCE_ORG_MANAGE, PERMISSIONS.FINANCE_PARTIES_MANAGE] as const;
 
 export async function registerFinanceVendorRegistrationRoutes(app: FastifyInstance): Promise<void> {
-  const svc = () => createVendorRegistrationService(app.supabase!);
+  const svc = () => createVendorRegistrationService(app.db!);
 
   app.get(
     '/api/v1/finance/org/gst-profiles',

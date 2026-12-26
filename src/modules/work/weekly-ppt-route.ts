@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { ROLE_CODES } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
@@ -23,7 +23,7 @@ export type RouteWeeklyPptToGmInput = {
  * JC PPTs use their own direct-to-GM path in jc-ppts.ts.
  */
 export async function routeWeeklyPptToGm(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: RouteWeeklyPptToGmInput,
 ): Promise<{ shareId: string; newlyAdded: boolean }> {
   const { data: existingShares, error: findError } = await supabase
@@ -119,7 +119,7 @@ export async function routeWeeklyPptToGm(
  * Ensure every submitted weekly PPT for a week is in the GM direct package (backfill / sync).
  */
 export async function syncWeekWeeklyPptsToGm(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: { weekStart: string; weekEnd: string; actorEmployeeId: string },
 ): Promise<{ shareId: string; added: number; total: number }> {
   const { data: updates, error } = await supabase

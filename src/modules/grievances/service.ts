@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../shared/constants/permissions';
 import { isHrDomainOwner } from '../../shared/domain-owners';
@@ -35,7 +35,7 @@ function canSkip(user: RequestUser): boolean {
 }
 
 async function notifyUser(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: { userId: string; title: string; message: string; referenceId: string },
 ): Promise<void> {
   await supabase.from('notifications').insert({
@@ -49,7 +49,7 @@ async function notifyUser(
 }
 
 async function notifyManagers(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: { title: string; message: string; referenceId: string },
 ): Promise<void> {
   const staff = await loadApproverStaff(supabase);
@@ -75,7 +75,7 @@ function reviewPathForRoles(roles: string[], grievanceId: string): string {
   return `/grievance?id=${grievanceId}`;
 }
 
-async function roleCodesForEmployee(supabase: SupabaseClient, employeeId: string): Promise<string[]> {
+async function roleCodesForEmployee(supabase: HrDataClient, employeeId: string): Promise<string[]> {
   const { data } = await supabase.from('employee_roles').select('roles ( code )').eq('employee_id', employeeId);
   const codes: string[] = [];
   for (const row of data ?? []) {
@@ -86,7 +86,7 @@ async function roleCodesForEmployee(supabase: SupabaseClient, employeeId: string
 }
 
 async function notifyEmployee(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   employeeId: string,
   input: { title: string; message: string; referenceId: string; cta: string },
 ): Promise<void> {
@@ -109,7 +109,7 @@ async function notifyEmployee(
   });
 }
 
-async function assignedGrievanceIds(supabase: SupabaseClient, employeeId: string): Promise<string[]> {
+async function assignedGrievanceIds(supabase: HrDataClient, employeeId: string): Promise<string[]> {
   const { data, error } = await supabase
     .from('grievance_assignments')
     .select('grievance_id')
@@ -122,7 +122,7 @@ async function assignedGrievanceIds(supabase: SupabaseClient, employeeId: string
 }
 
 async function isActiveAssignee(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   grievanceId: string,
   employeeId: string,
 ): Promise<boolean> {
@@ -140,7 +140,7 @@ export type GrievanceListScope = 'mine' | 'assigned' | 'queue';
 
 type ListOptions = { status?: string; scope?: GrievanceListScope };
 
-export function createGrievanceService(supabase: SupabaseClient) {
+export function createGrievanceService(supabase: HrDataClient) {
   return {
     async list(actor: RequestUser, options: ListOptions = {}) {
       const manage = canManage(actor);

@@ -5,7 +5,7 @@ import { PERMISSIONS } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
 import { ok } from '../../shared/http/ok';
 import { requirePermission } from '../../plugins/permissions';
-import { requireSupabase } from '../leave/support';
+import { requireDb } from '../leave/support';
 import { createWorkBoardService } from './admin-board';
 import { createWorkAnalyticsService } from './analytics';
 import { createDailyWorkService } from './daily';
@@ -64,7 +64,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { date } = request.params as { date: string };
       const query = request.query as { employeeId?: string };
-      return ok(await createDailyWorkService(requireSupabase(app.supabase)).getDay(request.user, date, query.employeeId));
+      return ok(await createDailyWorkService(requireDb(app.db)).getDay(request.user, date, query.employeeId));
     },
   );
 
@@ -104,7 +104,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
         blocker?: { category: string; description: string } | null;
         tomorrow?: string;
       };
-      return ok(await createDailyWorkService(requireSupabase(app.supabase)).submitDay(request.user, date, body));
+      return ok(await createDailyWorkService(requireDb(app.db)).submitDay(request.user, date, body));
     },
   );
 
@@ -115,7 +115,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const query = request.query as { month?: string; employeeId?: string };
       const month = query.month && /^\d{4}-\d{2}$/.test(query.month) ? query.month : new Date().toISOString().slice(0, 7);
-      return ok(await createDailyWorkService(requireSupabase(app.supabase)).getHistory(request.user, month, query.employeeId));
+      return ok(await createDailyWorkService(requireDb(app.db)).getHistory(request.user, month, query.employeeId));
     },
   );
 
@@ -125,7 +125,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const query = request.query as { employeeId?: string };
-      return ok(await createWorkOverviewService(requireSupabase(app.supabase)).getOverview(request.user, query.employeeId));
+      return ok(await createWorkOverviewService(requireDb(app.db)).getOverview(request.user, query.employeeId));
     },
   );
 
@@ -144,7 +144,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
         category?: string;
         projectId?: string;
       };
-      return ok(await createWorkBoardService(requireSupabase(app.supabase)).getBoard(request.user, query));
+      return ok(await createWorkBoardService(requireDb(app.db)).getBoard(request.user, query));
     },
   );
 
@@ -155,7 +155,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const query = request.query as { date?: string };
       return ok(
-        await createWorkBoardService(requireSupabase(app.supabase)).getPrioritiesQueue(request.user, query),
+        await createWorkBoardService(requireDb(app.db)).getPrioritiesQueue(request.user, query),
       );
     },
   );
@@ -167,7 +167,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const query = request.query as { date?: string };
       return ok(
-        await createWorkBoardService(requireSupabase(app.supabase)).getApprovedPriorities(request.user, query),
+        await createWorkBoardService(requireDb(app.db)).getApprovedPriorities(request.user, query),
       );
     },
   );
@@ -179,7 +179,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const query = request.query as { date?: string };
       return ok(
-        await createWorkBoardService(requireSupabase(app.supabase)).getLeadPrioritiesQueue(request.user, query),
+        await createWorkBoardService(requireDb(app.db)).getLeadPrioritiesQueue(request.user, query),
       );
     },
   );
@@ -191,7 +191,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const query = request.query as { date?: string };
       return ok(
-        await createWorkBoardService(requireSupabase(app.supabase)).getLeadApprovedPriorities(request.user, query),
+        await createWorkBoardService(requireDb(app.db)).getLeadApprovedPriorities(request.user, query),
       );
     },
   );
@@ -210,7 +210,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       };
       const months = query.months && /^\d+$/.test(query.months) ? Number(query.months) : undefined;
       return ok(
-        await createWorkAnalyticsService(requireSupabase(app.supabase)).getAnalytics(request.user, {
+        await createWorkAnalyticsService(requireDb(app.db)).getAnalytics(request.user, {
           from: query.from,
           to: query.to,
           months,
@@ -226,7 +226,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
     { preHandler: [requirePermission(PERMISSIONS.WORK_VIEW, PERMISSIONS.WORK_ASSIGN)] },
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
-      return ok(await createMonthlyWorkReportService(requireSupabase(app.supabase)).listPeople(request.user));
+      return ok(await createMonthlyWorkReportService(requireDb(app.db)).listPeople(request.user));
     },
   );
 
@@ -238,7 +238,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       const query = request.query as { months?: string };
       const monthsBack = query.months && /^\d+$/.test(query.months) ? Number(query.months) : 12;
       return ok(
-        await createMonthlyWorkReportService(requireSupabase(app.supabase)).listPeriods(request.user, monthsBack),
+        await createMonthlyWorkReportService(requireDb(app.db)).listPeriods(request.user, monthsBack),
       );
     },
   );
@@ -253,7 +253,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
         throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'employeeId and month are required.', 400);
       }
       return ok(
-        await createMonthlyWorkReportService(requireSupabase(app.supabase)).getDetail(
+        await createMonthlyWorkReportService(requireDb(app.db)).getDetail(
           request.user,
           query.employeeId,
           query.month,
@@ -267,7 +267,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
     { preHandler: [requirePermission(PERMISSIONS.WORK_SETTINGS)] },
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
-      return ok(await createWorkSettingsService(requireSupabase(app.supabase)).getSettings(request.user));
+      return ok(await createWorkSettingsService(requireDb(app.db)).getSettings(request.user));
     },
   );
 
@@ -301,7 +301,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
         legalHold?: boolean;
       };
       return ok(
-        await createWorkSettingsService(requireSupabase(app.supabase)).updateSettings(request.user, body, metaOf(request)),
+        await createWorkSettingsService(requireDb(app.db)).updateSettings(request.user, body, metaOf(request)),
       );
     },
   );
@@ -321,7 +321,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const body = request.body as { employeeId: string; type: string; comment: string };
-      return ok(await createWorkService(requireSupabase(app.supabase)).createFeedback(request.user, body, metaOf(request)));
+      return ok(await createWorkService(requireDb(app.db)).createFeedback(request.user, body, metaOf(request)));
     },
   );
 
@@ -331,7 +331,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const query = request.query as { employeeId?: string; date?: string };
-      return ok(await createWorkService(requireSupabase(app.supabase)).getWeek(request.user, query));
+      return ok(await createWorkService(requireDb(app.db)).getWeek(request.user, query));
     },
   );
 
@@ -344,7 +344,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
     },
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
-      return ok(await createLeadDeskService(requireSupabase(app.supabase)).listLeadProjects(request.user));
+      return ok(await createLeadDeskService(requireDb(app.db)).listLeadProjects(request.user));
     },
   );
 
@@ -363,7 +363,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       const { id } = request.params as { id: string };
       const query = request.query as { date?: string };
       return ok(
-        await createLeadDeskService(requireSupabase(app.supabase)).getLeadProjectDesk(
+        await createLeadDeskService(requireDb(app.db)).getLeadProjectDesk(
           request.user,
           id,
           query.date,
@@ -382,7 +382,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const query = request.query as { date?: string; from?: string; to?: string; projectId?: string };
-      return ok(await createLeadDeskService(requireSupabase(app.supabase)).listLeadDailyWork(request.user, query));
+      return ok(await createLeadDeskService(requireDb(app.db)).listLeadDailyWork(request.user, query));
     },
   );
 
@@ -395,7 +395,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
     },
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
-      return ok(await createLeadPermissionsService(requireSupabase(app.supabase)).board(request.user));
+      return ok(await createLeadPermissionsService(requireDb(app.db)).board(request.user));
     },
   );
 
@@ -412,7 +412,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { id } = request.params as { id: string };
-      return ok(await createProjectUpdatesService(requireSupabase(app.supabase)).list(request.user, id));
+      return ok(await createProjectUpdatesService(requireDb(app.db)).list(request.user, id));
     },
   );
 
@@ -441,7 +441,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       const { id } = request.params as { id: string };
       const body = request.body as { body: string; topic?: string };
       return ok(
-        await createProjectUpdatesService(requireSupabase(app.supabase)).create(
+        await createProjectUpdatesService(requireDb(app.db)).create(
           request.user,
           id,
           body,
@@ -456,7 +456,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
     { preHandler: [requirePermission(PERMISSIONS.WORK_OWN)] },
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
-      return ok(await createWorkService(requireSupabase(app.supabase)).listMyProjects(request.user));
+      return ok(await createWorkService(requireDb(app.db)).listMyProjects(request.user));
     },
   );
 
@@ -465,7 +465,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
     { preHandler: [requirePermission(PERMISSIONS.WORK_OWN, PERMISSIONS.PROJECTS_MANAGE)] },
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
-      return ok(await createWorkService(requireSupabase(app.supabase)).listProjects(request.user));
+      return ok(await createWorkService(requireDb(app.db)).listProjects(request.user));
     },
   );
 
@@ -490,7 +490,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
         leadEmployeeId: string;
         employeeIds?: string[];
       };
-      return ok(await createWorkService(requireSupabase(app.supabase)).createProject(request.user, body, metaOf(request)));
+      return ok(await createWorkService(requireDb(app.db)).createProject(request.user, body, metaOf(request)));
     },
   );
 
@@ -510,7 +510,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { id } = request.params as { id: string };
-      return ok(await createWorkService(requireSupabase(app.supabase)).getProjectMembers(request.user, id));
+      return ok(await createWorkService(requireDb(app.db)).getProjectMembers(request.user, id));
     },
   );
 
@@ -531,7 +531,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       const { id } = request.params as { id: string };
       const body = request.body as { employeeIds: string[]; leadEmployeeId: string };
       return ok(
-        await createWorkService(requireSupabase(app.supabase)).setProjectMembers(
+        await createWorkService(requireDb(app.db)).setProjectMembers(
           request.user,
           id,
           body,
@@ -557,7 +557,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       const { id } = request.params as { id: string };
       const body = request.body as { status: 'active' | 'inactive' };
       return ok(
-        await createWorkService(requireSupabase(app.supabase)).setProjectStatus(
+        await createWorkService(requireDb(app.db)).setProjectStatus(
           request.user,
           id,
           body.status,
@@ -581,7 +581,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       const { id } = request.params as { id: string };
       const { employeeId } = request.body as { employeeId: string };
       return ok(
-        await createWorkService(requireSupabase(app.supabase)).addProjectMember(request.user, id, employeeId, metaOf(request)),
+        await createWorkService(requireDb(app.db)).addProjectMember(request.user, id, employeeId, metaOf(request)),
       );
     },
   );
@@ -595,7 +595,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { employeeId } = request.params as { employeeId: string };
-      return ok(await createWorkService(requireSupabase(app.supabase)).listEmployeeProjects(request.user, employeeId));
+      return ok(await createWorkService(requireDb(app.db)).listEmployeeProjects(request.user, employeeId));
     },
   );
 
@@ -613,7 +613,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       const { employeeId } = request.params as { employeeId: string };
       const { projectIds } = request.body as { projectIds: string[] };
       return ok(
-        await createWorkService(requireSupabase(app.supabase)).setEmployeeProjects(
+        await createWorkService(requireDb(app.db)).setEmployeeProjects(
           request.user,
           employeeId,
           projectIds,
@@ -641,7 +641,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
         successCriteria?: string;
         level: string;
       };
-      return ok(await createWorkService(requireSupabase(app.supabase)).createPriority(request.user, body, metaOf(request)));
+      return ok(await createWorkService(requireDb(app.db)).createPriority(request.user, body, metaOf(request)));
     },
   );
 
@@ -660,7 +660,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
         status?: string;
         incompleteReason?: string | null;
       };
-      return ok(await createWorkService(requireSupabase(app.supabase)).updatePriority(request.user, id, body, metaOf(request)));
+      return ok(await createWorkService(requireDb(app.db)).updatePriority(request.user, id, body, metaOf(request)));
     },
   );
 
@@ -674,7 +674,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { id } = request.params as { id: string };
       return ok(
-        await createWorkService(requireSupabase(app.supabase)).submitPriorityForApproval(
+        await createWorkService(requireDb(app.db)).submitPriorityForApproval(
           request.user,
           id,
           metaOf(request),
@@ -689,7 +689,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       return ok(
-        await createWorkService(requireSupabase(app.supabase)).submitAllPendingPriorities(
+        await createWorkService(requireDb(app.db)).submitAllPendingPriorities(
           request.user,
           metaOf(request),
         ),
@@ -712,7 +712,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const body = request.body as { employeeId: string; date?: string };
       return ok(
-        await createWorkService(requireSupabase(app.supabase)).approveAllSubmittedPriorities(
+        await createWorkService(requireDb(app.db)).approveAllSubmittedPriorities(
           request.user,
           body,
           metaOf(request),
@@ -731,7 +731,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { id } = request.params as { id: string };
       return ok(
-        await createWorkService(requireSupabase(app.supabase)).approvePriority(request.user, id, metaOf(request)),
+        await createWorkService(requireDb(app.db)).approvePriority(request.user, id, metaOf(request)),
       );
     },
   );
@@ -750,7 +750,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       const { id } = request.params as { id: string };
       const { comment } = request.body as { comment: string };
       return ok(
-        await createWorkService(requireSupabase(app.supabase)).requestPriorityResubmit(
+        await createWorkService(requireDb(app.db)).requestPriorityResubmit(
           request.user,
           id,
           comment,
@@ -774,7 +774,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       const { id } = request.params as { id: string };
       const body = (request.body ?? {}) as { incompleteReason?: string | null };
       return ok(
-        await createWorkService(requireSupabase(app.supabase)).carryForward(
+        await createWorkService(requireDb(app.db)).carryForward(
           request.user,
           id,
           body.incompleteReason ?? null,
@@ -786,7 +786,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
 
   app.get('/api/v1/work/weekly-updates', { preHandler: [requirePermission(PERMISSIONS.WORK_OWN)] }, async (request) => {
     if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
-    return ok(await createWeeklyUpdatesService(requireSupabase(app.supabase)).getBoard(request.user));
+    return ok(await createWeeklyUpdatesService(requireDb(app.db)).getBoard(request.user));
   });
 
   app.get(
@@ -796,7 +796,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const query = request.query as { weekStart?: string };
       return ok(
-        await createWeeklyPptDeskService(requireSupabase(app.supabase)).getAdminBoard(
+        await createWeeklyPptDeskService(requireDb(app.db)).getAdminBoard(
           request.user,
           query.weekStart,
         ),
@@ -809,7 +809,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
     { preHandler: [requirePermission(PERMISSIONS.WORK_VIEW)] },
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
-      return ok(await createWeeklyPptDeskService(requireSupabase(app.supabase)).listGmShares(request.user));
+      return ok(await createWeeklyPptDeskService(requireDb(app.db)).listGmShares(request.user));
     },
   );
 
@@ -823,7 +823,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { shareId } = request.params as { shareId: string };
       return ok(
-        await createWeeklyPptDeskService(requireSupabase(app.supabase)).gmDeleteAllInShare(
+        await createWeeklyPptDeskService(requireDb(app.db)).gmDeleteAllInShare(
           request.user,
           shareId,
           metaOf(request),
@@ -844,7 +844,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const body = (request.body ?? {}) as { weekStart?: string };
       return ok(
-        await createWeeklyPptDeskService(requireSupabase(app.supabase)).shareWeekToGm(
+        await createWeeklyPptDeskService(requireDb(app.db)).shareWeekToGm(
           request.user,
           body.weekStart,
           metaOf(request),
@@ -869,7 +869,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const body = request.body as { fileName: string; contentType: string; sizeBytes: number };
       return ok(
-        await createWeeklyUpdatesService(requireSupabase(app.supabase)).createUploadSession(
+        await createWeeklyUpdatesService(requireDb(app.db)).createUploadSession(
           request.user,
           body,
           metaOf(request),
@@ -883,7 +883,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
     { preHandler: [requirePermission(PERMISSIONS.WORK_OWN)] },
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
-      return ok(await createPptConcernsService(requireSupabase(app.supabase)).listMine(request.user));
+      return ok(await createPptConcernsService(requireDb(app.db)).listMine(request.user));
     },
   );
 
@@ -894,7 +894,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const query = request.query as { status?: 'pending' | 'approved' | 'rejected' };
       return ok(
-        await createPptConcernsService(requireSupabase(app.supabase)).listDesk(request.user, query.status),
+        await createPptConcernsService(requireDb(app.db)).listDesk(request.user, query.status),
       );
     },
   );
@@ -925,7 +925,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
         screenshotSizeBytes?: number;
       };
       return ok(
-        await createPptConcernsService(requireSupabase(app.supabase)).create(
+        await createPptConcernsService(requireDb(app.db)).create(
           request.user,
           body,
           metaOf(request),
@@ -951,7 +951,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       const { id } = request.params as { id: string };
       const body = request.body as { status: 'approved' | 'rejected'; reviewNote?: string };
       return ok(
-        await createPptConcernsService(requireSupabase(app.supabase)).review(
+        await createPptConcernsService(requireDb(app.db)).review(
           request.user,
           id,
           body,
@@ -973,7 +973,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { id } = request.params as { id: string };
       return ok(
-        await createProjectGoalsMilestonesService(requireSupabase(app.supabase)).listProjectGoals(
+        await createProjectGoalsMilestonesService(requireDb(app.db)).listProjectGoals(
           request.user,
           id,
         ),
@@ -993,7 +993,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { id } = request.params as { id: string };
       return ok(
-        await createProjectGoalsMilestonesService(requireSupabase(app.supabase)).listProjectMilestones(
+        await createProjectGoalsMilestonesService(requireDb(app.db)).listProjectMilestones(
           request.user,
           id,
         ),
@@ -1013,7 +1013,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { projectId } = request.params as { projectId: string };
       return ok(
-        await createProjectGoalsMilestonesService(requireSupabase(app.supabase)).listProjectPlan(
+        await createProjectGoalsMilestonesService(requireDb(app.db)).listProjectPlan(
           request.user,
           projectId,
         ),
@@ -1045,7 +1045,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
         sequence?: number;
       };
       return ok(
-        await createProjectGoalsMilestonesService(requireSupabase(app.supabase)).createGoal(
+        await createProjectGoalsMilestonesService(requireDb(app.db)).createGoal(
           request.user,
           projectId,
           body,
@@ -1079,7 +1079,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
         sequence?: number;
       };
       return ok(
-        await createProjectGoalsMilestonesService(requireSupabase(app.supabase)).updateGoal(
+        await createProjectGoalsMilestonesService(requireDb(app.db)).updateGoal(
           request.user,
           goalId,
           body,
@@ -1099,7 +1099,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { goalId } = request.params as { goalId: string };
       return ok(
-        await createProjectGoalsMilestonesService(requireSupabase(app.supabase)).deleteGoal(
+        await createProjectGoalsMilestonesService(requireDb(app.db)).deleteGoal(
           request.user,
           goalId,
           metaOf(request),
@@ -1136,7 +1136,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
         sequence?: number;
       };
       return ok(
-        await createProjectGoalsMilestonesService(requireSupabase(app.supabase)).createMilestone(
+        await createProjectGoalsMilestonesService(requireDb(app.db)).createMilestone(
           request.user,
           goalId,
           body,
@@ -1176,7 +1176,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
         changeReason: string;
       };
       return ok(
-        await createProjectGoalsMilestonesService(requireSupabase(app.supabase)).updateMilestone(
+        await createProjectGoalsMilestonesService(requireDb(app.db)).updateMilestone(
           request.user,
           milestoneId,
           body,
@@ -1204,7 +1204,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       const { milestoneId } = request.params as { milestoneId: string };
       const body = (request.body ?? {}) as { changeReason?: string };
       return ok(
-        await createProjectGoalsMilestonesService(requireSupabase(app.supabase)).activateMilestone(
+        await createProjectGoalsMilestonesService(requireDb(app.db)).activateMilestone(
           request.user,
           milestoneId,
           body,
@@ -1232,7 +1232,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       const { milestoneId } = request.params as { milestoneId: string };
       const body = (request.body ?? {}) as { changeReason?: string };
       return ok(
-        await createProjectGoalsMilestonesService(requireSupabase(app.supabase)).completeMilestone(
+        await createProjectGoalsMilestonesService(requireDb(app.db)).completeMilestone(
           request.user,
           milestoneId,
           body,
@@ -1260,7 +1260,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       const { milestoneId } = request.params as { milestoneId: string };
       const body = (request.body ?? {}) as { changeReason?: string };
       return ok(
-        await createProjectGoalsMilestonesService(requireSupabase(app.supabase)).cancelMilestone(
+        await createProjectGoalsMilestonesService(requireDb(app.db)).cancelMilestone(
           request.user,
           milestoneId,
           body,
@@ -1280,7 +1280,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { milestoneId } = request.params as { milestoneId: string };
       return ok(
-        await createProjectGoalsMilestonesService(requireSupabase(app.supabase)).deleteMilestone(
+        await createProjectGoalsMilestonesService(requireDb(app.db)).deleteMilestone(
           request.user,
           milestoneId,
           metaOf(request),
@@ -1301,7 +1301,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { milestoneId } = request.params as { milestoneId: string };
       return ok(
-        await createProjectGoalsMilestonesService(requireSupabase(app.supabase)).getMilestoneHistory(
+        await createProjectGoalsMilestonesService(requireDb(app.db)).getMilestoneHistory(
           request.user,
           milestoneId,
         ),
@@ -1320,7 +1320,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       const { id } = request.params as { id: string };
       const query = request.query as { shareId?: string };
       return ok(
-        await createWeeklyPptDeskService(requireSupabase(app.supabase)).getDownloadUrl(
+        await createWeeklyPptDeskService(requireDb(app.db)).getDownloadUrl(
           request.user,
           id,
           query.shareId,
@@ -1331,7 +1331,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
 
   app.get('/api/v1/work/jc', { preHandler: [requirePermission(PERMISSIONS.WORK_OWN)] }, async (request) => {
     if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
-    return ok(await createJcPptsService(requireSupabase(app.supabase)).getBoard(request.user));
+    return ok(await createJcPptsService(requireDb(app.db)).getBoard(request.user));
   });
 
   app.post(
@@ -1358,7 +1358,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
         doiUrl: string;
       };
       return ok(
-        await createJcPptsService(requireSupabase(app.supabase)).createUploadSession(
+        await createJcPptsService(requireDb(app.db)).createUploadSession(
           request.user,
           body,
           metaOf(request),
@@ -1372,7 +1372,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
     { preHandler: [requirePermission(PERMISSIONS.WORK_VIEW, PERMISSIONS.WORK_ASSIGN)] },
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
-      return ok(await createJcPptDeskService(requireSupabase(app.supabase)).getCsoBoard(request.user));
+      return ok(await createJcPptDeskService(requireDb(app.db)).getCsoBoard(request.user));
     },
   );
 
@@ -1381,7 +1381,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
     { preHandler: [requirePermission(PERMISSIONS.WORK_VIEW)] },
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
-      return ok(await createJcPptDeskService(requireSupabase(app.supabase)).getGmBoard(request.user));
+      return ok(await createJcPptDeskService(requireDb(app.db)).getGmBoard(request.user));
     },
   );
 
@@ -1391,7 +1391,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       return ok(
-        await createJcPptDeskService(requireSupabase(app.supabase)).gmDeleteAll(
+        await createJcPptDeskService(requireDb(app.db)).gmDeleteAll(
           request.user,
           metaOf(request),
         ),
@@ -1408,7 +1408,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { id } = request.params as { id: string };
-      return ok(await createJcPptsService(requireSupabase(app.supabase)).getDownloadUrl(request.user, id));
+      return ok(await createJcPptsService(requireDb(app.db)).getDownloadUrl(request.user, id));
     },
   );
 
@@ -1422,7 +1422,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { id } = request.params as { id: string };
       return ok(
-        await createJcPptDeskService(requireSupabase(app.supabase)).gmDownload(
+        await createJcPptDeskService(requireDb(app.db)).gmDownload(
           request.user,
           id,
           metaOf(request),
@@ -1447,7 +1447,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       const { id } = request.params as { id: string };
       const body = request.body as { recipientEmail: string };
       return ok(
-        await createJcPptDeskService(requireSupabase(app.supabase)).gmEmail(
+        await createJcPptDeskService(requireDb(app.db)).gmEmail(
           request.user,
           id,
           body.recipientEmail,
@@ -1467,7 +1467,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { id } = request.params as { id: string };
       return ok(
-        await createJcPptDeskService(requireSupabase(app.supabase)).gmDelete(
+        await createJcPptDeskService(requireDb(app.db)).gmDelete(
           request.user,
           id,
           metaOf(request),
@@ -1490,7 +1490,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       const { id } = request.params as { id: string };
       const body = request.body as { shareId: string };
       return ok(
-        await createWeeklyPptDeskService(requireSupabase(app.supabase)).gmDownload(
+        await createWeeklyPptDeskService(requireDb(app.db)).gmDownload(
           request.user,
           id,
           body.shareId,
@@ -1517,7 +1517,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       const { id } = request.params as { id: string };
       const body = request.body as { shareId: string; recipientEmail: string };
       return ok(
-        await createWeeklyPptDeskService(requireSupabase(app.supabase)).gmEmail(
+        await createWeeklyPptDeskService(requireDb(app.db)).gmEmail(
           request.user,
           id,
           body.shareId,
@@ -1542,7 +1542,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
       const { id } = request.params as { id: string };
       const body = request.body as { shareId: string };
       return ok(
-        await createWeeklyPptDeskService(requireSupabase(app.supabase)).gmDelete(
+        await createWeeklyPptDeskService(requireDb(app.db)).gmDelete(
           request.user,
           id,
           body.shareId,

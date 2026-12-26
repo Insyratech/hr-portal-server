@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import webpush from 'web-push';
 import { isWebPushConfigured, loadEnv } from '../../config/env';
 import { pathForNotificationPush } from '../notifications/notification-path';
@@ -24,7 +24,7 @@ function isExpiredSubscriptionError(error: unknown): boolean {
 }
 
 export async function sendWebPushToUser(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   userId: string,
   input: {
     title: string;

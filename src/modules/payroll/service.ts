@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../shared/constants/permissions';
 import { isGmDomainOwner } from '../../shared/domain-owners';
@@ -85,7 +85,7 @@ function requireManage(actor: RequestUser): void {
   }
 }
 
-async function signedLogo(supabase: SupabaseClient, path: string | null): Promise<string | null> {
+async function signedLogo(supabase: HrDataClient, path: string | null): Promise<string | null> {
   if (!path) return null;
   const { data, error } = await supabase.storage.from(LOGO_BUCKET).createSignedUrl(path, 60 * 60);
   if (error || !data) return null;
@@ -97,7 +97,7 @@ function firstRel<T>(value: T | T[] | null | undefined): T | null {
   return Array.isArray(value) ? (value[0] ?? null) : value;
 }
 
-export function createPayrollService(supabase: SupabaseClient) {
+export function createPayrollService(supabase: HrDataClient) {
   return {
     async listRuns(actor: RequestUser) {
       requireView(actor);
@@ -724,7 +724,7 @@ type MappedSalarySlip = Awaited<ReturnType<typeof mapSlip>>;
  * Does not write salary_slips / regime_snapshot.
  */
 async function buildDualFormatNewRegimeSlip(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   dbRow: Record<string, unknown>,
   legacySlip: MappedSalarySlip,
   period: string,
@@ -866,7 +866,7 @@ function mapRun(row: Record<string, unknown>) {
   };
 }
 
-async function mapSlip(supabase: SupabaseClient, row: Record<string, unknown>, period: string) {
+async function mapSlip(supabase: HrDataClient, row: Record<string, unknown>, period: string) {
   const bounds = period ? parsePeriod(period) : null;
   const employeeId = row.employee_id as string;
   const [{ data: payment }, { data: employee }] = await Promise.all([

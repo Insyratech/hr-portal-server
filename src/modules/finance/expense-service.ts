@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -147,7 +147,7 @@ function requireClaimAccess(actor: RequestUser): void {
   }
 }
 
-async function employeeNames(supabase: SupabaseClient, ids: string[]): Promise<Map<string, string>> {
+async function employeeNames(supabase: HrDataClient, ids: string[]): Promise<Map<string, string>> {
   const unique = [...new Set(ids.filter(Boolean))];
   if (!unique.length) return new Map();
   const { data, error } = await supabase.from('employees').select('id, full_name').in('id', unique);
@@ -157,7 +157,7 @@ async function employeeNames(supabase: SupabaseClient, ids: string[]): Promise<M
   return new Map((data ?? []).map((row) => [row.id as string, row.full_name as string]));
 }
 
-async function vendorNames(supabase: SupabaseClient, ids: string[]): Promise<Map<string, string>> {
+async function vendorNames(supabase: HrDataClient, ids: string[]): Promise<Map<string, string>> {
   const unique = [...new Set(ids.filter(Boolean))];
   if (!unique.length) return new Map();
   const { data, error } = await supabase.from('finance_vendors').select('id, display_name').in('id', unique);
@@ -167,7 +167,7 @@ async function vendorNames(supabase: SupabaseClient, ids: string[]): Promise<Map
   return new Map((data ?? []).map((row) => [row.id as string, row.display_name as string]));
 }
 
-async function categoryNames(supabase: SupabaseClient, ids: string[]): Promise<Map<string, string>> {
+async function categoryNames(supabase: HrDataClient, ids: string[]): Promise<Map<string, string>> {
   const unique = [...new Set(ids.filter(Boolean))];
   if (!unique.length) return new Map();
   const { data, error } = await supabase.from('finance_expense_categories').select('id, name').in('id', unique);
@@ -177,7 +177,7 @@ async function categoryNames(supabase: SupabaseClient, ids: string[]): Promise<M
   return new Map((data ?? []).map((row) => [row.id as string, row.name as string]));
 }
 
-async function accountIdByRole(supabase: SupabaseClient, systemRole: string): Promise<string> {
+async function accountIdByRole(supabase: HrDataClient, systemRole: string): Promise<string> {
   const { data, error } = await supabase
     .from('finance_accounts')
     .select('id')
@@ -191,7 +191,7 @@ async function accountIdByRole(supabase: SupabaseClient, systemRole: string): Pr
 }
 
 async function resolveExpenseAccountId(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   categoryId: string | null | undefined,
   explicit?: string | null,
 ): Promise<string> {
@@ -211,7 +211,7 @@ async function resolveExpenseAccountId(
 }
 
 async function resolvePaidThroughAccountId(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   paidThrough: DirectExpense['paidThrough'],
   bankAccountId?: string | null,
 ): Promise<string | null> {
@@ -222,7 +222,7 @@ async function resolvePaidThroughAccountId(
   return null;
 }
 
-async function isVendorIntraState(supabase: SupabaseClient, vendorId: string | null): Promise<boolean> {
+async function isVendorIntraState(supabase: HrDataClient, vendorId: string | null): Promise<boolean> {
   if (!vendorId) {
     const { data: org } = await supabase.from('finance_organizations').select('state_code').eq('id', ORG_ID).maybeSingle();
     return Boolean(org?.state_code);
@@ -236,7 +236,7 @@ async function isVendorIntraState(supabase: SupabaseClient, vendorId: string | n
   return Boolean(orgState && vendorState && orgState === vendorState);
 }
 
-async function isClaimIntraState(supabase: SupabaseClient): Promise<boolean> {
+async function isClaimIntraState(supabase: HrDataClient): Promise<boolean> {
   const { data: org } = await supabase.from('finance_organizations').select('state_code').eq('id', ORG_ID).maybeSingle();
   return Boolean(org?.state_code);
 }
@@ -340,7 +340,7 @@ function mapReimbursement(
   };
 }
 
-export function createExpenseService(supabase: SupabaseClient) {
+export function createExpenseService(supabase: HrDataClient) {
   async function loadExpense(id: string): Promise<DirectExpense> {
     const { data, error } = await supabase.from('finance_expenses').select('*').eq('id', id).maybeSingle();
     if (error) throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load expense.', 500);

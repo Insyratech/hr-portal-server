@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
@@ -21,7 +21,7 @@ function canOpenLeadDesk(actor: RequestUser): boolean {
 }
 
 export async function notifyProjectLeadAssigned(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: { projectId: string; projectName: string; projectCode: string; leadEmployeeId: string },
 ): Promise<void> {
   const lead = await loadStaffById(supabase, input.leadEmployeeId);
@@ -46,7 +46,7 @@ export async function notifyProjectLeadAssigned(
   });
 }
 
-export function createLeadDeskService(supabase: SupabaseClient) {
+export function createLeadDeskService(supabase: HrDataClient) {
   async function loadEmployeeNames(employeeIds: string[]) {
     const unique = [...new Set(employeeIds.filter(Boolean))];
     if (unique.length === 0) return new Map<string, string>();

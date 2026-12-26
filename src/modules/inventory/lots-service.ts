@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -259,7 +259,7 @@ function newLotCode(now = new Date()): string {
   return `LOT-${y}${m}${d}-${suffix}`;
 }
 
-export function createInventoryLotsService(supabase: SupabaseClient) {
+export function createInventoryLotsService(supabase: HrDataClient) {
   return {
     async listLots(actor: RequestUser): Promise<InventoryLot[]> {
       if (!canManageLots(actor)) {
@@ -761,7 +761,7 @@ export function createInventoryLotsService(supabase: SupabaseClient) {
 }
 
 async function transferLotStockRoomToInsideLab(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   args: {
     lotId: string;
     employeeId: string;

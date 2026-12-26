@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -139,7 +139,7 @@ function requirePurchaseManage(actor: RequestUser): void {
   }
 }
 
-async function employeeNames(supabase: SupabaseClient, ids: string[]): Promise<Map<string, string>> {
+async function employeeNames(supabase: HrDataClient, ids: string[]): Promise<Map<string, string>> {
   const unique = [...new Set(ids.filter(Boolean))];
   if (!unique.length) return new Map();
   const { data, error } = await supabase.from('employees').select('id, full_name').in('id', unique);
@@ -149,7 +149,7 @@ async function employeeNames(supabase: SupabaseClient, ids: string[]): Promise<M
   return new Map((data ?? []).map((row) => [row.id as string, row.full_name as string]));
 }
 
-async function vendorNames(supabase: SupabaseClient, ids: string[]): Promise<Map<string, string>> {
+async function vendorNames(supabase: HrDataClient, ids: string[]): Promise<Map<string, string>> {
   const unique = [...new Set(ids.filter(Boolean))];
   if (!unique.length) return new Map();
   const { data, error } = await supabase.from('finance_vendors').select('id, display_name').in('id', unique);
@@ -160,7 +160,7 @@ async function vendorNames(supabase: SupabaseClient, ids: string[]): Promise<Map
 }
 
 async function resolveExpenseAccountId(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   itemId: string | null | undefined,
   explicit?: string | null,
 ): Promise<string> {
@@ -181,7 +181,7 @@ async function resolveExpenseAccountId(
   return data.id as string;
 }
 
-async function isIntraState(supabase: SupabaseClient, vendorId: string): Promise<boolean> {
+async function isIntraState(supabase: HrDataClient, vendorId: string): Promise<boolean> {
   const [{ data: org }, { data: vendor }] = await Promise.all([
     supabase.from('finance_organizations').select('state_code').eq('id', ORG_ID).maybeSingle(),
     supabase.from('finance_vendors').select('state_code').eq('id', vendorId).maybeSingle(),
@@ -298,7 +298,7 @@ function validatePoLines(lines: PoLineInput[]): void {
   }
 }
 
-export function createProcurementService(supabase: SupabaseClient) {
+export function createProcurementService(supabase: HrDataClient) {
   async function loadIndent(id: string): Promise<PurchaseIndent> {
     const { data, error } = await supabase.from('finance_purchase_indents').select('*').eq('id', id).maybeSingle();
     if (error) throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load indent.', 500);

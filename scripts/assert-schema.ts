@@ -1,7 +1,7 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../src/db/hr-client';
 import { migrationHelp, schemaMissingError } from '../src/modules/organization/schema-ready';
 
-export async function assertEmployeesTable(supabase: SupabaseClient): Promise<void> {
+export async function assertEmployeesTable(supabase: HrDataClient): Promise<void> {
   const { error } = await supabase.from('employees').select('id').limit(1);
   if (error && schemaMissingError(error.message)) {
     throw new Error(migrationHelp());

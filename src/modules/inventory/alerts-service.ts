@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { ROLE_CODES } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
@@ -191,7 +191,7 @@ function projectedDaysRemaining(
 }
 
 async function sumLotIssues(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   lotId: string,
   sinceIso: string,
 ): Promise<number> {
@@ -206,7 +206,7 @@ async function sumLotIssues(
 }
 
 async function sumPlasticIssues(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   stockId: string,
   sinceIso: string,
 ): Promise<number> {
@@ -220,7 +220,7 @@ async function sumPlasticIssues(
   return (data ?? []).reduce((sum, row) => sum + asNumber(row.boxes), 0);
 }
 
-export function createInventoryAlertsService(supabase: SupabaseClient) {
+export function createInventoryAlertsService(supabase: HrDataClient) {
   async function evaluateLotAlerts(today: string): Promise<InventoryAlert[]> {
     const { data, error } = await supabase
       .from('inventory_lots')

@@ -3,7 +3,7 @@ import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS, ROLE_CODES } from '../../shared/constants/permissions';
 import type { RequestUser } from '../../shared/types/request-user';
 import { createLeaveCatalogService } from './catalog-service';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 
 const hr: RequestUser = {
   authUserId: 'a',
@@ -65,7 +65,7 @@ describe('leave catalog', () => {
         }
         throw new Error(table);
       }),
-    } as unknown as SupabaseClient;
+    } as unknown as HrDataClient;
 
     const created = await createLeaveCatalogService(supabase).createType(
       hr,
@@ -77,14 +77,14 @@ describe('leave catalog', () => {
   });
 
   it('blocks Super Admin from creating a holiday', async () => {
-    const service = createLeaveCatalogService({} as SupabaseClient);
+    const service = createLeaveCatalogService({} as HrDataClient);
     await expect(
       service.createHoliday(superAdmin, { name: 'Republic Day', date: '2026-01-26' }, {}),
     ).rejects.toMatchObject({ code: API_ERROR_CODES.FORBIDDEN });
   });
 
   it('blocks HR Manager from creating a holiday', async () => {
-    const service = createLeaveCatalogService({} as SupabaseClient);
+    const service = createLeaveCatalogService({} as HrDataClient);
     await expect(
       service.createHoliday(hr, { name: 'Republic Day', date: '2026-01-26' }, {}),
     ).rejects.toMatchObject({ code: API_ERROR_CODES.FORBIDDEN });
@@ -114,7 +114,7 @@ describe('leave catalog', () => {
         if (table === 'employees') return { select: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ data: [], error: null }) }) };
         throw new Error(table);
       }),
-    } as unknown as SupabaseClient;
+    } as unknown as HrDataClient;
 
     const created = await createLeaveCatalogService(supabase).createHoliday(
       gm,

@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import { datesInPeriod, parsePeriod } from '../attendance/import/period';
@@ -97,7 +97,7 @@ export type LoadedPayrollInput = {
   typeByName: Map<string, string>;
 };
 
-export async function loadPayrollInput(supabase: SupabaseClient, importId: string): Promise<LoadedPayrollInput> {
+export async function loadPayrollInput(supabase: HrDataClient, importId: string): Promise<LoadedPayrollInput> {
   const { data: imp, error: impError } = await supabase
     .from('attendance_imports')
     .select('*')

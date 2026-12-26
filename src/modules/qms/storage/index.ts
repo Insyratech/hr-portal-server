@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../../db/hr-client';
 import type { Env } from '../../../config/env';
 import { gcsProjectIdFromRuntimeSaJson, isQmsGcsConfigured } from '../../../config/env';
 import { createGcsStorageDriver } from './gcs-driver';
@@ -18,7 +18,7 @@ export {
 export { removeQmsTempObject } from './stub-driver';
 export { QMS_TEMP_BUCKET } from './temp-bucket';
 
-export function createQmsStorageDriver(env: Env, supabase: SupabaseClient): QmsStorageDriver {
+export function createQmsStorageDriver(env: Env, supabase: HrDataClient): QmsStorageDriver {
   if (env.QMS_STORAGE_DRIVER === 'gcs') {
     const projectId = gcsProjectIdFromRuntimeSaJson(env.GCS_RUNTIME_SA_JSON);
     if (!isQmsGcsConfigured(env) || !projectId) {

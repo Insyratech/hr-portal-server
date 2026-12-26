@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
-import type { SupabaseClient } from '@supabase/supabase-js';
-import { isSupabaseConfigured, type Env } from '../config/env';
+import type { HrDataClient } from '../db/hr-client';
+import type { Env } from '../config/env';
+import { isPostgresConfigured } from '../db/config';
 import { isMailConfigured } from '../modules/notifications/mail';
 import {
   runMondayPriorityReminders,
@@ -25,7 +26,7 @@ type WorkJobRun = {
 };
 
 /** One full reminder sweep. Shared by the scheduler tick and the cron HTTP route so both behave alike. */
-export async function runWorkReminderJobs(supabase: SupabaseClient): Promise<WorkJobRun> {
+export async function runWorkReminderJobs(supabase: HrDataClient): Promise<WorkJobRun> {
   return {
     mondayPriorities: await runMondayPriorityReminders(supabase),
     dailyUpdates: await runWorkEveningReminders(supabase),
@@ -42,7 +43,7 @@ export async function runWorkReminderJobs(supabase: SupabaseClient): Promise<Wor
  * Leave approval reminders still run here at 8:00 pm IST unless the process itself is stopped.
  */
 export function startWorkJobScheduler(app: FastifyInstance, env: Env): void {
-  if (env.NODE_ENV === 'test' || !isSupabaseConfigured(env)) return;
+  if (env.NODE_ENV === 'test' || !isPostgresConfigured(env)) return;
 
   const workEnabled = env.WORK_CRON_ENABLED;
   if (!isMailConfigured(env)) {
@@ -55,7 +56,7 @@ export function startWorkJobScheduler(app: FastifyInstance, env: Env): void {
   let running = false;
   const tick = async (): Promise<void> => {
     if (running) return;
-    const supabase = app.supabase;
+    const supabase = app.db;
     if (!supabase) return;
     running = true;
     try {

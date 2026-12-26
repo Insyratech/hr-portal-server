@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -81,7 +81,7 @@ function requireSopManage(actor: RequestUser) {
   }
 }
 
-export function createInventorySopsService(supabase: SupabaseClient) {
+export function createInventorySopsService(supabase: HrDataClient) {
   async function loadFolder(id: string): Promise<FolderRow> {
     const { data, error } = await supabase
       .from('inventory_sop_folders')

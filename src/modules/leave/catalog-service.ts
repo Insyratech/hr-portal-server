@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../shared/constants/permissions';
 import { assertGmDomainOwner } from '../../shared/domain-owners';
@@ -14,7 +14,7 @@ import { parsePolicyRules, serializePolicyRules } from './parse-rules';
 import type { PolicyRules } from './types';
 import { canManagePolicies, canManageTypes } from './support';
 
-export function createLeaveCatalogService(supabase: SupabaseClient) {
+export function createLeaveCatalogService(supabase: HrDataClient) {
   return {
     async listTypes() {
       const { data, error } = await supabase.from('leave_types').select('*').order('name');

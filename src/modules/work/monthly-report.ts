@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -35,7 +35,7 @@ function firstRel<T>(value: T | T[] | null | undefined): T | null {
   return Array.isArray(value) ? (value[0] ?? null) : value;
 }
 
-async function loadEmployeeNames(supabase: SupabaseClient, ids: string[]): Promise<Map<string, string>> {
+async function loadEmployeeNames(supabase: HrDataClient, ids: string[]): Promise<Map<string, string>> {
   const unique = [...new Set(ids.filter(Boolean))];
   if (unique.length === 0) return new Map();
   const { data, error } = await supabase.from('employees').select('id, full_name').in('id', unique);
@@ -43,7 +43,7 @@ async function loadEmployeeNames(supabase: SupabaseClient, ids: string[]): Promi
   return new Map((data ?? []).map((row) => [row.id as string, row.full_name as string]));
 }
 
-async function loadWorkLoopPeople(supabase: SupabaseClient) {
+async function loadWorkLoopPeople(supabase: HrDataClient) {
   const [{ data: peopleRows, error: peopleError }, rolesByEmployee] = await Promise.all([
     supabase
       .from('employees')
@@ -67,7 +67,7 @@ async function loadWorkLoopPeople(supabase: SupabaseClient) {
     });
 }
 
-async function loadEmployeeOrThrow(supabase: SupabaseClient, employeeId: string) {
+async function loadEmployeeOrThrow(supabase: HrDataClient, employeeId: string) {
   const { data, error } = await supabase
     .from('employees')
     .select('id, full_name, employee_code, department_id, departments ( name )')
@@ -94,7 +94,7 @@ type PriorityRow = {
   milestone_id: string | null;
 };
 
-export function createMonthlyWorkReportService(supabase: SupabaseClient) {
+export function createMonthlyWorkReportService(supabase: HrDataClient) {
   return {
     async listPeople(actor: RequestUser) {
       requireTeamView(actor);

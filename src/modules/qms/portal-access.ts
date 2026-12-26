@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -19,7 +19,7 @@ function one<T>(value: T | T[] | null | undefined): T | null {
 
 /** Resolve assignment-based QMS portal scope for the signed-in employee. */
 export async function loadQmsPortalAccess(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   actor: RequestUser,
 ): Promise<QmsPortalAccess> {
   const canManageAssignments = canManageQmsAssignments(actor);

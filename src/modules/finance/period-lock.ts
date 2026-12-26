@@ -1,9 +1,9 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 
 /** Reject posting into a locked calendar month (period lock / month close). */
-export async function assertPeriodUnlocked(supabase: SupabaseClient, entryDate: string): Promise<void> {
+export async function assertPeriodUnlocked(supabase: HrDataClient, entryDate: string): Promise<void> {
   const match = /^(\d{4})-(\d{2})-\d{2}$/.exec(entryDate.slice(0, 10));
   if (!match) {
     throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Invalid entry date.', 400);

@@ -1,9 +1,9 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 
 export async function ensureWeeklyPlan(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   employeeId: string,
   start: string,
   end: string,

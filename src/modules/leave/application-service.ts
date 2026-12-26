@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
@@ -145,7 +145,7 @@ async function selectLeaveApplications(
 }
 
 async function hydrateProjectEmbed(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   rows: ApplicationRow[],
 ): Promise<ApplicationRow[]> {
   const missing = rows.filter((row) => row.project_id && !first(row.projects)?.lead_employee_id);
@@ -172,7 +172,7 @@ async function hydrateProjectEmbed(
   });
 }
 
-async function loadEmployeeNames(supabase: SupabaseClient, rows: ApplicationRow[]): Promise<Record<string, string>> {
+async function loadEmployeeNames(supabase: HrDataClient, rows: ApplicationRow[]): Promise<Record<string, string>> {
   const ids = [...new Set(rows.flatMap((row) => [row.employee_id, row.handover_employee_id]).filter((id): id is string => Boolean(id)))];
   if (ids.length === 0) return {};
   const { data } = await supabase.from('employees').select('id, full_name').in('id', ids);
@@ -194,7 +194,7 @@ function mapApplicationWithNames(row: ApplicationRow, names: Record<string, stri
   };
 }
 
-async function hydrateHandoverIds(supabase: SupabaseClient, rows: ApplicationRow[]): Promise<ApplicationRow[]> {
+async function hydrateHandoverIds(supabase: HrDataClient, rows: ApplicationRow[]): Promise<ApplicationRow[]> {
   const unresolved = rows.filter((row) => !row.handover_employee_id && row.handover);
   if (unresolved.length === 0) return rows;
   const labels = [...new Set(unresolved.map((row) => row.handover as string))];
@@ -207,7 +207,7 @@ async function hydrateHandoverIds(supabase: SupabaseClient, rows: ApplicationRow
 }
 
 async function persistHandoverEmployeeId(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   applicationId: string,
   employeeId: string | null,
 ): Promise<void> {
@@ -236,7 +236,7 @@ type LeaveWriteInput = {
 };
 
 async function persistReviewerComment(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   applicationId: string,
   comment: string | null,
 ): Promise<void> {
@@ -247,7 +247,7 @@ async function persistReviewerComment(
 }
 
 async function approveApprovalRole(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   applicationId: string,
   role: string,
   actorId: string,
@@ -283,7 +283,7 @@ function leaveTypeFlagsFromRow(leaveType: Record<string, unknown>): LeaveTypeFla
 }
 
 async function resolveLeaveProjectStep(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   actor: RequestUser,
   requiresPlApproval: boolean,
   projectId: string | undefined,
@@ -316,7 +316,7 @@ async function resolveLeaveProjectStep(
 }
 
 async function finaliseLeaveApprove(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   applicationId: string,
   actorEmployeeId: string,
   comment?: string | null,
@@ -332,7 +332,7 @@ async function finaliseLeaveApprove(
   }
 }
 
-export function createLeaveApplicationService(supabase: SupabaseClient) {
+export function createLeaveApplicationService(supabase: HrDataClient) {
   return {
     async listBalances(actor: RequestUser) {
       const { data: allocations, error } = await supabase

@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS, ROLE_CODES } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
@@ -152,7 +152,7 @@ function assertWorkLoop(actor: RequestUser): void {
   }
 }
 
-export function createJcPptsService(supabase: SupabaseClient) {
+export function createJcPptsService(supabase: HrDataClient) {
   async function loadEmployeeName(employeeId: string): Promise<string> {
     const { data } = await supabase.from('employees').select('full_name').eq('id', employeeId).maybeSingle();
     return (data?.full_name as string) || 'Employee';

@@ -1,6 +1,6 @@
 # HR Portal — API (Backend)
 
-Fastify service for the **30M Genomics HR / ERP portal**. The browser never talks to Postgres. It signs in with Supabase Auth, then calls this API with the access token. This process uses the Supabase **service role**, checks roles and permissions, and writes the row.
+Fastify service for the **30M Genomics HR / ERP portal**. The browser never talks to Postgres. It signs in through this API, then calls `/api/v1` with the HR access token. This process checks roles and permissions, and writes Cloud SQL / GCS.
 
 Pair with the web app: [`../Client/README.md`](../Client/README.md).
 
@@ -24,12 +24,12 @@ Pair with the web app: [`../Client/README.md`](../Client/README.md).
 
 ```
 Browser (Client :3000)
-        │  Supabase Auth  →  access token
+        │  POST /api/v1/auth/login  →  access token
         ▼
 Fastify  /api/v1/*   (:3001)
         │  Bearer JWT  →  employee + roles + permissions
         ▼
-Supabase Postgres + Storage
+Cloud SQL Postgres + GCS storage
         │
         ├── Brevo          mail (leave, work, payroll, reset)
         ├── Web Push       VAPID (optional)
@@ -38,7 +38,7 @@ Supabase Postgres + Storage
 
 | Concern | Owner |
 |---|---|
-| Passwords / session | Supabase Auth (browser) |
+| Passwords / session | This API (HR JWT + refresh tokens) |
 | Business rules, writes | This API |
 | Screens / forms | Client |
 | Public inventory QR read | `GET /api/v1/inventory/public/scan/:token` |
@@ -59,12 +59,12 @@ CORS + error handler
  yes
  │
  ▼
-Authorization: Bearer <HR access token or current Supabase access token>
+Authorization: Bearer <HR access token>
  │
  ├── missing token ──► route may 401 (requireAuth / requirePermission)
  │
  ▼
-verify HR token when HR_JWT_SECRET is set, otherwise verifyAccessToken(SUPABASE_JWT_SECRET)
+verify HR token with HR_JWT_SECRET
  │
  ▼
 resolveRequestUser  →  employee, roles, permissions
@@ -73,7 +73,7 @@ resolveRequestUser  →  employee, roles, permissions
 requirePermission(...) or domain owner (HR / GM / CSO / Finance / Inventory)
  │
  ▼
-module service  →  Supabase  →  { success, data, meta }
+module service  →  Cloud SQL / GCS  →  { success, data, meta }
 ```
 
 | Exception | Auth |
@@ -113,7 +113,7 @@ Domain checks live in `src/shared/domain-owners.ts`. A guessed URL still returns
 Email + password
         │
         ▼
-Supabase Auth          (browser; this API does not store the password)
+POST /api/v1/auth/login
         │
         ▼
 GET /api/v1/me         Bearer token
@@ -509,12 +509,12 @@ Mail bodies put links as plain text so Brevo click-tracking does not rewrite the
 cd "HR Portal/Backend"
 cp .env.example .env
 npm install
-# apply supabase/migrations in order on the Supabase project
+# apply the HR SQL migrations to Cloud SQL hr_db
 npm run seed          # needs SEED_PASSWORD and the seed emails in .env
 npm run dev           # http://127.0.0.1:3001
 ```
 
-`GET /health` returns `supabaseConfigured` and, when Cloud SQL is configured, `postgresOk` after a read of `hr_db`. The web app expects this process on `NEXT_PUBLIC_API_URL` (default `http://localhost:3001`) and CORS must allow the web origin.
+`GET /health` returns `postgresConfigured` and, when Cloud SQL is configured, `postgresOk` after a read of `hr_db`. The web app expects this process on `NEXT_PUBLIC_API_URL` (default `http://localhost:3001`) and CORS must allow the web origin.
 
 ---
 
@@ -527,9 +527,6 @@ PORT=3001
 HOST=127.0.0.1
 CORS_ORIGIN=http://localhost:3000
 PORTAL_PUBLIC_URL=http://localhost:3000
-SUPABASE_URL=
-SUPABASE_SERVICE_ROLE_KEY=
-SUPABASE_JWT_SECRET=
 HR_JWT_SECRET=
 DATABASE_URL=
 CLOUD_SQL_CONNECTION_NAME=

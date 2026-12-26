@@ -5,7 +5,6 @@ import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import { ok } from '../../shared/http/ok';
 import { requireAuth } from '../../plugins/permissions';
-import { requireSupabase } from '../leave/support';
 import { createPasswordResetService } from './password-reset';
 import { createSessionService } from './session-service';
 
@@ -127,7 +126,7 @@ export async function registerAuthRoutes(app: FastifyInstance, env: Env): Promis
     },
     async (request) => {
       const body = request.body as { email: string };
-      const result = await createPasswordResetService(requireSupabase(app.supabase), env).requestReset({
+      const result = await createPasswordResetService(env).requestReset({
         email: body.email,
         ipAddress: request.ip,
       });

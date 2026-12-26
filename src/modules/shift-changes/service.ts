@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../shared/constants/permissions';
 import { isHrDomainOwner } from '../../shared/domain-owners';
@@ -94,7 +94,7 @@ function mapRow(row: Row): ShiftChangeRequest {
   };
 }
 
-async function loadRequest(supabase: SupabaseClient, id: string): Promise<ShiftChangeRequest> {
+async function loadRequest(supabase: HrDataClient, id: string): Promise<ShiftChangeRequest> {
   const { data, error } = await supabase.from('shift_change_requests').select(SELECT).eq('id', id).maybeSingle();
   if (error || !data) {
     throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Shift change request not found.', 404);
@@ -103,7 +103,7 @@ async function loadRequest(supabase: SupabaseClient, id: string): Promise<ShiftC
 }
 
 async function currentShiftIdOnDate(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   employeeId: string,
   isoDate: string,
 ): Promise<string | null> {
@@ -118,7 +118,7 @@ async function currentShiftIdOnDate(
 }
 
 async function notifyHrManagers(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   payload: { title: string; message: string; referenceId: string; paragraphs: string[] },
 ): Promise<void> {
   const managers = await listStaffByRole(supabase, 'HR_MANAGER');
@@ -139,7 +139,7 @@ function dateLabel(start: string, end: string): string {
   return start === end ? start : `${start} → ${end}`;
 }
 
-export function createShiftChangeService(supabase: SupabaseClient) {
+export function createShiftChangeService(supabase: HrDataClient) {
   return {
     async listProjects(actor: RequestUser) {
       if (!actor.permissions.includes(PERMISSIONS.SHIFT_CHANGE_APPLY)) {
@@ -556,7 +556,7 @@ export type ShiftChangeService = ReturnType<typeof createShiftChangeService>;
 
 /** Approved override shift id for one employee/date, if any. */
 export async function approvedShiftOverrideId(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   employeeId: string,
   isoDate: string,
 ): Promise<string | null> {
@@ -581,7 +581,7 @@ export type ApprovedShiftOverride = {
 };
 
 export async function listApprovedShiftOverrides(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   rangeStart: string,
   rangeEnd: string,
 ): Promise<ApprovedShiftOverride[]> {

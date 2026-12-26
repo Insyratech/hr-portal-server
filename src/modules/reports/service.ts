@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
@@ -42,7 +42,7 @@ function startOfIsoWeek(isoDate: string): string {
 
 const OPEN_GRIEVANCE_STATUSES = ['OPEN', 'UNDER_REVIEW', 'INVESTIGATING'] as const;
 
-export function createReportService(supabase: SupabaseClient) {
+export function createReportService(supabase: HrDataClient) {
   return {
     async overview(actor: RequestUser, opts?: { from?: string; to?: string; period?: string; companyId?: string }) {
       requireReports(actor);

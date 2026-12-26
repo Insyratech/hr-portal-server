@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -126,7 +126,7 @@ function currentOf(rows: CompensationRecord[]): CompensationRecord | null {
   return rows.find((row) => row.effectiveFrom <= today) ?? rows[0] ?? null;
 }
 
-export function createEmployeeMasterService(supabase: SupabaseClient) {
+export function createEmployeeMasterService(supabase: HrDataClient) {
   return {
     async getPayroll(actor: RequestUser, employeeId: string): Promise<EmployeePayroll> {
       if (!canViewDirectoryMasterPay(actor) && actor.employeeId !== employeeId) {

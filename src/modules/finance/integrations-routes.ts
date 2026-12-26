@@ -12,7 +12,7 @@ function metaOf(request: { ip: string; headers: { 'user-agent'?: string } }) {
 }
 
 function requireDb(app: FastifyInstance, request: { user?: unknown }) {
-  if (!app.supabase || !request.user) {
+  if (!app.db || !request.user) {
     throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
   }
 }
@@ -84,7 +84,7 @@ export async function registerFinanceIntegrationsRoutes(app: FastifyInstance): P
     { preHandler: [requirePermission(...viewPerms)] },
     async (request) => {
       requireDb(app, request);
-      return ok(await createIntegrationsService(app.supabase!).getSettings(request.user!));
+      return ok(await createIntegrationsService(app.db!).getSettings(request.user!));
     },
   );
 
@@ -94,7 +94,7 @@ export async function registerFinanceIntegrationsRoutes(app: FastifyInstance): P
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createIntegrationsService(app.supabase!).updateSettings(
+        await createIntegrationsService(app.db!).updateSettings(
           request.user!,
           request.body as {
             gspMode?: 'sandbox' | 'live';
@@ -115,7 +115,7 @@ export async function registerFinanceIntegrationsRoutes(app: FastifyInstance): P
     { preHandler: [requirePermission(...viewPerms)] },
     async (request) => {
       requireDb(app, request);
-      return ok(await createIntegrationsService(app.supabase!).listEinvoices(request.user!));
+      return ok(await createIntegrationsService(app.db!).listEinvoices(request.user!));
     },
   );
 
@@ -129,7 +129,7 @@ export async function registerFinanceIntegrationsRoutes(app: FastifyInstance): P
       requireDb(app, request);
       const { invoiceId } = request.params as { invoiceId: string };
       return ok(
-        await createIntegrationsService(app.supabase!).getEinvoiceByInvoice(request.user!, invoiceId),
+        await createIntegrationsService(app.db!).getEinvoiceByInvoice(request.user!, invoiceId),
       );
     },
   );
@@ -144,7 +144,7 @@ export async function registerFinanceIntegrationsRoutes(app: FastifyInstance): P
       requireDb(app, request);
       const { invoiceId } = request.params as { invoiceId: string };
       return ok(
-        await createIntegrationsService(app.supabase!).generateEinvoice(
+        await createIntegrationsService(app.db!).generateEinvoice(
           request.user!,
           invoiceId,
           metaOf(request),
@@ -166,7 +166,7 @@ export async function registerFinanceIntegrationsRoutes(app: FastifyInstance): P
       requireDb(app, request);
       const { id } = request.params as { id: string };
       return ok(
-        await createIntegrationsService(app.supabase!).cancelEinvoice(
+        await createIntegrationsService(app.db!).cancelEinvoice(
           request.user!,
           id,
           request.body as { reason?: string },
@@ -181,7 +181,7 @@ export async function registerFinanceIntegrationsRoutes(app: FastifyInstance): P
     { preHandler: [requirePermission(...viewPerms)] },
     async (request) => {
       requireDb(app, request);
-      return ok(await createIntegrationsService(app.supabase!).listEwayBills(request.user!));
+      return ok(await createIntegrationsService(app.db!).listEwayBills(request.user!));
     },
   );
 
@@ -191,7 +191,7 @@ export async function registerFinanceIntegrationsRoutes(app: FastifyInstance): P
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createIntegrationsService(app.supabase!).generateEwayBill(
+        await createIntegrationsService(app.db!).generateEwayBill(
           request.user!,
           request.body as {
             sourceType: 'invoice' | 'delivery_note';
@@ -215,7 +215,7 @@ export async function registerFinanceIntegrationsRoutes(app: FastifyInstance): P
     { preHandler: [requirePermission(...viewPerms)] },
     async (request) => {
       requireDb(app, request);
-      return ok(await createIntegrationsService(app.supabase!).listGstnJobs(request.user!));
+      return ok(await createIntegrationsService(app.db!).listGstnJobs(request.user!));
     },
   );
 
@@ -225,7 +225,7 @@ export async function registerFinanceIntegrationsRoutes(app: FastifyInstance): P
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createIntegrationsService(app.supabase!).pushGstr1(
+        await createIntegrationsService(app.db!).pushGstr1(
           request.user!,
           request.body as { periodYear: number; periodMonth: number },
           metaOf(request),
@@ -240,7 +240,7 @@ export async function registerFinanceIntegrationsRoutes(app: FastifyInstance): P
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createIntegrationsService(app.supabase!).pullGstr2b(
+        await createIntegrationsService(app.db!).pullGstr2b(
           request.user!,
           request.body as { periodYear: number; periodMonth: number },
           metaOf(request),
@@ -254,7 +254,7 @@ export async function registerFinanceIntegrationsRoutes(app: FastifyInstance): P
     { preHandler: [requirePermission(...viewPerms)] },
     async (request) => {
       requireDb(app, request);
-      return ok(await createIntegrationsService(app.supabase!).listPaymentCheckouts(request.user!));
+      return ok(await createIntegrationsService(app.db!).listPaymentCheckouts(request.user!));
     },
   );
 
@@ -264,7 +264,7 @@ export async function registerFinanceIntegrationsRoutes(app: FastifyInstance): P
     async (request) => {
       requireDb(app, request);
       return ok(
-        await createIntegrationsService(app.supabase!).createPaymentCheckout(
+        await createIntegrationsService(app.db!).createPaymentCheckout(
           request.user!,
           request.body as { invoiceId: string },
           metaOf(request),

@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -248,7 +248,7 @@ function catalogConflictMessage(error: { code?: string; message?: string; detail
 }
 
 async function assertNoDuplicateCatalog(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: { categoryId: string; name: string; catalogNumber: string; excludeId?: string },
 ): Promise<void> {
   const name = input.name.trim();
@@ -322,7 +322,7 @@ function mapAuthorization(row: AuthRow): InventoryAuthorization {
   };
 }
 
-async function countTable(supabase: SupabaseClient, table: string): Promise<number> {
+async function countTable(supabase: HrDataClient, table: string): Promise<number> {
   const { count, error } = await supabase.from(table).select('id', { count: 'exact', head: true });
   if (error) {
     throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, `Failed to count ${table}.`, 500);
@@ -330,7 +330,7 @@ async function countTable(supabase: SupabaseClient, table: string): Promise<numb
   return count ?? 0;
 }
 
-export function createInventoryService(supabase: SupabaseClient) {
+export function createInventoryService(supabase: HrDataClient) {
   return {
     async getOverview(actor: RequestUser): Promise<InventoryOverview> {
       if (!canViewInventoryOverview(actor)) {

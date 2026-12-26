@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import type { RequestUser } from '../../shared/types/request-user';
 import { formatIsoDate } from '../leave/day-count';
 import { loadWorkingDays } from '../leave/support';
@@ -48,7 +48,7 @@ export function buildFridaySummary(input: {
   };
 }
 
-export function createWorkOverviewService(supabase: SupabaseClient) {
+export function createWorkOverviewService(supabase: HrDataClient) {
   async function weekRecords(employeeId: string, start: string, end: string) {
     const { data: plan } = await supabase
       .from('weekly_plans')

@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../../db/hr-client';
 import { API_ERROR_CODES } from '../../../shared/constants/error-codes';
 import { AppError } from '../../../shared/errors/app-error';
 import {
@@ -25,10 +25,9 @@ function expiresAtIso(ttlSeconds: number): { iso: string; ms: number } {
 }
 
 /**
- * Durable temp driver: opaque PUT → Supabase `qms-temp-documents` → signed download.
- * Replace with GCS impersonation later; then delete the temp object after transfer.
+ * Durable temp driver: opaque PUT → HR object storage `qms-temp-documents` → signed download.
  */
-export function createStubStorageDriver(supabase: SupabaseClient): QmsStorageDriver {
+export function createStubStorageDriver(supabase: HrDataClient): QmsStorageDriver {
   return {
     name: 'stub',
 
@@ -124,7 +123,7 @@ export function createStubStorageDriver(supabase: SupabaseClient): QmsStorageDri
 
 /** Remove a temp object after it has been copied to GCS (Phase E). */
 export async function removeQmsTempObject(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   objectKey: string,
 ): Promise<void> {
   await supabase.storage.from(QMS_TEMP_BUCKET).remove([objectKey]);

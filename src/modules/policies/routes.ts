@@ -5,7 +5,7 @@ import { PERMISSIONS } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
 import { ok } from '../../shared/http/ok';
 import { requireAuth, requirePermission } from '../../plugins/permissions';
-import { requireSupabase } from '../leave/support';
+import { requireDb } from '../leave/support';
 import { createPolicyService } from './service';
 
 function metaOf(request: { ip: string; headers: { 'user-agent'?: string } }) {
@@ -29,13 +29,13 @@ const publishBody = Type.Object({
 
 export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/v1/policies', { preHandler: [requireAuth()] }, async (request) => {
-    const supabase = requireSupabase(app.supabase);
+    const supabase = requireDb(app.db);
     if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
     return ok(await createPolicyService(supabase).list(request.user));
   });
 
   app.get('/api/v1/policies/:id', { preHandler: [requireAuth()] }, async (request) => {
-    const supabase = requireSupabase(app.supabase);
+    const supabase = requireDb(app.db);
     if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
     const { id } = request.params as { id: string };
     return ok(await createPolicyService(supabase).get(request.user, id));
@@ -45,7 +45,7 @@ export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> 
     '/api/v1/policies',
     { preHandler: [requirePermission(PERMISSIONS.POLICIES_MANAGE)], schema: { body: createBody } },
     async (request) => {
-      const supabase = requireSupabase(app.supabase);
+      const supabase = requireDb(app.db);
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const body = request.body as {
         title: string;
@@ -62,7 +62,7 @@ export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> 
     '/api/v1/policies/:id/publish',
     { preHandler: [requirePermission(PERMISSIONS.POLICIES_MANAGE)], schema: { body: publishBody } },
     async (request) => {
-      const supabase = requireSupabase(app.supabase);
+      const supabase = requireDb(app.db);
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { id } = request.params as { id: string };
       const body = (request.body ?? {}) as {
@@ -76,7 +76,7 @@ export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> 
   );
 
   app.post('/api/v1/policies/:id/acknowledge', { preHandler: [requireAuth()] }, async (request) => {
-    const supabase = requireSupabase(app.supabase);
+    const supabase = requireDb(app.db);
     if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
     const { id } = request.params as { id: string };
     return ok(await createPolicyService(supabase).acknowledge(request.user, id, metaOf(request)));
@@ -86,7 +86,7 @@ export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> 
     '/api/v1/policies/:id/acknowledgements',
     { preHandler: [requirePermission(PERMISSIONS.POLICIES_MANAGE, PERMISSIONS.REPORTS_VIEW)] },
     async (request) => {
-      const supabase = requireSupabase(app.supabase);
+      const supabase = requireDb(app.db);
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { id } = request.params as { id: string };
       const query = request.query as { version?: string };

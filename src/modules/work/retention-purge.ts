@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { writeAuditLog } from '../audit/write-audit-log';
 import { formatIsoDate } from '../leave/day-count';
 import { portalUrl } from '../notifications/mail';
@@ -27,7 +27,7 @@ export type RetentionPurgeResult = {
   deletedReminders: number;
 };
 
-async function loadSettings(supabase: SupabaseClient): Promise<WorkSettings> {
+async function loadSettings(supabase: HrDataClient): Promise<WorkSettings> {
   const { data } = await supabase.from('organization_settings').select(SETTINGS_SELECT).limit(1).maybeSingle();
   if (!data) {
     return {
@@ -46,7 +46,7 @@ async function loadSettings(supabase: SupabaseClient): Promise<WorkSettings> {
   return mapWorkSettings(data);
 }
 
-async function listSuperAdminContacts(supabase: SupabaseClient): Promise<StaffContact[]> {
+async function listSuperAdminContacts(supabase: HrDataClient): Promise<StaffContact[]> {
   const { data } = await supabase
     .from('employee_roles')
     .select('employees ( id, user_id, email, notification_email, full_name ), roles ( code )');
@@ -75,7 +75,7 @@ async function listSuperAdminContacts(supabase: SupabaseClient): Promise<StaffCo
   return people;
 }
 
-async function countEligible(supabase: SupabaseClient, cutoffDate: string) {
+async function countEligible(supabase: HrDataClient, cutoffDate: string) {
   const [days, plans] = await Promise.all([
     supabase.from('daily_work_days').select('id', { count: 'exact', head: true }).lte('work_date', cutoffDate),
     supabase.from('weekly_plans').select('id', { count: 'exact', head: true }).lte('week_end', cutoffDate),
@@ -83,7 +83,7 @@ async function countEligible(supabase: SupabaseClient, cutoffDate: string) {
   return { days: days.count ?? 0, plans: plans.count ?? 0 };
 }
 
-async function archiveDays(supabase: SupabaseClient, cutoffDate: string, retentionDays: number): Promise<number> {
+async function archiveDays(supabase: HrDataClient, cutoffDate: string, retentionDays: number): Promise<number> {
   const { data: days, error: loadError } = await supabase
     .from('daily_work_days')
     .select('*, daily_work_entries ( * ), work_blockers ( * )')
@@ -105,7 +105,7 @@ async function archiveDays(supabase: SupabaseClient, cutoffDate: string, retenti
   return rows.length;
 }
 
-async function archivePlans(supabase: SupabaseClient, cutoffDate: string, retentionDays: number): Promise<number> {
+async function archivePlans(supabase: HrDataClient, cutoffDate: string, retentionDays: number): Promise<number> {
   const { data: plans, error: loadError } = await supabase
     .from('weekly_plans')
     .select('*, weekly_priorities ( * ), week_feedback ( * )')
@@ -127,7 +127,7 @@ async function archivePlans(supabase: SupabaseClient, cutoffDate: string, retent
   return rows.length;
 }
 
-async function deleteEligible(supabase: SupabaseClient, cutoffDate: string) {
+async function deleteEligible(supabase: HrDataClient, cutoffDate: string) {
   const [{ data: dayRows }, { data: planRows }, { data: reminderRows }] = await Promise.all([
     supabase.from('daily_work_days').select('id').lte('work_date', cutoffDate).limit(500),
     supabase.from('weekly_plans').select('id').lte('week_end', cutoffDate).limit(500),
@@ -158,7 +158,7 @@ async function deleteEligible(supabase: SupabaseClient, cutoffDate: string) {
 }
 
 export async function runWorkRetentionPurge(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   now = new Date(),
 ): Promise<RetentionPurgeResult> {
   const today = formatIsoDate(now);

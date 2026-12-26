@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -61,7 +61,7 @@ export function historyMark(context: DayContext, today: string): string {
 }
 
 export async function syncEmployeeWorkDays(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   employeeId: string,
   startDate: string,
   endDate: string,
@@ -101,7 +101,7 @@ export async function syncEmployeeWorkDays(
 }
 
 async function loadWeekPriorities(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   employeeId: string,
   isoDate: string,
 ): Promise<{ week: { start: string; end: string }; priorities: PriorityLite[] }> {
@@ -147,7 +147,7 @@ async function loadWeekPriorities(
   return { week, priorities };
 }
 
-async function loadSubmitted(supabase: SupabaseClient, employeeId: string, isoDate: string) {
+async function loadSubmitted(supabase: HrDataClient, employeeId: string, isoDate: string) {
   const { data: day, error } = await supabase
     .from('daily_work_days')
     .select('id, status, submitted_at')
@@ -189,7 +189,7 @@ async function loadSubmitted(supabase: SupabaseClient, employeeId: string, isoDa
   };
 }
 
-export function createDailyWorkService(supabase: SupabaseClient) {
+export function createDailyWorkService(supabase: HrDataClient) {
   return {
     async getDay(actor: RequestUser, isoDate: string, employeeId?: string) {
       const target = targetEmployeeId(actor, employeeId);

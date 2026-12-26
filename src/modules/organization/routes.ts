@@ -29,10 +29,10 @@ function metaOf(request: { ip: string; headers: { 'user-agent'?: string } }) {
 
 export async function registerOrganizationRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/v1/departments', { preHandler: [requireAuth()] }, async () => {
-    if (!app.supabase) {
+    if (!app.db) {
       throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
     }
-    return ok(await createOrganizationService(app.supabase).listDepartments());
+    return ok(await createOrganizationService(app.db).listDepartments());
   });
 
   app.post(
@@ -42,12 +42,12 @@ export async function registerOrganizationRoutes(app: FastifyInstance): Promise<
       schema: { body: namedBody },
     },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const body = request.body as { name: string; code: string };
       return ok(
-        await createOrganizationService(app.supabase).createDepartment(
+        await createOrganizationService(app.db).createDepartment(
           request.user,
           body,
           metaOf(request),
@@ -63,12 +63,12 @@ export async function registerOrganizationRoutes(app: FastifyInstance): Promise<
       schema: { body: namedPatchBody },
     },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
       return ok(
-        await createOrganizationService(app.supabase).updateDepartment(
+        await createOrganizationService(app.db).updateDepartment(
           request.user,
           id,
           request.body as { name?: string; code?: string; status?: 'active' | 'inactive' },
@@ -79,10 +79,10 @@ export async function registerOrganizationRoutes(app: FastifyInstance): Promise<
   );
 
   app.get('/api/v1/designations', { preHandler: [requireAuth()] }, async () => {
-    if (!app.supabase) {
+    if (!app.db) {
       throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
     }
-    return ok(await createOrganizationService(app.supabase).listDesignations());
+    return ok(await createOrganizationService(app.db).listDesignations());
   });
 
   app.post(
@@ -92,12 +92,12 @@ export async function registerOrganizationRoutes(app: FastifyInstance): Promise<
       schema: { body: namedBody },
     },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const body = request.body as { name: string; code: string };
       return ok(
-        await createOrganizationService(app.supabase).createDesignation(
+        await createOrganizationService(app.db).createDesignation(
           request.user,
           body,
           metaOf(request),
@@ -113,12 +113,12 @@ export async function registerOrganizationRoutes(app: FastifyInstance): Promise<
       schema: { body: namedPatchBody },
     },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
       return ok(
-        await createOrganizationService(app.supabase).updateDesignation(
+        await createOrganizationService(app.db).updateDesignation(
           request.user,
           id,
           request.body as { name?: string; code?: string; status?: 'active' | 'inactive' },
@@ -129,17 +129,17 @@ export async function registerOrganizationRoutes(app: FastifyInstance): Promise<
   );
 
   app.get('/api/v1/roles', { preHandler: [requireAuth()] }, async () => {
-    if (!app.supabase) {
+    if (!app.db) {
       throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
     }
-    return ok(await createOrganizationService(app.supabase).listRoles());
+    return ok(await createOrganizationService(app.db).listRoles());
   });
 
   app.get('/api/v1/organization/settings', { preHandler: [requireAuth()] }, async () => {
-    if (!app.supabase) {
+    if (!app.db) {
       throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
     }
-    return ok(await createOrganizationService(app.supabase).getSettings());
+    return ok(await createOrganizationService(app.db).getSettings());
   });
 
   app.patch(
@@ -149,12 +149,12 @@ export async function registerOrganizationRoutes(app: FastifyInstance): Promise<
       schema: { body: settingsPatchBody },
     },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const body = request.body as { workingDays: string[] };
       return ok(
-        await createOrganizationService(app.supabase).updateSettings(
+        await createOrganizationService(app.db).updateSettings(
           request.user,
           body.workingDays,
           metaOf(request),
@@ -167,11 +167,11 @@ export async function registerOrganizationRoutes(app: FastifyInstance): Promise<
     '/api/v1/audit-logs',
     { preHandler: [requirePermission(PERMISSIONS.AUDIT_VIEW, PERMISSIONS.USERS_MANAGE)] },
     async (request) => {
-      if (!app.supabase) {
+      if (!app.db) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const query = request.query as { entityId?: string };
-      return ok(await listAuditLogs(app.supabase, { entityId: query.entityId, limit: 100 }));
+      return ok(await listAuditLogs(app.db, { entityId: query.entityId, limit: 100 }));
     },
   );
 }

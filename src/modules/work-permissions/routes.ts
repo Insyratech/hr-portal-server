@@ -24,10 +24,10 @@ export async function registerWorkPermissionRoutes(app: FastifyInstance): Promis
     '/api/v1/work-permissions/me',
     { preHandler: [requirePermission(PERMISSIONS.WORK_PERMISSION_APPLY)] },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
-      return ok(await createWorkPermissionService(app.supabase).listMine(request.user));
+      return ok(await createWorkPermissionService(app.db).listMine(request.user));
     },
   );
 
@@ -39,11 +39,11 @@ export async function registerWorkPermissionRoutes(app: FastifyInstance): Promis
       ],
     },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const query = request.query as { status?: WorkPermissionStatus };
-      return ok(await createWorkPermissionService(app.supabase).listQueue(request.user, query.status));
+      return ok(await createWorkPermissionService(app.db).listQueue(request.user, query.status));
     },
   );
 
@@ -51,11 +51,11 @@ export async function registerWorkPermissionRoutes(app: FastifyInstance): Promis
     '/api/v1/work-permissions',
     { preHandler: [requirePermission(PERMISSIONS.WORK_PERMISSION_APPLY)], schema: { body: applyBody } },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const body = request.body as { permissionDate: string; minutes: 60; slot: 'START' | 'END'; reason?: string };
-      return ok(await createWorkPermissionService(app.supabase).apply(request.user, body, metaOf(request)));
+      return ok(await createWorkPermissionService(app.db).apply(request.user, body, metaOf(request)));
     },
   );
 
@@ -63,11 +63,11 @@ export async function registerWorkPermissionRoutes(app: FastifyInstance): Promis
     '/api/v1/work-permissions/:id/approve',
     { preHandler: [requirePermission(PERMISSIONS.WORK_PERMISSION_APPROVE)] },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
-      return ok(await createWorkPermissionService(app.supabase).decide(request.user, id, 'approve', metaOf(request)));
+      return ok(await createWorkPermissionService(app.db).decide(request.user, id, 'approve', metaOf(request)));
     },
   );
 
@@ -75,11 +75,11 @@ export async function registerWorkPermissionRoutes(app: FastifyInstance): Promis
     '/api/v1/work-permissions/:id/reject',
     { preHandler: [requirePermission(PERMISSIONS.WORK_PERMISSION_APPROVE)] },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
-      return ok(await createWorkPermissionService(app.supabase).decide(request.user, id, 'reject', metaOf(request)));
+      return ok(await createWorkPermissionService(app.db).decide(request.user, id, 'reject', metaOf(request)));
     },
   );
 
@@ -90,11 +90,11 @@ export async function registerWorkPermissionRoutes(app: FastifyInstance): Promis
       schema: { params: Type.Object({ id: Type.String({ minLength: 1 }) }) },
     },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
-      return ok(await createWorkPermissionService(app.supabase).cancel(request.user, id, metaOf(request)));
+      return ok(await createWorkPermissionService(app.db).cancel(request.user, id, metaOf(request)));
     },
   );
 }

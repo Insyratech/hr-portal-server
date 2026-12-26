@@ -1,8 +1,8 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { sendWebPushToUser } from '../web-push/send';
 
 export async function notifyUser(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: {
     userId: string | null | undefined;
     type: string;

@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -388,7 +388,7 @@ const REPORT_CATALOG: ReportCatalogItem[] = [
   },
 ];
 
-async function loadAccounts(supabase: SupabaseClient, ids?: string[]): Promise<Map<string, AccountRow>> {
+async function loadAccounts(supabase: HrDataClient, ids?: string[]): Promise<Map<string, AccountRow>> {
   let query = supabase.from('finance_accounts').select('id, code, name, account_type, system_role');
   if (ids?.length) query = query.in('id', [...new Set(ids)]);
   const { data, error } = await query;
@@ -399,7 +399,7 @@ async function loadAccounts(supabase: SupabaseClient, ids?: string[]): Promise<M
 }
 
 async function loadPostedJournals(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   opts: { fromDate?: string; toDate?: string; asOfDate?: string },
 ): Promise<JournalLite[]> {
   let query = supabase
@@ -417,7 +417,7 @@ async function loadPostedJournals(
 }
 
 async function aggregateJournalLines(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   journalIds: string[],
 ): Promise<Map<string, LineAgg>> {
   const unique = [...new Set(journalIds.filter(Boolean))];
@@ -446,7 +446,7 @@ async function aggregateJournalLines(
 }
 
 async function loadJournalLinesDetailed(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   journalIds: string[],
 ): Promise<Array<{ journal_id: string; account_id: string; debit: number; credit: number }>> {
   const unique = [...new Set(journalIds.filter(Boolean))];
@@ -479,7 +479,7 @@ async function loadJournalLinesDetailed(
   return lines;
 }
 
-async function resolveCashAccountIds(supabase: SupabaseClient): Promise<Set<string>> {
+async function resolveCashAccountIds(supabase: HrDataClient): Promise<Set<string>> {
   const accounts = await loadAccounts(supabase);
   const ids = new Set<string>();
   for (const account of accounts.values()) {
@@ -498,7 +498,7 @@ async function resolveCashAccountIds(supabase: SupabaseClient): Promise<Set<stri
 }
 
 async function nameMap(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   table: 'finance_customers' | 'finance_vendors' | 'finance_items',
   ids: string[],
 ): Promise<Map<string, string>> {
@@ -585,7 +585,7 @@ function bsRowsFromAgg(
 }
 
 async function computePeriodCashAndPl(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   fromDate: string,
   toDate: string,
   cashAccountIds: Set<string>,
@@ -685,7 +685,7 @@ function sumOpenPayables(
   return { current, overdue, total: round2(current + overdue), overdueCount };
 }
 
-export function createFinanceReportsService(supabase: SupabaseClient) {
+export function createFinanceReportsService(supabase: HrDataClient) {
   return {
     getCatalog(actor: RequestUser): ReportCatalogItem[] {
       requireReportsView(actor);

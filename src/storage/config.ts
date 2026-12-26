@@ -14,7 +14,7 @@ export function hrGcsKeyFile(env: Env): string {
 }
 
 export function isHrGcsConfigured(env: Env): boolean {
-  if (env.HR_STORAGE_DRIVER !== 'gcs' || !hrGcsBucketName(env)) return false;
+  if (!hrGcsBucketName(env)) return false;
   const keyFile = hrGcsKeyFile(env);
   if (keyFile && existsSync(keyFile)) return true;
   const raw = hrGcsServiceAccountJson(env);

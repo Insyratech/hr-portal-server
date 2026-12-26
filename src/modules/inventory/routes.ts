@@ -24,7 +24,7 @@ function metaOf(request: { ip: string; headers: { 'user-agent'?: string } }) {
 }
 
 function requireDb(app: FastifyInstance, request: { user?: unknown }) {
-  if (!app.supabase || !request.user) {
+  if (!app.db || !request.user) {
     throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
   }
 }
@@ -102,7 +102,7 @@ const catalogPatchBody = Type.Object({
 });
 
 function requireDbOnly(app: FastifyInstance) {
-  if (!app.supabase) {
+  if (!app.db) {
     throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
   }
 }
@@ -229,18 +229,18 @@ const publicPlasticIssueBatchBody = Type.Object({
 });
 
 export async function registerInventoryRoutes(app: FastifyInstance): Promise<void> {
-  const svc = () => createInventoryService(app.supabase!);
-  const lots = () => createInventoryLotsService(app.supabase!);
-  const preLots = () => createInventoryPreLotsService(app.supabase!);
-  const prep = () => createInventoryPrepService(app.supabase!);
-  const plastic = () => createInventoryPlasticService(app.supabase!);
-  const centralQrs = () => createInventoryCentralQrsService(app.supabase!);
-  const lab = () => createInventoryLabRecipesService(app.supabase!);
-  const storage = () => createInventoryStorageService(app.supabase!);
-  const sops = () => createInventorySopsService(app.supabase!);
-  const alerts = () => createInventoryAlertsService(app.supabase!);
-  const reports = () => createInventoryReportsService(app.supabase!);
-  const logs = () => createInventoryLogsService(app.supabase!);
+  const svc = () => createInventoryService(app.db!);
+  const lots = () => createInventoryLotsService(app.db!);
+  const preLots = () => createInventoryPreLotsService(app.db!);
+  const prep = () => createInventoryPrepService(app.db!);
+  const plastic = () => createInventoryPlasticService(app.db!);
+  const centralQrs = () => createInventoryCentralQrsService(app.db!);
+  const lab = () => createInventoryLabRecipesService(app.db!);
+  const storage = () => createInventoryStorageService(app.db!);
+  const sops = () => createInventorySopsService(app.db!);
+  const alerts = () => createInventoryAlertsService(app.db!);
+  const reports = () => createInventoryReportsService(app.db!);
+  const logs = () => createInventoryLogsService(app.db!);
 
   const labManagePerms = [
     requirePermission(

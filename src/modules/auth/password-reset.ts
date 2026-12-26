@@ -1,4 +1,3 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Env } from '../../config/env';
 import { isHrAuthConfigured } from '../../config/env';
 import { query, queryOne } from '../../db/pool';
@@ -37,7 +36,7 @@ export function resolvePasswordResetRedirect(): string {
   return portalPublicUrl('/reset-password');
 }
 
-/** Direct link to the ERP Portal reset page — avoids Supabase /auth/v1/verify redirect issues. */
+/** Direct link to the ERP Portal reset page using token_hash for leftover recovery links. */
 export function buildPasswordResetLink(redirectTo: string, hashedToken: string): string {
   const url = new URL(redirectTo);
   url.searchParams.set('token_hash', hashedToken);
@@ -66,12 +65,8 @@ async function sendResetMail(email: string, fullName: string, resetLink: string)
   });
 }
 
-export function createPasswordResetService(supabase: SupabaseClient, env?: Env) {
+export function createPasswordResetService(env: Env) {
   async function requestCloudReset(email: string): Promise<{ sent: true }> {
-    if (!env) {
-      throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Password reset is not configured.', 503);
-    }
-
     const employee = await queryOne<ResetEmployee>(
       env,
       `select id, full_name, email, user_id, deleted_at
@@ -105,36 +100,6 @@ export function createPasswordResetService(supabase: SupabaseClient, env?: Env) 
     return { sent: true as const };
   }
 
-  async function requestSupabaseReset(email: string): Promise<{ sent: true }> {
-    const { data: employee, error: employeeError } = await supabase
-      .from('employees')
-      .select('id, full_name, email, user_id, deleted_at')
-      .eq('email', email)
-      .maybeSingle();
-    if (employeeError) {
-      throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Could not process this reset request.', 500);
-    }
-
-    if (!employee?.user_id || employee.deleted_at) {
-      return { sent: true as const };
-    }
-
-    const redirectTo = resolvePasswordResetRedirect();
-    const { data: linkData, error: linkError } = await supabase.auth.admin.generateLink({
-      type: 'recovery',
-      email,
-      options: { redirectTo },
-    });
-    if (linkError || !linkData?.properties?.hashed_token) {
-      throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Could not create a reset link.', 500);
-    }
-
-    const resetLink = buildPasswordResetLink(redirectTo, linkData.properties.hashed_token);
-    const fullName = (employee.full_name as string) || 'there';
-    await sendResetMail(email, fullName, resetLink);
-    return { sent: true as const };
-  }
-
   return {
     async requestReset(input: { email: string; ipAddress?: string | null }) {
       const email = normalizeEmail(input.email);
@@ -160,10 +125,10 @@ export function createPasswordResetService(supabase: SupabaseClient, env?: Env) 
         PASSWORD_RESET_LIMIT_MESSAGE,
       );
 
-      if (env && isHrAuthConfigured(env)) {
-        return requestCloudReset(email);
+      if (!isHrAuthConfigured(env)) {
+        throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Password reset is not configured.', 503);
       }
-      return requestSupabaseReset(email);
+      return requestCloudReset(email);
     },
   };
 }

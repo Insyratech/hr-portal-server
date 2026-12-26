@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../shared/constants/permissions';
 import { isHrDomainOwner } from '../../shared/domain-owners';
@@ -229,7 +229,7 @@ const SELECT_WORK_FALLBACK =
 const ADJUST_SELECT =
   '*, employees!employee_id (full_name), leave_applications (start_date, end_date, duration, status, leave_types (code, name))';
 
-async function loadWorkRow(supabase: SupabaseClient, id: string): Promise<CompOffRow> {
+async function loadWorkRow(supabase: HrDataClient, id: string): Promise<CompOffRow> {
   const full = await supabase.from('comp_off_work_requests').select(SELECT_WITH_RELS).eq('id', id).maybeSingle();
   if (!full.error && full.data) return full.data as CompOffRow;
   const fallback = await supabase.from('comp_off_work_requests').select(SELECT_WORK_FALLBACK).eq('id', id).maybeSingle();
@@ -239,12 +239,12 @@ async function loadWorkRow(supabase: SupabaseClient, id: string): Promise<CompOf
   return fallback.data as CompOffRow;
 }
 
-async function loadHrManagers(supabase: SupabaseClient): Promise<StaffContact[]> {
+async function loadHrManagers(supabase: HrDataClient): Promise<StaffContact[]> {
   return listStaffByRole(supabase, 'HR_MANAGER');
 }
 
 async function claimedLeaveDates(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   leaveApplicationIds: string[],
 ): Promise<Set<string>> {
   if (leaveApplicationIds.length === 0) return new Set();
@@ -275,7 +275,7 @@ async function claimedLeaveDates(
 }
 
 async function restoreLeaveBalanceIfPossible(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: {
     leaveApplicationId: string;
     employeeId: string;
@@ -331,7 +331,7 @@ async function restoreLeaveBalanceIfPossible(
 }
 
 async function notifyHrManagers(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   payload: {
     title: string;
     message: string;
@@ -355,7 +355,7 @@ async function notifyHrManagers(
 }
 
 async function creditApprovedEarn(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   current: CompOffRow,
   actorId: string,
 ): Promise<CompOffRow> {
@@ -399,7 +399,7 @@ async function creditApprovedEarn(
   return data as CompOffRow;
 }
 
-export function createCompOffWorkService(supabase: SupabaseClient) {
+export function createCompOffWorkService(supabase: HrDataClient) {
   return {
     async listProjects(actor: RequestUser) {
       if (!actor.permissions.includes(PERMISSIONS.COMP_OFF_APPLY)) {

@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -197,7 +197,7 @@ const SESSION_SELECT = '*, inventory_catalog_items(id, name), inventory_location
 const INPUT_SELECT =
   '*, inventory_lots(lot_code, inventory_catalog_items(name))';
 
-export function createInventoryPrepService(supabase: SupabaseClient) {
+export function createInventoryPrepService(supabase: HrDataClient) {
   async function loadInputs(sessionId: string): Promise<InventoryPrepInput[]> {
     const { data, error } = await supabase
       .from('inventory_prep_inputs')

@@ -1,8 +1,7 @@
-import { SignJWT } from 'jose';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp } from './app';
 import { loadEnv } from './config/env';
-import { verifyAccessToken } from './modules/auth/verify-access-token';
+import { signHrAccessToken, verifyHrAccessToken } from './modules/auth/hr-tokens';
 import { API_ERROR_CODES } from './shared/constants/error-codes';
 import { AppError } from './shared/errors/app-error';
 import type { FastifyInstance } from 'fastify';
@@ -22,9 +21,9 @@ describe('Phase 8 API', () => {
     const response = await app.inject({ method: 'GET', url: '/health' });
     expect(response.statusCode).toBe(200);
     expect(response.json().data.phase).toBe(8);
-    expect(response.json().data.supabaseConfigured).toBe(false);
     expect(response.json().data.postgresConfigured).toBe(false);
     expect(response.json().data.postgresOk).toBe(false);
+    expect(response.json().data.supabaseConfigured).toBeUndefined();
   });
 
   it('POST job routes reject missing cron secret', async () => {
@@ -103,30 +102,20 @@ describe('Phase 8 API', () => {
   });
 });
 
-describe('verifyAccessToken', () => {
-  const secret = 'test-jwt-secret-value';
+describe('verifyHrAccessToken', () => {
+  const secret = 'test-jwt-secret-value-32chars!!';
 
-  it('accepts a valid HS256 token', async () => {
-    const token = await new SignJWT({ email: 'person@example.com' })
-      .setProtectedHeader({ alg: 'HS256' })
-      .setSubject('user-1')
-      .sign(new TextEncoder().encode(secret));
-
-    await expect(verifyAccessToken(token, { jwtSecret: secret, supabaseUrl: 'https://example.supabase.co' })).resolves.toEqual({
+  it('accepts a valid HR access token', async () => {
+    const token = await signHrAccessToken({ sub: 'user-1', email: 'person@example.com' }, secret);
+    await expect(verifyHrAccessToken(token, secret)).resolves.toEqual({
       sub: 'user-1',
       email: 'person@example.com',
     });
   });
 
   it('rejects a token signed with the wrong secret', async () => {
-    const token = await new SignJWT({ email: 'person@example.com' })
-      .setProtectedHeader({ alg: 'HS256' })
-      .setSubject('user-1')
-      .sign(new TextEncoder().encode('other-secret'));
-
-    await expect(
-      verifyAccessToken(token, { jwtSecret: secret, supabaseUrl: 'https://example.supabase.co' }),
-    ).rejects.toMatchObject({
+    const token = await signHrAccessToken({ sub: 'user-1', email: 'person@example.com' }, 'other-secret-value-32chars!!');
+    await expect(verifyHrAccessToken(token, secret)).rejects.toMatchObject({
       code: API_ERROR_CODES.UNAUTHORIZED,
       statusCode: 401,
     });

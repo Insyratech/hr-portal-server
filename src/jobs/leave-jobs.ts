@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../db/hr-client';
 import { formatIsoDate } from '../modules/leave/day-count';
 import { currentPeriod, loadActivePolicy } from '../modules/leave/support';
 import { computeCarryForward, previousPeriod } from './leave-allocation-helpers';
@@ -17,7 +17,7 @@ export type AnnualAllocationResult = {
  * excess available balance expires.
  */
 export async function runAnnualLeaveAllocation(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   period = currentPeriod(),
 ): Promise<AnnualAllocationResult> {
   const { data: employees, error: empError } = await supabase
@@ -157,7 +157,7 @@ export type ReminderResult = {
   date: string;
 };
 
-export async function runDailyReminders(supabase: SupabaseClient, now = new Date()): Promise<ReminderResult> {
+export async function runDailyReminders(supabase: HrDataClient, now = new Date()): Promise<ReminderResult> {
   const today = formatIsoDate(now);
   const dayStart = `${today}T00:00:00.000Z`;
   const dayEnd = `${today}T23:59:59.999Z`;

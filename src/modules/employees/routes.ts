@@ -21,13 +21,13 @@ function requestMeta(request: { ip: string; headers: { 'user-agent'?: string } }
 
 export async function registerEmployeeRoutes(app: FastifyInstance, env: Env): Promise<void> {
   const employeeService = () =>
-    createEmployeeService(app.supabase!, createEmployeeRepository(app.supabase!), env);
+    createEmployeeService(app.db!, createEmployeeRepository(app.db!), env);
 
   app.get(
     '/api/v1/employees',
     { preHandler: [requirePermission(PERMISSIONS.USERS_VIEW, PERMISSIONS.USERS_MANAGE)] },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
 
@@ -49,7 +49,7 @@ export async function registerEmployeeRoutes(app: FastifyInstance, env: Env): Pr
       schema: { body: workEmailOtpBody },
     },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const service = employeeService();
@@ -64,7 +64,7 @@ export async function registerEmployeeRoutes(app: FastifyInstance, env: Env): Pr
       schema: { body: workEmailOtpVerifyBody },
     },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const service = employeeService();
@@ -80,7 +80,7 @@ export async function registerEmployeeRoutes(app: FastifyInstance, env: Env): Pr
       schema: { body: employeeBody },
     },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
 
@@ -98,7 +98,7 @@ export async function registerEmployeeRoutes(app: FastifyInstance, env: Env): Pr
     '/api/v1/employees/:id',
     { preHandler: [requireAuth()] },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
 
@@ -115,7 +115,7 @@ export async function registerEmployeeRoutes(app: FastifyInstance, env: Env): Pr
       schema: { body: employeePatchBody },
     },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
 
@@ -139,7 +139,7 @@ export async function registerEmployeeRoutes(app: FastifyInstance, env: Env): Pr
       schema: { body: employeeRolesBody },
     },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
 
@@ -163,7 +163,7 @@ export async function registerEmployeeRoutes(app: FastifyInstance, env: Env): Pr
       schema: { body: employeeCompanyBody },
     },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
 
@@ -178,7 +178,7 @@ export async function registerEmployeeRoutes(app: FastifyInstance, env: Env): Pr
     '/api/v1/employees/:id/deactivate',
     { preHandler: [requirePermission(PERMISSIONS.USERS_MANAGE)] },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
@@ -191,7 +191,7 @@ export async function registerEmployeeRoutes(app: FastifyInstance, env: Env): Pr
     '/api/v1/employees/:id/activate',
     { preHandler: [requirePermission(PERMISSIONS.USERS_MANAGE)] },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
@@ -204,7 +204,7 @@ export async function registerEmployeeRoutes(app: FastifyInstance, env: Env): Pr
     '/api/v1/employees/:id',
     { preHandler: [requirePermission(PERMISSIONS.USERS_MANAGE)] },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
@@ -218,12 +218,12 @@ export async function registerEmployeeRoutes(app: FastifyInstance, env: Env): Pr
     '/api/v1/employees/:id/audit',
     { preHandler: [requirePermission(PERMISSIONS.USERS_VIEW, PERMISSIONS.USERS_MANAGE, PERMISSIONS.AUDIT_VIEW)] },
     async (request) => {
-      if (!app.supabase) {
+      if (!app.db) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
 
       const { id } = request.params as { id: string };
-      return ok(await listAuditLogs(app.supabase, { entityId: id, limit: 50 }));
+      return ok(await listAuditLogs(app.db, { entityId: id, limit: 50 }));
     },
   );
 
@@ -240,7 +240,7 @@ export async function registerEmployeeRoutes(app: FastifyInstance, env: Env): Pr
       ],
     },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
@@ -253,7 +253,7 @@ export async function registerEmployeeRoutes(app: FastifyInstance, env: Env): Pr
     '/api/v1/employees/:id/compensation',
     { preHandler: [requirePermission(PERMISSIONS.COMPANIES_MANAGE)], schema: { body: compensationBody } },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
@@ -273,7 +273,7 @@ export async function registerEmployeeRoutes(app: FastifyInstance, env: Env): Pr
     '/api/v1/employees/:id/payment',
     { preHandler: [requirePermission(PERMISSIONS.COMPANIES_MANAGE)], schema: { body: paymentBody } },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
@@ -288,11 +288,11 @@ export async function registerEmployeeRoutes(app: FastifyInstance, env: Env): Pr
     '/api/v1/employees/:id/work-week',
     { preHandler: [requirePermission(PERMISSIONS.USERS_VIEW, PERMISSIONS.USERS_MANAGE)] },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
-      return ok(await createWorkWeekService(app.supabase).listForEmployee(request.user, id));
+      return ok(await createWorkWeekService(app.db).listForEmployee(request.user, id));
     },
   );
 
@@ -303,12 +303,12 @@ export async function registerEmployeeRoutes(app: FastifyInstance, env: Env): Pr
       schema: { body: workWeekBody },
     },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
       const body = request.body as { pattern: string; effectiveFrom: string };
-      return ok(await createWorkWeekService(app.supabase).save(request.user, id, body, requestMeta(request)));
+      return ok(await createWorkWeekService(app.db).save(request.user, id, body, requestMeta(request)));
     },
   );
 
@@ -316,12 +316,12 @@ export async function registerEmployeeRoutes(app: FastifyInstance, env: Env): Pr
     '/api/v1/employees/:id/work-week/:weekId',
     { preHandler: [requirePermission(PERMISSIONS.SHIFTS_MANAGE)] },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id, weekId } = request.params as { id: string; weekId: string };
       return ok(
-        await createWorkWeekService(app.supabase).delete(request.user, id, weekId, requestMeta(request)),
+        await createWorkWeekService(app.db).delete(request.user, id, weekId, requestMeta(request)),
       );
     },
   );

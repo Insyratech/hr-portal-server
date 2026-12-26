@@ -6,7 +6,7 @@ Run from `Backend/` after migrations (especially `027_role_restructure.sql` and 
 npm run seed
 ```
 
-Requires `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `SEED_PASSWORD` in `.env`.
+Requires Cloud SQL settings, `HR_JWT_SECRET`, and `SEED_PASSWORD` in `.env`.
 
 ## Default accounts
 

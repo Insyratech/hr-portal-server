@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -445,7 +445,7 @@ type PlasticAdjustRow = {
 };
 
 async function countStatus(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   table: string,
   status: string,
 ): Promise<number> {
@@ -457,7 +457,7 @@ async function countStatus(
   return count ?? 0;
 }
 
-export function createInventoryReportsService(supabase: SupabaseClient) {
+export function createInventoryReportsService(supabase: HrDataClient) {
   async function buildReports(range: InventoryReportsBundle['range']): Promise<InventoryReportsBundle> {
     const fromTs = `${range.from}T00:00:00.000Z`;
     const toTs = `${range.to}T23:59:59.999Z`;

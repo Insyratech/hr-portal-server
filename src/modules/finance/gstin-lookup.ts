@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import type { Env } from '../../config/env';
 import {
   composeBillingAddress,
@@ -215,7 +215,7 @@ export async function fetchGstNetworkProfile(
  * Never throws for enrichment misses — always returns at least the parse result.
  */
 export async function enrichGstinLookup(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   env: Env,
   rawGstin: string,
 ): Promise<GstinLookupResult> {

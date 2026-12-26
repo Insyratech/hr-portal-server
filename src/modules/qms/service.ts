@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -190,7 +190,7 @@ const ASSIGNMENT_SELECT =
 const DOCUMENT_SELECT =
   '*, qms_departments(id, code, name, gcs_folder_prefix), qms_document_types(id, code, name), employees!owner_employee_id(id, full_name), current_version:qms_document_versions!qms_documents_current_version_fkey(id, revision_number)';
 
-export function createQmsService(supabase: SupabaseClient) {
+export function createQmsService(supabase: HrDataClient) {
   async function requireActiveEmployee(employeeId: string): Promise<void> {
     const { data, error } = await supabase
       .from('employees')

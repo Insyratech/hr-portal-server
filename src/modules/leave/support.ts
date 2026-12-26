@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../shared/constants/permissions';
 import { isGmDomainOwner, isHrDomainOwner, isSuperAdminOwner } from '../../shared/domain-owners';
@@ -38,7 +38,7 @@ function firstRel<T>(value: T | T[] | null | undefined): T | null {
 }
 
 export async function loadApproverStaff(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
 ): Promise<{ userId: string; email: string; name: string; role: string }[]> {
   const { data } = await supabase.from('employee_roles').select('employees ( user_id, email, notification_email, full_name ), roles ( code )');
   const staff: { userId: string; email: string; name: string; role: string }[] = [];
@@ -60,7 +60,7 @@ export async function loadApproverStaff(
 }
 
 export async function insertNotification(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: { userId: string; title: string; message: string; referenceId: string },
 ): Promise<void> {
   await supabase.from('notifications').insert({
@@ -74,7 +74,7 @@ export async function insertNotification(
 }
 
 export async function notifyApprovers(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   applicationId: string,
   applicantName: string,
   options?: { handoverAcceptedBy?: string; updated?: boolean },
@@ -110,7 +110,7 @@ export async function notifyApprovers(
 
 /** Info-only: leave was auto-approved (approval not required). HR does not need to act. */
 export async function notifyHrLeaveRecorded(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   applicationId: string,
   applicantName: string,
   leaveTypeName: string,
@@ -137,15 +137,15 @@ export async function notifyHrLeaveRecorded(
   }
 }
 
-export function requireSupabase(supabase: SupabaseClient | null): SupabaseClient {
-  if (!supabase) {
+export function requireDb(db: HrDataClient | null): HrDataClient {
+  if (!db) {
     throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
   }
-  return supabase;
+  return db;
 }
 
 /** Working days from org settings. Unchecked weekdays are weekly offs. Do not hardcode Saturday or Sunday. */
-export async function loadWorkingDays(supabase: SupabaseClient): Promise<string[]> {
+export async function loadWorkingDays(supabase: HrDataClient): Promise<string[]> {
   const { data, error } = await supabase.from('organization_settings').select('working_days').limit(1).maybeSingle();
   if (error || !data) {
     throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Organisation working days are not configured.', 500);
@@ -153,7 +153,7 @@ export async function loadWorkingDays(supabase: SupabaseClient): Promise<string[
   return data.working_days as string[];
 }
 
-export async function loadHolidayDates(supabase: SupabaseClient): Promise<string[]> {
+export async function loadHolidayDates(supabase: HrDataClient): Promise<string[]> {
   const { data, error } = await supabase.from('holidays').select('holiday_date, optional');
   if (error) {
     throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load holidays.', 500);
@@ -164,7 +164,7 @@ export async function loadHolidayDates(supabase: SupabaseClient): Promise<string
 }
 
 export async function loadActivePolicy(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   leaveTypeId: string,
 ): Promise<{ policyId: string; versionId: string; rules: PolicyRules }> {
   const { data: policy, error: policyError } = await supabase
@@ -197,7 +197,7 @@ export async function loadActivePolicy(
 export { currentPeriod, ledgerAvailable };
 
 export async function writeLeaveAudit(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   actorId: string,
   action: string,
   entityId: string,

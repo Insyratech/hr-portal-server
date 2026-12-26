@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import * as XLSX from 'xlsx';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
@@ -77,7 +77,7 @@ function sheetNameSafe(name: string, used: Set<string>): string {
   return candidate;
 }
 
-export function createInventoryLogsService(supabase: SupabaseClient) {
+export function createInventoryLogsService(supabase: HrDataClient) {
   async function loadBundle(
     actor: RequestUser,
     query: { period?: string; from?: string; to?: string },

@@ -45,7 +45,7 @@ function metaOf(request: { ip: string; headers: { 'user-agent'?: string } }) {
 }
 
 function requireDb(app: FastifyInstance, request: { user?: unknown }) {
-  if (!app.supabase || !request.user) {
+  if (!app.db || !request.user) {
     throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
   }
 }
@@ -53,18 +53,18 @@ function requireDb(app: FastifyInstance, request: { user?: unknown }) {
 export async function registerHrInvoiceRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/v1/hr/invoice-clients', { preHandler: [requireAuth()] }, async (request) => {
     requireDb(app, request);
-    return ok(await createHrInvoiceService(app.supabase!).listClients(request.user!));
+    return ok(await createHrInvoiceService(app.db!).listClients(request.user!));
   });
 
   app.get('/api/v1/hr/invoices', { preHandler: [requireAuth()] }, async (request) => {
     requireDb(app, request);
-    return ok(await createHrInvoiceService(app.supabase!).list(request.user!));
+    return ok(await createHrInvoiceService(app.db!).list(request.user!));
   });
 
   app.get('/api/v1/hr/invoices/:id', { preHandler: [requireAuth()] }, async (request) => {
     requireDb(app, request);
     const { id } = request.params as { id: string };
-    return ok(await createHrInvoiceService(app.supabase!).get(request.user!, id));
+    return ok(await createHrInvoiceService(app.db!).get(request.user!, id));
   });
 
   app.post(
@@ -81,7 +81,7 @@ export async function registerHrInvoiceRoutes(app: FastifyInstance): Promise<voi
       requireDb(app, request);
       const { id } = request.params as { id: string };
       const { to } = request.body as { to: string };
-      return ok(await createHrInvoiceService(app.supabase!).email(request.user!, id, to, metaOf(request)));
+      return ok(await createHrInvoiceService(app.db!).email(request.user!, id, to, metaOf(request)));
     },
   );
 
@@ -91,7 +91,7 @@ export async function registerHrInvoiceRoutes(app: FastifyInstance): Promise<voi
     async (request) => {
       requireDb(app, request);
       const body = request.body as CreateHrInvoiceInput;
-      return ok(await createHrInvoiceService(app.supabase!).create(request.user!, body, metaOf(request)), {
+      return ok(await createHrInvoiceService(app.db!).create(request.user!, body, metaOf(request)), {
         created: true,
       });
     },

@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import type { Permission, RoleCode } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
@@ -30,7 +30,7 @@ function asArray<T>(value: T | T[] | null | undefined): T[] {
 }
 
 export async function resolveRequestUser(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   authUserId: string,
   tokenEmail: string,
 ): Promise<RequestUser> {

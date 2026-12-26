@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
@@ -49,7 +49,7 @@ export function mapAttendance(row: AttendanceRow) {
   };
 }
 
-export function createAttendanceService(supabase: SupabaseClient) {
+export function createAttendanceService(supabase: HrDataClient) {
   const imports = createAttendanceImportService(supabase);
   return {
     getMine(actor: RequestUser, period?: string) {

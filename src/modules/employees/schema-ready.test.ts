@@ -8,6 +8,10 @@ describe('schemaMissingError', () => {
     ).toBe(true);
   });
 
+  it('detects a missing Cloud SQL employees table', () => {
+    expect(schemaMissingError('relation "public.employees" does not exist')).toBe(true);
+  });
+
   it('ignores unrelated errors', () => {
     expect(schemaMissingError('Invalid login credentials')).toBe(false);
   });

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -217,7 +217,7 @@ function transitionError(cause: unknown): never {
 }
 
 export function createQmsWorkflowService(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   driver: QmsStorageDriver,
 ) {
   const storage = createQmsStorageService(supabase, driver);

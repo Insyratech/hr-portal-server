@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
@@ -30,7 +30,7 @@ import { routeWeeklyPptToGm } from './weekly-ppt-route';
 type RequestMeta = { ipAddress?: string | null; userAgent?: string | null };
 
 async function loadSharedWeeklyUpdateIds(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   updateIds: string[],
 ): Promise<Set<string>> {
   const unique = [...new Set(updateIds.filter(Boolean))];
@@ -103,7 +103,7 @@ function assertWorkLoop(actor: RequestUser): void {
   }
 }
 
-export function createWeeklyUpdatesService(supabase: SupabaseClient) {
+export function createWeeklyUpdatesService(supabase: HrDataClient) {
   async function loadEmployeeName(employeeId: string): Promise<string> {
     const { data } = await supabase.from('employees').select('full_name').eq('id', employeeId).maybeSingle();
     return (data?.full_name as string) || 'Employee';

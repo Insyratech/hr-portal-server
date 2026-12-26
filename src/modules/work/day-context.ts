@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import { listWorkWeekRows } from '../attendance/work-week';
@@ -60,7 +60,7 @@ export function dayContext(input: {
 }
 
 async function approvedLeaveOnDate(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   employeeId: string,
   isoDate: string,
 ): Promise<boolean> {
@@ -83,7 +83,7 @@ async function approvedLeaveOnDate(
 }
 
 async function submittedOnDate(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   employeeId: string,
   isoDate: string,
 ): Promise<boolean> {
@@ -100,7 +100,7 @@ async function submittedOnDate(
 }
 
 export async function loadDayContext(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   employeeId: string,
   isoDate: string,
 ): Promise<DayContext> {

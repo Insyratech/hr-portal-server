@@ -29,10 +29,10 @@ export async function registerShiftChangeRoutes(app: FastifyInstance): Promise<v
     '/api/v1/shift-changes/projects',
     { preHandler: [requirePermission(PERMISSIONS.SHIFT_CHANGE_APPLY)] },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
-      return ok(await createShiftChangeService(app.supabase).listProjects(request.user));
+      return ok(await createShiftChangeService(app.db).listProjects(request.user));
     },
   );
 
@@ -40,18 +40,18 @@ export async function registerShiftChangeRoutes(app: FastifyInstance): Promise<v
     '/api/v1/shift-changes/me',
     { preHandler: [requirePermission(PERMISSIONS.SHIFT_CHANGE_APPLY)] },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
-      return ok(await createShiftChangeService(app.supabase).listMine(request.user));
+      return ok(await createShiftChangeService(app.db).listMine(request.user));
     },
   );
 
   app.get('/api/v1/shift-changes/lead-inbox', { preHandler: [requireAuth()] }, async (request) => {
-    if (!app.supabase || !request.user) {
+    if (!app.db || !request.user) {
       throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
     }
-    return ok(await createShiftChangeService(app.supabase).listLeadInbox(request.user));
+    return ok(await createShiftChangeService(app.db).listLeadInbox(request.user));
   });
 
   app.get(
@@ -66,27 +66,27 @@ export async function registerShiftChangeRoutes(app: FastifyInstance): Promise<v
       ],
     },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const query = request.query as { status?: ShiftChangeStatus };
-      return ok(await createShiftChangeService(app.supabase).listQueue(request.user, query.status));
+      return ok(await createShiftChangeService(app.db).listQueue(request.user, query.status));
     },
   );
 
   app.get('/api/v1/shift-changes/:id', { preHandler: [requireAuth()] }, async (request) => {
-    if (!app.supabase || !request.user) {
+    if (!app.db || !request.user) {
       throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
     }
     const { id } = request.params as { id: string };
-    return ok(await createShiftChangeService(app.supabase).get(request.user, id));
+    return ok(await createShiftChangeService(app.db).get(request.user, id));
   });
 
   app.post(
     '/api/v1/shift-changes',
     { preHandler: [requirePermission(PERMISSIONS.SHIFT_CHANGE_APPLY)], schema: { body: applyBody } },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const body = request.body as {
@@ -96,29 +96,29 @@ export async function registerShiftChangeRoutes(app: FastifyInstance): Promise<v
         reason: string;
         projectId?: string;
       };
-      return ok(await createShiftChangeService(app.supabase).apply(request.user, body, metaOf(request)));
+      return ok(await createShiftChangeService(app.db).apply(request.user, body, metaOf(request)));
     },
   );
 
   app.post('/api/v1/shift-changes/:id/project-lead-accept', { preHandler: [requireAuth()] }, async (request) => {
-    if (!app.supabase || !request.user) {
+    if (!app.db || !request.user) {
       throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
     }
     const { id } = request.params as { id: string };
-    return ok(await createShiftChangeService(app.supabase).acceptProjectLead(request.user, id, metaOf(request)));
+    return ok(await createShiftChangeService(app.db).acceptProjectLead(request.user, id, metaOf(request)));
   });
 
   app.post(
     '/api/v1/shift-changes/:id/approve',
     { preHandler: [requirePermission(PERMISSIONS.SHIFT_CHANGE_APPROVE)], schema: { body: decideBody } },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
       const body = (request.body ?? {}) as { comment?: string };
       return ok(
-        await createShiftChangeService(app.supabase).decide(request.user, id, 'approve', metaOf(request), body.comment),
+        await createShiftChangeService(app.db).decide(request.user, id, 'approve', metaOf(request), body.comment),
       );
     },
   );
@@ -127,22 +127,22 @@ export async function registerShiftChangeRoutes(app: FastifyInstance): Promise<v
     '/api/v1/shift-changes/:id/reject',
     { preHandler: [requirePermission(PERMISSIONS.SHIFT_CHANGE_APPROVE)], schema: { body: decideBody } },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
       const body = (request.body ?? {}) as { comment?: string };
       return ok(
-        await createShiftChangeService(app.supabase).decide(request.user, id, 'reject', metaOf(request), body.comment),
+        await createShiftChangeService(app.db).decide(request.user, id, 'reject', metaOf(request), body.comment),
       );
     },
   );
 
   app.post('/api/v1/shift-changes/:id/cancel', { preHandler: [requireAuth()] }, async (request) => {
-    if (!app.supabase || !request.user) {
+    if (!app.db || !request.user) {
       throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
     }
     const { id } = request.params as { id: string };
-    return ok(await createShiftChangeService(app.supabase).cancel(request.user, id, metaOf(request)));
+    return ok(await createShiftChangeService(app.db).cancel(request.user, id, metaOf(request)));
   });
 }

@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import { maskAuditValues } from './mask-audit-values';
@@ -14,7 +14,7 @@ export type AuditInput = {
   userAgent?: string | null;
 };
 
-export async function writeAuditLog(supabase: SupabaseClient, input: AuditInput): Promise<void> {
+export async function writeAuditLog(supabase: HrDataClient, input: AuditInput): Promise<void> {
   const { error } = await supabase.from('audit_logs').insert({
     actor_id: input.actorId,
     action: input.action,
@@ -58,7 +58,7 @@ type AuditRow = {
 };
 
 export async function listAuditLogs(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   filters: { entityId?: string; limit?: number },
 ): Promise<AuditLog[]> {
   let query = supabase

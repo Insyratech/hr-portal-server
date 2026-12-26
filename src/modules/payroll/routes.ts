@@ -5,7 +5,7 @@ import { PERMISSIONS } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
 import { ok } from '../../shared/http/ok';
 import { requireAuth, requirePermission } from '../../plugins/permissions';
-import { requireSupabase } from '../leave/support';
+import { requireDb } from '../leave/support';
 import { createPayrollPlaygroundService, type PlaygroundPreviewInput } from './playground';
 import { createPayrollService, type PayrollAdjustment } from './service';
 
@@ -36,7 +36,7 @@ export async function registerPayrollRoutes(app: FastifyInstance): Promise<void>
     { preHandler: [requirePermission(PERMISSIONS.PAYROLL_VIEW, PERMISSIONS.PAYROLL_MANAGE)] },
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
-      return ok(await createPayrollService(requireSupabase(app.supabase)).listRuns(request.user));
+      return ok(await createPayrollService(requireDb(app.db)).listRuns(request.user));
     },
   );
 
@@ -54,7 +54,7 @@ export async function registerPayrollRoutes(app: FastifyInstance): Promise<void>
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { financialYear } = request.query as { financialYear?: string };
       return ok(
-        await createPayrollService(requireSupabase(app.supabase)).listPreErpMonths(
+        await createPayrollService(requireDb(app.db)).listPreErpMonths(
           request.user,
           financialYear,
         ),
@@ -67,7 +67,7 @@ export async function registerPayrollRoutes(app: FastifyInstance): Promise<void>
     { preHandler: [requirePermission(PERMISSIONS.PAYROLL_MANAGE)] },
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
-      return ok(await createPayrollService(requireSupabase(app.supabase)).listConfirmedImports(request.user));
+      return ok(await createPayrollService(requireDb(app.db)).listConfirmedImports(request.user));
     },
   );
 
@@ -77,7 +77,7 @@ export async function registerPayrollRoutes(app: FastifyInstance): Promise<void>
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { id } = request.params as { id: string };
-      return ok(await createPayrollService(requireSupabase(app.supabase)).getRun(request.user, id));
+      return ok(await createPayrollService(requireDb(app.db)).getRun(request.user, id));
     },
   );
 
@@ -90,7 +90,7 @@ export async function registerPayrollRoutes(app: FastifyInstance): Promise<void>
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { importId } = request.query as { importId: string };
-      return ok(await createPayrollService(requireSupabase(app.supabase)).preview(request.user, importId));
+      return ok(await createPayrollService(requireDb(app.db)).preview(request.user, importId));
     },
   );
 
@@ -115,7 +115,7 @@ export async function registerPayrollRoutes(app: FastifyInstance): Promise<void>
         slipFormat?: 'legacy' | 'new_regime';
         adjustments?: PayrollAdjustment[];
       };
-      return ok(await createPayrollService(requireSupabase(app.supabase)).calculate(request.user, body, metaOf(request)));
+      return ok(await createPayrollService(requireDb(app.db)).calculate(request.user, body, metaOf(request)));
     },
   );
 
@@ -136,7 +136,7 @@ export async function registerPayrollRoutes(app: FastifyInstance): Promise<void>
       const { id } = request.params as { id: string };
       const body = (request.body ?? {}) as { slipIds?: string[] };
       return ok(
-        await createPayrollService(requireSupabase(app.supabase)).publish(
+        await createPayrollService(requireDb(app.db)).publish(
           request.user,
           id,
           metaOf(request),
@@ -148,19 +148,19 @@ export async function registerPayrollRoutes(app: FastifyInstance): Promise<void>
 
   app.get('/api/v1/payroll/slips/me', { preHandler: [requireAuth()] }, async (request) => {
     if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
-    return ok(await createPayrollService(requireSupabase(app.supabase)).listMine(request.user));
+    return ok(await createPayrollService(requireDb(app.db)).listMine(request.user));
   });
 
   app.get('/api/v1/payroll/slips/:id', { preHandler: [requireAuth()] }, async (request) => {
     if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
     const { id } = request.params as { id: string };
-    return ok(await createPayrollService(requireSupabase(app.supabase)).getSlip(request.user, id));
+    return ok(await createPayrollService(requireDb(app.db)).getSlip(request.user, id));
   });
 
   /** Sandip-only ephemeral new-regime payslip playground — no DB writes. */
   app.get('/api/v1/payroll/playground/seed', { preHandler: [requireAuth()] }, async (request) => {
     if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
-    return ok(await createPayrollPlaygroundService(requireSupabase(app.supabase)).seed(request.user));
+    return ok(await createPayrollPlaygroundService(requireDb(app.db)).seed(request.user));
   });
 
   app.post(
@@ -191,7 +191,7 @@ export async function registerPayrollRoutes(app: FastifyInstance): Promise<void>
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       return ok(
-        await createPayrollPlaygroundService(requireSupabase(app.supabase)).preview(
+        await createPayrollPlaygroundService(requireDb(app.db)).preview(
           request.user,
           request.body as PlaygroundPreviewInput,
         ),

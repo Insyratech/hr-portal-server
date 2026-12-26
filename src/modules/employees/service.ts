@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import type { Env } from '../../config/env';
 import { isHrAuthConfigured } from '../../config/env';
 import { createCloudAuthUser, deleteCloudAuthUser, updateCloudAuthEmail } from '../auth/directory';
@@ -115,57 +115,27 @@ type RequestMeta = {
 };
 
 export function createEmployeeService(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   employees: EmployeeRepository,
   env?: Env,
 ) {
-  const useCloudAuth = Boolean(env && isHrAuthConfigured(env));
+  function requireAuthEnv(): Env {
+    if (!env || !isHrAuthConfigured(env)) {
+      throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Login is not configured.', 503);
+    }
+    return env;
+  }
 
   async function createAuthUser(email: string, password: string): Promise<string> {
-    if (useCloudAuth && env) {
-      return createCloudAuthUser(env, email, password);
-    }
-
-    const { data, error } = await supabase.auth.admin.createUser({
-      email,
-      password,
-      email_confirm: true,
-    });
-
-    if (error || !data.user) {
-      if (error?.message.toLowerCase().includes('already')) {
-        throw new AppError(API_ERROR_CODES.CONFLICT, 'An account with this email already exists.', 409);
-      }
-      throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, error?.message ?? 'Failed to create login.', 500);
-    }
-
-    return data.user.id;
+    return createCloudAuthUser(requireAuthEnv(), email, password);
   }
 
   async function updateAuthEmail(userId: string, email: string): Promise<void> {
-    if (useCloudAuth && env) {
-      await updateCloudAuthEmail(env, userId, email);
-      return;
-    }
-
-    const { error } = await supabase.auth.admin.updateUserById(userId, {
-      email,
-      email_confirm: true,
-    });
-    if (error) {
-      if (error.message.toLowerCase().includes('already')) {
-        throw new AppError(API_ERROR_CODES.CONFLICT, 'An account with this email already exists.', 409);
-      }
-      throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, error.message || 'Failed to update login email.', 500);
-    }
+    await updateCloudAuthEmail(requireAuthEnv(), userId, email);
   }
 
   async function deleteAuthUser(userId: string): Promise<void> {
-    if (useCloudAuth && env) {
-      await deleteCloudAuthUser(env, userId);
-      return;
-    }
-    await supabase.auth.admin.deleteUser(userId);
+    await deleteCloudAuthUser(requireAuthEnv(), userId);
   }
 
   return {

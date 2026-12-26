@@ -87,7 +87,7 @@ function encodeValue(schema: SchemaCache, table: string, column: string, value: 
   return value;
 }
 
-export class SqlQueryBuilder<T = unknown> implements PromiseLike<Result<T>> {
+export class SqlQueryBuilder<T = any[]> implements PromiseLike<Result<T>> {
   private action: 'select' | 'insert' | 'update' | 'upsert' | 'delete' = 'select';
   private selectAst: SelectAst = parseSelect('*');
   private hasSelect = false;
@@ -218,14 +218,14 @@ export class SqlQueryBuilder<T = unknown> implements PromiseLike<Result<T>> {
     return this;
   }
 
-  single(): this {
+  single(): SqlQueryBuilder<any> {
     this.wantSingle = true;
-    return this;
+    return this as unknown as SqlQueryBuilder<any>;
   }
 
-  maybeSingle(): this {
+  maybeSingle(): SqlQueryBuilder<any> {
     this.wantMaybeSingle = true;
-    return this;
+    return this as unknown as SqlQueryBuilder<any>;
   }
 
   then<TResult1 = Result<T>, TResult2 = never>(

@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { ROLE_CODES } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
@@ -20,7 +20,7 @@ function firstRel<T>(value: T | T[] | null | undefined): T | null {
   return Array.isArray(value) ? (value[0] ?? null) : value;
 }
 
-export async function loadSuperAdminEmployeeIds(supabase: SupabaseClient): Promise<Set<string>> {
+export async function loadSuperAdminEmployeeIds(supabase: HrDataClient): Promise<Set<string>> {
   const { data, error } = await supabase.from('employee_roles').select('employee_id, roles ( code )');
   if (error) {
     throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load employee roles.', 500);
@@ -89,7 +89,7 @@ export function eachIsoDateInclusive(startDate: string, endDate: string): string
 }
 
 export async function employeeIdsOnLeave(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   startDate: string,
   endDate: string,
 ): Promise<Map<string, { startDate: string; endDate: string }>> {
@@ -117,7 +117,7 @@ export async function employeeIdsOnLeave(
  * They must not apply leave on those coverage days (including sick / ML).
  */
 export async function employeeIdsCoveringHandover(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   startDate: string,
   endDate: string,
 ): Promise<Map<string, { startDate: string; endDate: string; applicantId: string; applicantName?: string }>> {
@@ -172,7 +172,7 @@ function mapCoveringRows(
 }
 
 export async function assertApplicantNotCoveringHandover(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   employeeId: string,
   startDate: string,
   endDate: string,
@@ -229,7 +229,7 @@ function shiftIdOnDate(
 }
 
 async function loadShiftAssignments(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   employeeIds?: string[],
 ): Promise<ShiftAssignmentRow[]> {
   let query = supabase
@@ -271,7 +271,7 @@ export function sharesShiftOnAllDates(
  * Counts pending + accepted assignments (not rejected).
  */
 export async function handoverCoverageLoadByEmployee(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   startDate: string,
   endDate: string,
   excludeApplicantId?: string,
@@ -312,7 +312,7 @@ export async function handoverCoverageLoadByEmployee(
 }
 
 export async function assertHandoverColleagueEligible(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   applicantId: string,
   colleagueId: string,
   startDate: string,
@@ -367,7 +367,7 @@ export async function assertHandoverColleagueEligible(
 
 /** @deprecated Use assertHandoverColleagueEligible — kept name for call-site clarity during transition. */
 export async function assertHandoverColleagueFree(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   colleagueId: string,
   startDate: string,
   endDate: string,
@@ -397,7 +397,7 @@ export type HandoverColleagueOption = {
 };
 
 export async function listSameShiftHandoverColleagues(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   applicantId: string,
   startDate: string,
   endDate: string,

@@ -5,7 +5,7 @@ import { PERMISSIONS } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
 import { ok } from '../../shared/http/ok';
 import { requireAuth, requirePermission } from '../../plugins/permissions';
-import { requireSupabase } from '../leave/support';
+import { requireDb } from '../leave/support';
 import { createAttendanceImportService } from './import/service';
 import { createAttendanceService } from './service';
 import { createMyScheduleService } from './my-schedule';
@@ -38,14 +38,14 @@ const confirmBody = Type.Object({
 
 export async function registerAttendanceRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/v1/attendance/me', { preHandler: [requireAuth()] }, async (request) => {
-    const supabase = requireSupabase(app.supabase);
+    const supabase = requireDb(app.db);
     if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
     const query = request.query as { period?: string };
     return ok(await createAttendanceService(supabase).getMine(request.user, query.period));
   });
 
   app.get('/api/v1/me/schedule', { preHandler: [requireAuth()] }, async (request) => {
-    const supabase = requireSupabase(app.supabase);
+    const supabase = requireDb(app.db);
     if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
     return ok(await createMyScheduleService(supabase).getMine(request.user));
   });
@@ -54,7 +54,7 @@ export async function registerAttendanceRoutes(app: FastifyInstance): Promise<vo
     '/api/v1/attendance',
     { preHandler: [requirePermission(PERMISSIONS.ATTENDANCE_MANAGE, PERMISSIONS.USERS_VIEW)] },
     async (request) => {
-      const supabase = requireSupabase(app.supabase);
+      const supabase = requireDb(app.db);
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const query = request.query as { date?: string };
       return ok(await createAttendanceService(supabase).listForDate(request.user, query.date));
@@ -66,7 +66,7 @@ export async function registerAttendanceRoutes(app: FastifyInstance): Promise<vo
     { preHandler: [requirePermission(PERMISSIONS.ATTENDANCE_MANAGE, PERMISSIONS.USERS_VIEW)] },
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
-      return ok(await createAttendanceImportService(requireSupabase(app.supabase)).list(request.user));
+      return ok(await createAttendanceImportService(requireDb(app.db)).list(request.user));
     },
   );
 
@@ -80,7 +80,7 @@ export async function registerAttendanceRoutes(app: FastifyInstance): Promise<vo
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const body = request.body as { period: string; fileName: string; contentBase64: string };
-      return ok(await createAttendanceImportService(requireSupabase(app.supabase)).upload(request.user, body, metaOf(request)));
+      return ok(await createAttendanceImportService(requireDb(app.db)).upload(request.user, body, metaOf(request)));
     },
   );
 
@@ -90,7 +90,7 @@ export async function registerAttendanceRoutes(app: FastifyInstance): Promise<vo
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { id } = request.params as { id: string };
-      return ok(await createAttendanceImportService(requireSupabase(app.supabase)).get(request.user, id));
+      return ok(await createAttendanceImportService(requireDb(app.db)).get(request.user, id));
     },
   );
 
@@ -100,7 +100,7 @@ export async function registerAttendanceRoutes(app: FastifyInstance): Promise<vo
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { id, employeeId } = request.params as { id: string; employeeId: string };
-      return ok(await createAttendanceImportService(requireSupabase(app.supabase)).getCard(request.user, id, employeeId));
+      return ok(await createAttendanceImportService(requireDb(app.db)).getCard(request.user, id, employeeId));
     },
   );
 
@@ -111,7 +111,7 @@ export async function registerAttendanceRoutes(app: FastifyInstance): Promise<vo
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { id } = request.params as { id: string };
       const body = request.body as { action: HrAction; reason?: string };
-      return ok(await createAttendanceImportService(requireSupabase(app.supabase)).decideDay(request.user, id, body, metaOf(request)));
+      return ok(await createAttendanceImportService(requireDb(app.db)).decideDay(request.user, id, body, metaOf(request)));
     },
   );
 
@@ -126,7 +126,7 @@ export async function registerAttendanceRoutes(app: FastifyInstance): Promise<vo
       const { id } = request.params as { id: string };
       const body = request.body as { salarySlipEmployeeIds: string[] };
       return ok(
-        await createAttendanceImportService(requireSupabase(app.supabase)).confirm(
+        await createAttendanceImportService(requireDb(app.db)).confirm(
           request.user,
           id,
           body,
@@ -142,7 +142,7 @@ export async function registerAttendanceRoutes(app: FastifyInstance): Promise<vo
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { id } = request.params as { id: string };
-      return ok(await createAttendanceImportService(requireSupabase(app.supabase)).reject(request.user, id, metaOf(request)));
+      return ok(await createAttendanceImportService(requireDb(app.db)).reject(request.user, id, metaOf(request)));
     },
   );
 
@@ -152,12 +152,12 @@ export async function registerAttendanceRoutes(app: FastifyInstance): Promise<vo
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { id } = request.params as { id: string };
-      return ok(await createAttendanceImportService(requireSupabase(app.supabase)).remove(request.user, id, metaOf(request)));
+      return ok(await createAttendanceImportService(requireDb(app.db)).remove(request.user, id, metaOf(request)));
     },
   );
 
   app.get('/api/v1/shifts', { preHandler: [requireAuth()] }, async () => {
-    return ok(await createShiftService(requireSupabase(app.supabase)).list());
+    return ok(await createShiftService(requireDb(app.db)).list());
   });
 
   app.post('/api/v1/shifts', { preHandler: [requirePermission(PERMISSIONS.SHIFTS_MANAGE)] }, async (request) => {
@@ -172,14 +172,14 @@ export async function registerAttendanceRoutes(app: FastifyInstance): Promise<vo
       earlyExitThresholdMinutes?: number;
       flexible?: boolean;
     };
-    return ok(await createShiftService(requireSupabase(app.supabase)).create(request.user, body, metaOf(request)));
+    return ok(await createShiftService(requireDb(app.db)).create(request.user, body, metaOf(request)));
   });
 
   app.patch('/api/v1/shifts/:id', { preHandler: [requirePermission(PERMISSIONS.SHIFTS_MANAGE)] }, async (request) => {
     if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
     const { id } = request.params as { id: string };
     return ok(
-      await createShiftService(requireSupabase(app.supabase)).update(
+      await createShiftService(requireDb(app.db)).update(
         request.user,
         id,
         request.body as Record<string, unknown>,
@@ -189,13 +189,13 @@ export async function registerAttendanceRoutes(app: FastifyInstance): Promise<vo
   });
 
   app.get('/api/v1/shift-assignments', { preHandler: [requirePermission(PERMISSIONS.SHIFTS_MANAGE, PERMISSIONS.USERS_VIEW, PERMISSIONS.ATTENDANCE_VIEW)] }, async () => {
-    return ok(await createShiftService(requireSupabase(app.supabase)).listAssignments());
+    return ok(await createShiftService(requireDb(app.db)).listAssignments());
   });
 
   app.post('/api/v1/shift-assignments', { preHandler: [requirePermission(PERMISSIONS.SHIFTS_MANAGE)] }, async (request) => {
     if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
     const body = request.body as { employeeId: string; shiftId: string; effectiveFrom?: string };
-    return ok(await createShiftService(requireSupabase(app.supabase)).assign(request.user, body, metaOf(request)));
+    return ok(await createShiftService(requireDb(app.db)).assign(request.user, body, metaOf(request)));
   });
 
   app.delete(
@@ -205,7 +205,7 @@ export async function registerAttendanceRoutes(app: FastifyInstance): Promise<vo
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { id } = request.params as { id: string };
       return ok(
-        await createShiftService(requireSupabase(app.supabase)).deleteAssignment(request.user, id, metaOf(request)),
+        await createShiftService(requireDb(app.db)).deleteAssignment(request.user, id, metaOf(request)),
       );
     },
   );

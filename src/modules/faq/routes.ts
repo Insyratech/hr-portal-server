@@ -8,7 +8,7 @@ import { requireAuth } from '../../plugins/permissions';
 import { writeAuditLog } from '../audit/write-audit-log';
 import { sendPortalMail } from '../notifications/mail';
 import { listStaffByRole } from '../notifications/notify-staff';
-import { requireSupabase } from '../leave/support';
+import { requireDb } from '../leave/support';
 
 const CONTACT_ROLES = [
   ROLE_CODES.HR_MANAGER,
@@ -60,7 +60,7 @@ export async function registerFaqRoutes(app: FastifyInstance): Promise<void> {
     if (!request.user) {
       throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
     }
-    const supabase = requireSupabase(app.supabase);
+    const supabase = requireDb(app.db);
     const roles = allowedContactRoles(request.user.roles);
     const targets = await Promise.all(
       roles.map(async (roleCode) => {
@@ -83,7 +83,7 @@ export async function registerFaqRoutes(app: FastifyInstance): Promise<void> {
       if (!request.user) {
         throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       }
-      const supabase = requireSupabase(app.supabase);
+      const supabase = requireDb(app.db);
       const body = request.body as { roleCode: string; subject: string; message: string };
       const roleCode = body.roleCode.trim().toUpperCase();
       if (!isContactRole(roleCode)) {

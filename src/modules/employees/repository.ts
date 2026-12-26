@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { EmployeeRecord, EmployeeStatus } from './types';
@@ -98,7 +98,7 @@ const EMPLOYEE_SELECT = `
   employee_roles (roles (code))
 `;
 
-export function createEmployeeRepository(supabase: SupabaseClient) {
+export function createEmployeeRepository(supabase: HrDataClient) {
   return {
     async list(filters: { query?: string; status?: EmployeeStatus }): Promise<EmployeeRecord[]> {
       let request = supabase.from('employees').select(EMPLOYEE_SELECT).is('deleted_at', null).order('full_name');

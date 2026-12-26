@@ -2,7 +2,10 @@ import { createHash, randomBytes } from 'node:crypto';
 import { SignJWT, jwtVerify } from 'jose';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
-import type { AccessTokenPayload } from './verify-access-token';
+export type AccessTokenPayload = {
+  sub: string;
+  email: string;
+};
 
 export const HR_TOKEN_ISSUER = 'hr-portal';
 export const ACCESS_TOKEN_TTL_SECONDS = 60 * 60;

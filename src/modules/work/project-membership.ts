@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 
@@ -27,7 +27,7 @@ export type LeaveProjectsResult = {
 
 /** Ensure live roster + open history row for an active membership. */
 export async function ensureProjectMembership(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   projectId: string,
   employeeId: string,
 ): Promise<void> {
@@ -61,7 +61,7 @@ export async function ensureProjectMembership(
 }
 
 export async function ensureProjectMemberships(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   projectId: string,
   employeeIds: string[],
 ): Promise<void> {
@@ -73,7 +73,7 @@ export async function ensureProjectMemberships(
 
 /** Close open history and remove live roster rows for the given people on one project. */
 export async function leaveProjectMembers(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: {
     projectId: string;
     employeeIds: string[];
@@ -116,7 +116,7 @@ export async function leaveProjectMembers(
  * Does not write audit — caller folds project ids into the lifecycle audit entry.
  */
 export async function leaveAllProjectsForEmployee(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: {
     employeeId: string;
     reason: 'employee_deactivate' | 'employee_delete';
@@ -183,7 +183,7 @@ export async function leaveAllProjectsForEmployee(
 }
 
 export async function listProjectMemberHistory(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   projectId: string,
 ): Promise<{ current: ProjectMemberHistoryRow[]; past: ProjectMemberHistoryRow[] }> {
   const { data, error } = await supabase

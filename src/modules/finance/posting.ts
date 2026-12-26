@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import { assertPeriodUnlocked } from './period-lock';
@@ -11,7 +11,7 @@ export type JournalLineInput = {
   credit: number;
 };
 
-async function accountIdByRole(supabase: SupabaseClient, systemRole: string): Promise<string> {
+async function accountIdByRole(supabase: HrDataClient, systemRole: string): Promise<string> {
   const { data, error } = await supabase
     .from('finance_accounts')
     .select('id')
@@ -29,7 +29,7 @@ async function accountIdByRole(supabase: SupabaseClient, systemRole: string): Pr
  * Every Bill / Invoice / Payment / Expense / Manual journal posts through here.
  */
 export async function postBalancedJournal(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: {
     entryDate: string;
     memo: string;
@@ -93,7 +93,7 @@ export async function postBalancedJournal(
 }
 
 export async function postVendorBillJournal(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: {
     billId: string;
     billNumber: string;
@@ -160,7 +160,7 @@ export async function postVendorBillJournal(
 }
 
 export async function postVendorPaymentJournal(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: {
     paymentId: string;
     paymentNumber: string;
@@ -185,7 +185,7 @@ export async function postVendorPaymentJournal(
 }
 
 export async function postVendorCreditJournal(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: {
     creditId: string;
     creditNumber: string;
@@ -226,7 +226,7 @@ export async function postVendorCreditJournal(
 }
 
 export async function postCustomerInvoiceJournal(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: {
     invoiceId: string;
     invoiceNumber: string;
@@ -277,7 +277,7 @@ export async function postCustomerInvoiceJournal(
 }
 
 export async function postCustomerPaymentJournal(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: {
     paymentId: string;
     paymentNumber: string;
@@ -302,7 +302,7 @@ export async function postCustomerPaymentJournal(
 }
 
 export async function postCustomerCreditNoteJournal(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: {
     creditId: string;
     creditNumber: string;
@@ -349,7 +349,7 @@ export async function postCustomerCreditNoteJournal(
 
 /** Direct expense: Dr Expense (+ Input GST) · Cr Bank/Cash or AP. */
 export async function postDirectExpenseJournal(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: {
     expenseId: string;
     expenseNumber: string;
@@ -405,7 +405,7 @@ export async function postDirectExpenseJournal(
 
 /** Approved claim: Dr Expense (+ Input GST optional) · Cr Employee Payable. */
 export async function postExpenseClaimJournal(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: {
     claimId: string;
     claimNumber: string;
@@ -457,7 +457,7 @@ export async function postExpenseClaimJournal(
 
 /** Reimbursement: Dr Employee Payable · Cr Bank. */
 export async function postExpenseReimbursementJournal(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: {
     reimbursementId: string;
     reimbursementNumber: string;

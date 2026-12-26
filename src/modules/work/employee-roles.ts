@@ -1,7 +1,7 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 
 /** Map employee id → role codes (multi-role supported). */
-export async function loadEmployeeRoleMap(supabase: SupabaseClient): Promise<Map<string, string[]>> {
+export async function loadEmployeeRoleMap(supabase: HrDataClient): Promise<Map<string, string[]>> {
   const { data } = await supabase.from('employee_roles').select('employee_id, roles ( code )');
   const map = new Map<string, string[]>();
   for (const row of data ?? []) {

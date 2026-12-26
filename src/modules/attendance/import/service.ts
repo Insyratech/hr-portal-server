@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../../db/hr-client';
 import { API_ERROR_CODES } from '../../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../../shared/constants/permissions';
 import { isGmDomainOwner } from '../../../shared/domain-owners';
@@ -96,7 +96,7 @@ function requireView(actor: RequestUser): void {
   }
 }
 
-async function payrollPublished(supabase: SupabaseClient, period: string): Promise<boolean> {
+async function payrollPublished(supabase: HrDataClient, period: string): Promise<boolean> {
   const { data } = await supabase
     .from('payroll_runs')
     .select('id')
@@ -106,7 +106,7 @@ async function payrollPublished(supabase: SupabaseClient, period: string): Promi
   return Boolean(data);
 }
 
-async function supersedePeriod(supabase: SupabaseClient, period: string): Promise<void> {
+async function supersedePeriod(supabase: HrDataClient, period: string): Promise<void> {
   await supabase
     .from('attendance_imports')
     .update({ status: 'REJECTED' })
@@ -176,7 +176,7 @@ function dayReviewChanged(
  * Pass employeeId to refresh a single card without stamping the import.
  */
 export async function refreshOpenImportDayReviews(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   importId: string,
   periodKey: string,
   options?: { employeeId?: string; stampVersion?: boolean },
@@ -358,7 +358,7 @@ function refreshCacheKey(importId: string, employeeId?: string): string {
  * Required on rules bump because old rows only stored first/last per calendar day.
  */
 async function rebuildOpenImportPunchesFromExcel(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   imp: Record<string, unknown>,
 ): Promise<boolean> {
   const importId = imp.id as string;
@@ -499,7 +499,7 @@ async function rebuildOpenImportPunchesFromExcel(
 }
 
 async function maybeRefreshOpenImportRules(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   imp: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
   const importId = imp.id as string;
@@ -522,7 +522,7 @@ function clock(iso: string | null): string | null {
   return iso.slice(11, 16);
 }
 
-export function createAttendanceImportService(supabase: SupabaseClient) {
+export function createAttendanceImportService(supabase: HrDataClient) {
   return {
     async list(actor: RequestUser) {
       requireView(actor);

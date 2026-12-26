@@ -1,10 +1,10 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { writeAuditLog } from '../audit/write-audit-log';
 import type { WebPushSubscribeInput, WebPushSubscriptionRow } from './types';
 
 type RequestMeta = { ipAddress?: string | null; userAgent?: string | null };
 
-export function createWebPushService(supabase: SupabaseClient) {
+export function createWebPushService(supabase: HrDataClient) {
   return {
     async subscribe(
       userId: string,

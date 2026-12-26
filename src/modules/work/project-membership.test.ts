@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { leaveAllProjectsForEmployee, leaveProjectMembers } from './project-membership';
 
 describe('project-membership', () => {
@@ -40,7 +40,7 @@ describe('project-membership', () => {
         if (table === 'project_member_history') return historyUpdateChain;
         throw new Error(table);
       }),
-    } as unknown as SupabaseClient;
+    } as unknown as HrDataClient;
 
     const result = await leaveAllProjectsForEmployee(supabase, {
       employeeId: 'emp-1',
@@ -83,7 +83,7 @@ describe('project-membership', () => {
         }
         throw new Error(table);
       }),
-    } as unknown as SupabaseClient;
+    } as unknown as HrDataClient;
 
     const removed = await leaveProjectMembers(supabase, {
       projectId: 'proj-1',

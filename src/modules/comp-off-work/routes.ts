@@ -29,10 +29,10 @@ export async function registerCompOffWorkRoutes(app: FastifyInstance): Promise<v
     '/api/v1/comp-off-work/me',
     { preHandler: [requirePermission(PERMISSIONS.COMP_OFF_APPLY)] },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
-      return ok(await createCompOffWorkService(app.supabase).listMine(request.user));
+      return ok(await createCompOffWorkService(app.db).listMine(request.user));
     },
   );
 
@@ -40,10 +40,10 @@ export async function registerCompOffWorkRoutes(app: FastifyInstance): Promise<v
     '/api/v1/comp-off-work/projects',
     { preHandler: [requirePermission(PERMISSIONS.COMP_OFF_APPLY)] },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
-      return ok(await createCompOffWorkService(app.supabase).listProjects(request.user));
+      return ok(await createCompOffWorkService(app.db).listProjects(request.user));
     },
   );
 
@@ -51,30 +51,30 @@ export async function registerCompOffWorkRoutes(app: FastifyInstance): Promise<v
     '/api/v1/comp-off-work/eligible-leaves',
     { preHandler: [requirePermission(PERMISSIONS.COMP_OFF_APPLY)] },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const query = request.query as { month?: string };
       const month = query.month?.trim() || new Date().toISOString().slice(0, 7);
-      return ok(await createCompOffWorkService(app.supabase).listEligibleLeaves(request.user, month));
+      return ok(await createCompOffWorkService(app.db).listEligibleLeaves(request.user, month));
     },
   );
 
   app.get('/api/v1/comp-off-work/lead-inbox', { preHandler: [requireAuth()] }, async (request) => {
-    if (!app.supabase || !request.user) {
+    if (!app.db || !request.user) {
       throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
     }
-    return ok(await createCompOffWorkService(app.supabase).listLeadInbox(request.user));
+    return ok(await createCompOffWorkService(app.db).listLeadInbox(request.user));
   });
 
   app.get(
     '/api/v1/comp-off-work/adjustments/me',
     { preHandler: [requirePermission(PERMISSIONS.COMP_OFF_APPLY)] },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
-      return ok(await createCompOffWorkService(app.supabase).listMyAdjustments(request.user));
+      return ok(await createCompOffWorkService(app.db).listMyAdjustments(request.user));
     },
   );
 
@@ -84,11 +84,11 @@ export async function registerCompOffWorkRoutes(app: FastifyInstance): Promise<v
       preHandler: [requirePermission(PERMISSIONS.COMP_OFF_APPROVE, PERMISSIONS.USERS_VIEW)],
     },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const query = request.query as { status?: CompOffWorkStatus };
-      return ok(await createCompOffWorkService(app.supabase).listAdjustmentQueue(request.user, query.status));
+      return ok(await createCompOffWorkService(app.db).listAdjustmentQueue(request.user, query.status));
     },
   );
 
@@ -98,11 +98,11 @@ export async function registerCompOffWorkRoutes(app: FastifyInstance): Promise<v
       preHandler: [requirePermission(PERMISSIONS.COMP_OFF_APPROVE, PERMISSIONS.USERS_VIEW)],
     },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const query = request.query as { status?: CompOffWorkStatus };
-      return ok(await createCompOffWorkService(app.supabase).listQueue(request.user, query.status));
+      return ok(await createCompOffWorkService(app.db).listQueue(request.user, query.status));
     },
   );
 
@@ -110,11 +110,11 @@ export async function registerCompOffWorkRoutes(app: FastifyInstance): Promise<v
     '/api/v1/comp-off-work',
     { preHandler: [requirePermission(PERMISSIONS.COMP_OFF_APPLY)], schema: { body: applyBody } },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const body = request.body as { workDate: string; reason?: string; projectId?: string };
-      return ok(await createCompOffWorkService(app.supabase).apply(request.user, body, metaOf(request)));
+      return ok(await createCompOffWorkService(app.db).apply(request.user, body, metaOf(request)));
     },
   );
 
@@ -122,31 +122,31 @@ export async function registerCompOffWorkRoutes(app: FastifyInstance): Promise<v
     '/api/v1/comp-off-work/adjustments',
     { preHandler: [requirePermission(PERMISSIONS.COMP_OFF_APPLY)], schema: { body: adjustmentBody } },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const body = request.body as { leaveApplicationId: string; leaveDate: string; reason?: string };
-      return ok(await createCompOffWorkService(app.supabase).applyAdjustment(request.user, body, metaOf(request)));
+      return ok(await createCompOffWorkService(app.db).applyAdjustment(request.user, body, metaOf(request)));
     },
   );
 
   app.post('/api/v1/comp-off-work/:id/project-lead-accept', { preHandler: [requireAuth()] }, async (request) => {
-    if (!app.supabase || !request.user) {
+    if (!app.db || !request.user) {
       throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
     }
     const { id } = request.params as { id: string };
-    return ok(await createCompOffWorkService(app.supabase).acceptProjectLead(request.user, id, metaOf(request)));
+    return ok(await createCompOffWorkService(app.db).acceptProjectLead(request.user, id, metaOf(request)));
   });
 
   app.post(
     '/api/v1/comp-off-work/:id/approve',
     { preHandler: [requirePermission(PERMISSIONS.COMP_OFF_APPROVE)] },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
-      return ok(await createCompOffWorkService(app.supabase).decide(request.user, id, 'approve', metaOf(request)));
+      return ok(await createCompOffWorkService(app.db).decide(request.user, id, 'approve', metaOf(request)));
     },
   );
 
@@ -154,11 +154,11 @@ export async function registerCompOffWorkRoutes(app: FastifyInstance): Promise<v
     '/api/v1/comp-off-work/:id/reject',
     { preHandler: [requirePermission(PERMISSIONS.COMP_OFF_APPROVE)] },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
-      return ok(await createCompOffWorkService(app.supabase).decide(request.user, id, 'reject', metaOf(request)));
+      return ok(await createCompOffWorkService(app.db).decide(request.user, id, 'reject', metaOf(request)));
     },
   );
 
@@ -166,11 +166,11 @@ export async function registerCompOffWorkRoutes(app: FastifyInstance): Promise<v
     '/api/v1/comp-off-work/:id/confirm-work',
     { preHandler: [requirePermission(PERMISSIONS.COMP_OFF_APPROVE)] },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
-      return ok(await createCompOffWorkService(app.supabase).confirmWork(request.user, id, metaOf(request)));
+      return ok(await createCompOffWorkService(app.db).confirmWork(request.user, id, metaOf(request)));
     },
   );
 
@@ -181,11 +181,11 @@ export async function registerCompOffWorkRoutes(app: FastifyInstance): Promise<v
       schema: { params: Type.Object({ id: Type.String({ minLength: 1 }) }) },
     },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
-      return ok(await createCompOffWorkService(app.supabase).cancel(request.user, id, metaOf(request)));
+      return ok(await createCompOffWorkService(app.db).cancel(request.user, id, metaOf(request)));
     },
   );
 
@@ -193,12 +193,12 @@ export async function registerCompOffWorkRoutes(app: FastifyInstance): Promise<v
     '/api/v1/comp-off-work/adjustments/:id/approve',
     { preHandler: [requirePermission(PERMISSIONS.COMP_OFF_APPROVE)] },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
       return ok(
-        await createCompOffWorkService(app.supabase).decideAdjustment(request.user, id, 'approve', metaOf(request)),
+        await createCompOffWorkService(app.db).decideAdjustment(request.user, id, 'approve', metaOf(request)),
       );
     },
   );
@@ -207,12 +207,12 @@ export async function registerCompOffWorkRoutes(app: FastifyInstance): Promise<v
     '/api/v1/comp-off-work/adjustments/:id/reject',
     { preHandler: [requirePermission(PERMISSIONS.COMP_OFF_APPROVE)] },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
       return ok(
-        await createCompOffWorkService(app.supabase).decideAdjustment(request.user, id, 'reject', metaOf(request)),
+        await createCompOffWorkService(app.db).decideAdjustment(request.user, id, 'reject', metaOf(request)),
       );
     },
   );
@@ -221,11 +221,11 @@ export async function registerCompOffWorkRoutes(app: FastifyInstance): Promise<v
     '/api/v1/comp-off-work/adjustments/:id/cancel',
     { preHandler: [requirePermission(PERMISSIONS.COMP_OFF_APPLY)] },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
-      return ok(await createCompOffWorkService(app.supabase).cancelAdjustment(request.user, id, metaOf(request)));
+      return ok(await createCompOffWorkService(app.db).cancelAdjustment(request.user, id, metaOf(request)));
     },
   );
 }

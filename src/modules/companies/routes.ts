@@ -45,10 +45,10 @@ export async function registerCompanyRoutes(app: FastifyInstance): Promise<void>
       ],
     },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
-      return ok(await createCompanyService(app.supabase).list(request.user));
+      return ok(await createCompanyService(app.db).list(request.user));
     },
   );
 
@@ -56,11 +56,11 @@ export async function registerCompanyRoutes(app: FastifyInstance): Promise<void>
     '/api/v1/companies',
     { preHandler: [requirePermission(PERMISSIONS.COMPANIES_MANAGE)], schema: { body: createBody } },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const body = request.body as { name: string; address: string; status?: 'active' | 'inactive' };
-      return ok(await createCompanyService(app.supabase).create(request.user, body, metaOf(request)));
+      return ok(await createCompanyService(app.db).create(request.user, body, metaOf(request)));
     },
   );
 
@@ -78,11 +78,11 @@ export async function registerCompanyRoutes(app: FastifyInstance): Promise<void>
       ],
     },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
-      return ok(await createCompanyService(app.supabase).get(request.user, id));
+      return ok(await createCompanyService(app.db).get(request.user, id));
     },
   );
 
@@ -90,12 +90,12 @@ export async function registerCompanyRoutes(app: FastifyInstance): Promise<void>
     '/api/v1/companies/:id',
     { preHandler: [requirePermission(PERMISSIONS.COMPANIES_MANAGE)], schema: { body: patchBody } },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
       return ok(
-        await createCompanyService(app.supabase).update(
+        await createCompanyService(app.db).update(
           request.user,
           id,
           request.body as { name?: string; address?: string; status?: 'active' | 'inactive'; logoStoragePath?: string | null },
@@ -109,12 +109,12 @@ export async function registerCompanyRoutes(app: FastifyInstance): Promise<void>
     '/api/v1/companies/:id/logo',
     { preHandler: [requirePermission(PERMISSIONS.COMPANIES_MANAGE)], schema: { body: logoBody } },
     async (request) => {
-      if (!app.supabase || !request.user) {
+      if (!app.db || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
       const body = request.body as { fileName: string; contentType: string; sizeBytes: number };
-      return ok(await createCompanyService(app.supabase).createLogoUpload(request.user, id, body, metaOf(request)));
+      return ok(await createCompanyService(app.db).createLogoUpload(request.user, id, body, metaOf(request)));
     },
   );
 }

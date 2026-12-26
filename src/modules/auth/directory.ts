@@ -9,6 +9,15 @@ function isUniqueViolation(error: unknown): boolean {
   return Boolean(error && typeof error === 'object' && 'code' in error && error.code === '23505');
 }
 
+export async function findCloudAuthUserByEmail(env: Env, email: string): Promise<string | null> {
+  const row = await queryOne<{ id: string }>(
+    env,
+    `select id from auth.users where lower(email) = $1 limit 1`,
+    [email.trim().toLowerCase()],
+  );
+  return row?.id ?? null;
+}
+
 export async function createCloudAuthUser(env: Env, email: string, password: string): Promise<string> {
   const encryptedPassword = await hashPassword(env, password);
   try {

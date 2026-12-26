@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS, ROLE_CODES } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
@@ -37,7 +37,7 @@ function canStaffReadUpdates(actor: RequestUser): boolean {
   );
 }
 
-async function loadProjectRow(supabase: SupabaseClient, projectId: string) {
+async function loadProjectRow(supabase: HrDataClient, projectId: string) {
   const { data, error } = await supabase
     .from('projects')
     .select('id, name, code, status, lead_employee_id')
@@ -64,7 +64,7 @@ function assertCanReadUpdates(
 }
 
 export async function listProjectStatusUpdates(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   projectId: string,
 ): Promise<ProjectStatusUpdate[]> {
   const { data, error } = await supabase
@@ -119,7 +119,7 @@ export async function listProjectStatusUpdates(
 }
 
 async function notifyCsoOfProjectUpdate(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: {
     projectId: string;
     projectName: string;
@@ -153,7 +153,7 @@ async function notifyCsoOfProjectUpdate(
   });
 }
 
-export function createProjectUpdatesService(supabase: SupabaseClient) {
+export function createProjectUpdatesService(supabase: HrDataClient) {
   return {
     async list(actor: RequestUser, projectId: string) {
       const project = await loadProjectRow(supabase, projectId);

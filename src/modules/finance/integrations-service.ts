@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { loadEnv } from '../../config/env';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
@@ -225,7 +225,7 @@ function mapSettings(row: SettingsRow, env: ReturnType<typeof loadEnv>): Integra
   };
 }
 
-export function createIntegrationsService(supabase: SupabaseClient) {
+export function createIntegrationsService(supabase: HrDataClient) {
   const env = loadEnv();
 
   async function loadSettingsRow(): Promise<SettingsRow> {

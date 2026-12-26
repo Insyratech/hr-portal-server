@@ -4,7 +4,7 @@
  * Production payroll untouched.
  */
 
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -165,7 +165,7 @@ function firstRel<T>(value: T | T[] | null | undefined): T | null {
   return Array.isArray(value) ? (value[0] ?? null) : value;
 }
 
-async function signedLogo(supabase: SupabaseClient, path: string | null): Promise<string | null> {
+async function signedLogo(supabase: HrDataClient, path: string | null): Promise<string | null> {
   if (!path) return null;
   const { data, error } = await supabase.storage.from(LOGO_BUCKET).createSignedUrl(path, 60 * 60);
   if (error || !data) return null;
@@ -173,7 +173,7 @@ async function signedLogo(supabase: SupabaseClient, path: string | null): Promis
 }
 
 async function requirePlaygroundActor(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   actor: RequestUser,
 ): Promise<Record<string, unknown>> {
   const { data, error } = await supabase
@@ -243,7 +243,7 @@ function mapPublishedSlip(row: Record<string, unknown>, period: string): Playgro
 }
 
 async function loadPublishedSlips(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   employeeId: string,
 ): Promise<PlaygroundPublishedSlip[]> {
   const { data, error } = await supabase
@@ -274,7 +274,7 @@ function suggestedPeriodIst(now = new Date()): string {
   return iso.slice(0, 7);
 }
 
-export function createPayrollPlaygroundService(supabase: SupabaseClient) {
+export function createPayrollPlaygroundService(supabase: HrDataClient) {
   return {
     async seed(actor: RequestUser): Promise<PlaygroundSeed> {
       const emp = await requirePlaygroundActor(supabase, actor);

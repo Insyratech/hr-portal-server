@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -44,7 +44,7 @@ const LEAVE_SELECT_ATTEMPTS = [
   'id, employee_id, leave_type_id, policy_version_id, start_date, end_date, duration, quantity, reason, handover, project_id, attachment_url, status, created_at, leave_types (name, code), leave_approvals (approver_role, status)',
 ] as const;
 
-async function leadProjectIds(supabase: SupabaseClient, employeeId: string): Promise<string[]> {
+async function leadProjectIds(supabase: HrDataClient, employeeId: string): Promise<string[]> {
   const { data, error } = await supabase
     .from('projects')
     .select('id')
@@ -56,7 +56,7 @@ async function leadProjectIds(supabase: SupabaseClient, employeeId: string): Pro
   return (data ?? []).map((row) => row.id as string);
 }
 
-async function loadNames(supabase: SupabaseClient, ids: string[]): Promise<Map<string, string>> {
+async function loadNames(supabase: HrDataClient, ids: string[]): Promise<Map<string, string>> {
   const unique = [...new Set(ids.filter(Boolean))];
   if (unique.length === 0) return new Map();
   const { data } = await supabase.from('employees').select('id, full_name').in('id', unique);
@@ -64,7 +64,7 @@ async function loadNames(supabase: SupabaseClient, ids: string[]): Promise<Map<s
 }
 
 async function fetchPendingLeavesForProjects(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   projectIds: string[],
 ): Promise<LeaveRow[]> {
   if (projectIds.length === 0) return [];
@@ -151,7 +151,7 @@ async function fetchPendingLeavesForProjects(
   });
 }
 
-export function createLeadPermissionsService(supabase: SupabaseClient) {
+export function createLeadPermissionsService(supabase: HrDataClient) {
   return {
     async board(actor: RequestUser): Promise<LeadPermissionsBoard> {
       if (!actor.employeeId) {

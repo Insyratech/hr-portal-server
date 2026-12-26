@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../shared/constants/permissions';
 import { isCsoDomainOwner } from '../../shared/domain-owners';
@@ -225,7 +225,7 @@ function mapPriority(row: PriorityRow, options?: { canApprove?: boolean }) {
 }
 
 async function writeHistory(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   input: {
     priorityId: string;
     actorId: string;
@@ -243,7 +243,7 @@ async function writeHistory(
   });
 }
 
-export function createWorkService(supabase: SupabaseClient) {
+export function createWorkService(supabase: HrDataClient) {
   async function ensurePlan(employeeId: string, start: string, end: string): Promise<string> {
     return ensureWeeklyPlan(supabase, employeeId, start, end);
   }

@@ -1,6 +1,6 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 
-export async function loadUserRoles(supabase: SupabaseClient, userId: string): Promise<string[]> {
+export async function loadUserRoles(supabase: HrDataClient, userId: string): Promise<string[]> {
   const { data, error } = await supabase
     .from('employees')
     .select('employee_roles ( roles ( code ) )')

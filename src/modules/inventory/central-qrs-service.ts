@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -70,7 +70,7 @@ function mapCentral(row: CentralQrRow): InventoryCentralQr {
   };
 }
 
-async function loadActiveEmployees(supabase: SupabaseClient): Promise<InventoryEmployeeOption[]> {
+async function loadActiveEmployees(supabase: HrDataClient): Promise<InventoryEmployeeOption[]> {
   const { data, error } = await supabase
     .from('employees')
     .select('id, employee_code, full_name, email')
@@ -97,7 +97,7 @@ function canViewCentral(actor: RequestUser): boolean {
   return canManageLots(actor) || canManagePlastic(actor);
 }
 
-export function createInventoryCentralQrsService(supabase: SupabaseClient) {
+export function createInventoryCentralQrsService(supabase: HrDataClient) {
   return {
     async list(actor: RequestUser): Promise<InventoryCentralQr[]> {
       if (!canViewCentral(actor)) {

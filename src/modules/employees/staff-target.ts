@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
@@ -16,7 +16,7 @@ function firstRel<T>(value: T | T[] | null | undefined): T | null {
  * Route-level permission (e.g. leave.allocations.manage) already gates the actor.
  */
 export async function assertCanStaffDirectoryTarget(
-  supabase: SupabaseClient,
+  supabase: HrDataClient,
   _actor: RequestUser,
   employeeId: string,
 ): Promise<void> {
