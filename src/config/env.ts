@@ -47,6 +47,13 @@ export type Env = {
    * project_id is read from this JSON — no separate GCS_PROJECT_ID env needed.
    */
   GCS_RUNTIME_SA_JSON: string;
+  /** Local Mac / public-IP Postgres. Prefer this for the first Cloud SQL cut. */
+  DATABASE_URL: string;
+  CLOUD_SQL_CONNECTION_NAME: string;
+  CLOUD_SQL_USER: string;
+  CLOUD_SQL_PASSWORD: string;
+  CLOUD_SQL_DATABASE: string;
+  CLOUD_SQL_SERVICE_ACCOUNT_JSON: string;
 };
 
 function readHost(source: NodeJS.ProcessEnv): string {
@@ -122,6 +129,12 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     QMS_STORAGE_DRIVER: qmsDriver,
     GCS_BUCKET: (source.GCS_BUCKET ?? '30mg-qms-documents').trim() || '30mg-qms-documents',
     GCS_RUNTIME_SA_JSON: source.GCS_RUNTIME_SA_JSON ?? '',
+    DATABASE_URL: source.DATABASE_URL ?? '',
+    CLOUD_SQL_CONNECTION_NAME: source.CLOUD_SQL_CONNECTION_NAME ?? '',
+    CLOUD_SQL_USER: source.CLOUD_SQL_USER ?? '',
+    CLOUD_SQL_PASSWORD: source.CLOUD_SQL_PASSWORD ?? '',
+    CLOUD_SQL_DATABASE: source.CLOUD_SQL_DATABASE ?? '',
+    CLOUD_SQL_SERVICE_ACCOUNT_JSON: source.CLOUD_SQL_SERVICE_ACCOUNT_JSON ?? '',
   };
 }
 

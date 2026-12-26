@@ -3,6 +3,8 @@ import { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import { Type } from '@sinclair/typebox';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { isSupabaseConfigured, type Env } from './config/env';
+import { isPostgresConfigured } from './db/config';
+import { probePostgres } from './db/pool';
 import { registerJobRoutes } from './jobs/routes';
 import { registerAttendanceRoutes } from './modules/attendance/routes';
 import { registerAuthRoutes } from './modules/auth/routes';
@@ -37,6 +39,7 @@ import { registerQmsRoutes } from './modules/qms/routes';
 import { registerReportRoutes } from './modules/reports/routes';
 import { authPlugin } from './plugins/auth';
 import { errorHandlerPlugin } from './plugins/error-handler';
+import { postgresPlugin } from './plugins/postgres';
 import { supabasePlugin } from './plugins/supabase';
 import { uploadRateLimitPlugin } from './plugins/upload-rate-limit';
 import { inventoryScanRateLimitPlugin } from './plugins/inventory-scan-rate-limit';
@@ -48,6 +51,11 @@ const HEALTH_RESPONSE = Type.Object({
     service: Type.String(),
     phase: Type.Integer(),
     supabaseConfigured: Type.Boolean(),
+    postgresConfigured: Type.Boolean(),
+    postgresOk: Type.Boolean(),
+    postgresDatabase: Type.Union([Type.String(), Type.Null()]),
+    postgresUser: Type.Union([Type.String(), Type.Null()]),
+    postgresEmployees: Type.Union([Type.Integer(), Type.Null()]),
   }),
   meta: Type.Object({}),
 });
@@ -63,6 +71,7 @@ export async function buildApp(env: Env): Promise<FastifyInstance> {
     allowedHeaders: ['Content-Type', 'Authorization', 'x-cron-secret'],
   });
   await app.register(errorHandlerPlugin);
+  await app.register(postgresPlugin, env);
   await app.register(supabasePlugin, env);
   await app.register(authPlugin, env);
   await app.register(uploadRateLimitPlugin);
@@ -77,16 +86,27 @@ export async function buildApp(env: Env): Promise<FastifyInstance> {
         },
       },
     },
-    async () => ({
-      success: true as const,
-      data: {
-        status: 'ok' as const,
-        service: 'hr-portal-api',
-        phase: 8,
-        supabaseConfigured: isSupabaseConfigured(env),
-      },
-      meta: {},
-    }),
+    async () => {
+      const postgresConfigured = isPostgresConfigured(env);
+      const probe = postgresConfigured
+        ? await probePostgres(env)
+        : { ok: false, database: null, user: null, employees: null };
+      return {
+        success: true as const,
+        data: {
+          status: 'ok' as const,
+          service: 'hr-portal-api',
+          phase: 8,
+          supabaseConfigured: isSupabaseConfigured(env),
+          postgresConfigured,
+          postgresOk: probe.ok,
+          postgresDatabase: probe.database,
+          postgresUser: probe.user,
+          postgresEmployees: probe.employees,
+        },
+        meta: {},
+      };
+    },
   );
 
   app.route({

@@ -3,6 +3,8 @@ import { createClient } from '@supabase/supabase-js';
 import type { FastifyInstance } from 'fastify';
 import fp from 'fastify-plugin';
 import { isSupabaseConfigured, type Env } from '../config/env';
+import { isPostgresConfigured } from '../db/config';
+import { createDataClient } from '../db/data-client';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -20,5 +22,5 @@ export const supabasePlugin = fp(async (app: FastifyInstance, env: Env) => {
       })
     : null;
 
-  app.decorate('supabase', supabase);
+  app.decorate('supabase', supabase && isPostgresConfigured(env) ? createDataClient(supabase, env) : supabase);
 });

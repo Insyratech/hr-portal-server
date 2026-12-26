@@ -1,5 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
 import { loadEnv } from '../src/config/env';
+import { isPostgresConfigured } from '../src/db/config';
+import { createDataClient } from '../src/db/data-client';
+import { closePool } from '../src/db/pool';
 import { migrationHelp, schemaMissingError } from '../src/modules/organization/schema-ready';
 import { assertEmployeesTable } from './assert-schema';
 
@@ -115,9 +118,10 @@ async function main(): Promise<void> {
     throw new Error('Set SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and SEED_PASSWORD before seeding.');
   }
 
-  const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
+  const raw = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
+  const supabase = isPostgresConfigured(env) ? createDataClient(raw, env) : raw;
 
   await assertEmployeesTable(supabase);
 
@@ -200,6 +204,8 @@ async function main(): Promise<void> {
       console.log(`Assigned Flexible 9H to ${employee.id}`);
     }
   }
+
+  await closePool();
 }
 
 main().catch((error: unknown) => {

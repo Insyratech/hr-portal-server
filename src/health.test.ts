@@ -22,6 +22,9 @@ describe('Phase 8 API', () => {
     const response = await app.inject({ method: 'GET', url: '/health' });
     expect(response.statusCode).toBe(200);
     expect(response.json().data.phase).toBe(8);
+    expect(response.json().data.supabaseConfigured).toBe(false);
+    expect(response.json().data.postgresConfigured).toBe(false);
+    expect(response.json().data.postgresOk).toBe(false);
   });
 
   it('POST job routes reject missing cron secret', async () => {

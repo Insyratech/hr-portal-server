@@ -514,7 +514,7 @@ npm run seed          # needs SEED_PASSWORD and the seed emails in .env
 npm run dev           # http://127.0.0.1:3001
 ```
 
-`GET /health` returns `supabaseConfigured`. The web app expects this process on `NEXT_PUBLIC_API_URL` (default `http://localhost:3001`) and CORS must allow the web origin.
+`GET /health` returns `supabaseConfigured` and, when Cloud SQL is configured, `postgresOk` after a read of `hr_db`. The web app expects this process on `NEXT_PUBLIC_API_URL` (default `http://localhost:3001`) and CORS must allow the web origin.
 
 ---
 
@@ -530,6 +530,11 @@ PORTAL_PUBLIC_URL=http://localhost:3000
 SUPABASE_URL=
 SUPABASE_SERVICE_ROLE_KEY=
 SUPABASE_JWT_SECRET=
+DATABASE_URL=
+CLOUD_SQL_CONNECTION_NAME=
+CLOUD_SQL_USER=hr_app
+CLOUD_SQL_PASSWORD=
+CLOUD_SQL_DATABASE=hr_db
 CRON_SECRET=
 WORK_CRON_ENABLED=true
 BREVO_API_KEY=
