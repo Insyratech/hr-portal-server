@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import type { Env } from '../../config/env';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
@@ -18,7 +19,10 @@ function requestMeta(request: { ip: string; headers: { 'user-agent'?: string } }
   };
 }
 
-export async function registerEmployeeRoutes(app: FastifyInstance): Promise<void> {
+export async function registerEmployeeRoutes(app: FastifyInstance, env: Env): Promise<void> {
+  const employeeService = () =>
+    createEmployeeService(app.supabase!, createEmployeeRepository(app.supabase!), env);
+
   app.get(
     '/api/v1/employees',
     { preHandler: [requirePermission(PERMISSIONS.USERS_VIEW, PERMISSIONS.USERS_MANAGE)] },
@@ -28,7 +32,7 @@ export async function registerEmployeeRoutes(app: FastifyInstance): Promise<void
       }
 
       const query = request.query as { q?: string; status?: EmployeeStatus };
-      const service = createEmployeeService(app.supabase, createEmployeeRepository(app.supabase));
+      const service = employeeService();
       const items = await service.list(request.user, {
         query: query.q,
         status: query.status,
@@ -48,7 +52,7 @@ export async function registerEmployeeRoutes(app: FastifyInstance): Promise<void
       if (!app.supabase || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
-      const service = createEmployeeService(app.supabase, createEmployeeRepository(app.supabase));
+      const service = employeeService();
       return ok(await service.sendWorkEmailOtp(request.user, (request.body as { email: string }).email));
     },
   );
@@ -63,7 +67,7 @@ export async function registerEmployeeRoutes(app: FastifyInstance): Promise<void
       if (!app.supabase || !request.user) {
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
-      const service = createEmployeeService(app.supabase, createEmployeeRepository(app.supabase));
+      const service = employeeService();
       const body = request.body as { email: string; code: string };
       return ok(await service.verifyWorkEmailOtp(request.user, body.email, body.code));
     },
@@ -80,7 +84,7 @@ export async function registerEmployeeRoutes(app: FastifyInstance): Promise<void
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
 
-      const service = createEmployeeService(app.supabase, createEmployeeRepository(app.supabase));
+      const service = employeeService();
       const created = await service.create(
         request.user,
         request.body as CreateEmployeeInput,
@@ -99,7 +103,7 @@ export async function registerEmployeeRoutes(app: FastifyInstance): Promise<void
       }
 
       const { id } = request.params as { id: string };
-      const service = createEmployeeService(app.supabase, createEmployeeRepository(app.supabase));
+      const service = employeeService();
       return ok(await service.getById(request.user, id));
     },
   );
@@ -116,7 +120,7 @@ export async function registerEmployeeRoutes(app: FastifyInstance): Promise<void
       }
 
       const { id } = request.params as { id: string };
-      const service = createEmployeeService(app.supabase, createEmployeeRepository(app.supabase));
+      const service = employeeService();
       return ok(
         await service.update(
           request.user,
@@ -140,7 +144,7 @@ export async function registerEmployeeRoutes(app: FastifyInstance): Promise<void
       }
 
       const { id } = request.params as { id: string };
-      const service = createEmployeeService(app.supabase, createEmployeeRepository(app.supabase));
+      const service = employeeService();
       return ok(
         await service.updateRoles(
           request.user,
@@ -165,7 +169,7 @@ export async function registerEmployeeRoutes(app: FastifyInstance): Promise<void
 
       const { id } = request.params as { id: string };
       const body = request.body as { companyId: string };
-      const service = createEmployeeService(app.supabase, createEmployeeRepository(app.supabase));
+      const service = employeeService();
       return ok(await service.updateCompany(request.user, id, body.companyId, requestMeta(request)));
     },
   );
@@ -178,7 +182,7 @@ export async function registerEmployeeRoutes(app: FastifyInstance): Promise<void
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
-      const service = createEmployeeService(app.supabase, createEmployeeRepository(app.supabase));
+      const service = employeeService();
       return ok(await service.setStatus(request.user, id, 'inactive', requestMeta(request)));
     },
   );
@@ -191,7 +195,7 @@ export async function registerEmployeeRoutes(app: FastifyInstance): Promise<void
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
-      const service = createEmployeeService(app.supabase, createEmployeeRepository(app.supabase));
+      const service = employeeService();
       return ok(await service.setStatus(request.user, id, 'active', requestMeta(request)));
     },
   );
@@ -204,7 +208,7 @@ export async function registerEmployeeRoutes(app: FastifyInstance): Promise<void
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
-      const service = createEmployeeService(app.supabase, createEmployeeRepository(app.supabase));
+      const service = employeeService();
       await service.remove(request.user, id, requestMeta(request));
       return ok({ deleted: true });
     },
@@ -240,7 +244,7 @@ export async function registerEmployeeRoutes(app: FastifyInstance): Promise<void
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
-      const service = createEmployeeService(app.supabase, createEmployeeRepository(app.supabase));
+      const service = employeeService();
       return ok(await service.getPayroll(request.user, id));
     },
   );
@@ -253,7 +257,7 @@ export async function registerEmployeeRoutes(app: FastifyInstance): Promise<void
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
-      const service = createEmployeeService(app.supabase, createEmployeeRepository(app.supabase));
+      const service = employeeService();
       return ok(
         await service.saveCompensation(
           request.user,
@@ -273,7 +277,7 @@ export async function registerEmployeeRoutes(app: FastifyInstance): Promise<void
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const { id } = request.params as { id: string };
-      const service = createEmployeeService(app.supabase, createEmployeeRepository(app.supabase));
+      const service = employeeService();
       return ok(
         await service.savePayment(request.user, id, request.body as PaymentInput, requestMeta(request)),
       );

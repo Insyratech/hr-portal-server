@@ -10,6 +10,8 @@ export type Env = {
   SUPABASE_URL: string;
   SUPABASE_SERVICE_ROLE_KEY: string;
   SUPABASE_JWT_SECRET: string;
+  /** Signs HR access tokens after login moves to Cloud SQL. */
+  HR_JWT_SECRET: string;
   /** Shared secret for Supabase Cron → HTTP job routes (`x-cron-secret`). */
   CRON_SECRET: string;
   /** Run work reminder jobs from inside the API process. Disable when an external cron owns them. */
@@ -106,6 +108,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     SUPABASE_URL: source.SUPABASE_URL ?? '',
     SUPABASE_SERVICE_ROLE_KEY: source.SUPABASE_SERVICE_ROLE_KEY ?? '',
     SUPABASE_JWT_SECRET: source.SUPABASE_JWT_SECRET ?? '',
+    HR_JWT_SECRET: source.HR_JWT_SECRET ?? '',
     CRON_SECRET: source.CRON_SECRET ?? '',
     WORK_CRON_ENABLED: readFlag(source.WORK_CRON_ENABLED, true),
     BREVO_API_KEY: source.BREVO_API_KEY ?? '',
@@ -158,6 +161,19 @@ export function isSupabaseConfigured(env: Env): boolean {
 
 export function isAuthConfigured(env: Env): boolean {
   return isSupabaseConfigured(env) && env.SUPABASE_JWT_SECRET.length > 0;
+}
+
+export function isHrAuthConfigured(env: Env): boolean {
+  const postgresReady =
+    env.DATABASE_URL.trim().length > 0 ||
+    Boolean(
+      env.CLOUD_SQL_CONNECTION_NAME.trim() &&
+        env.CLOUD_SQL_USER.trim() &&
+        env.CLOUD_SQL_PASSWORD &&
+        env.CLOUD_SQL_DATABASE.trim() &&
+        env.CLOUD_SQL_SERVICE_ACCOUNT_JSON.trim(),
+    );
+  return postgresReady && env.HR_JWT_SECRET.trim().length >= 32;
 }
 
 export function isWebPushConfigured(env: Env): boolean {

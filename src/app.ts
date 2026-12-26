@@ -120,8 +120,8 @@ export async function buildApp(env: Env): Promise<FastifyInstance> {
     },
   });
 
-  await registerAuthRoutes(app);
-  await registerEmployeeRoutes(app);
+  await registerAuthRoutes(app, env);
+  await registerEmployeeRoutes(app, env);
   await registerDirectoryEditRequestRoutes(app);
   await registerCompanyRoutes(app);
   await registerHrInvoiceRoutes(app);

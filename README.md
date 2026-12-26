@@ -59,12 +59,12 @@ CORS + error handler
  yes
  │
  ▼
-Authorization: Bearer <supabase access token>
+Authorization: Bearer <HR access token or current Supabase access token>
  │
  ├── missing token ──► route may 401 (requireAuth / requirePermission)
  │
  ▼
-verifyAccessToken(SUPABASE_JWT_SECRET)
+verify HR token when HR_JWT_SECRET is set, otherwise verifyAccessToken(SUPABASE_JWT_SECRET)
  │
  ▼
 resolveRequestUser  →  employee, roles, permissions
@@ -530,6 +530,7 @@ PORTAL_PUBLIC_URL=http://localhost:3000
 SUPABASE_URL=
 SUPABASE_SERVICE_ROLE_KEY=
 SUPABASE_JWT_SECRET=
+HR_JWT_SECRET=
 DATABASE_URL=
 CLOUD_SQL_CONNECTION_NAME=
 CLOUD_SQL_USER=hr_app

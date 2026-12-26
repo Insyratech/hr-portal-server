@@ -1,4 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Env } from '../../config/env';
+import { isHrAuthConfigured } from '../../config/env';
+import { createCloudAuthUser, deleteCloudAuthUser, updateCloudAuthEmail } from '../auth/directory';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS, ROLE_CODES, ROLE_IDS } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
@@ -111,8 +114,18 @@ type RequestMeta = {
   userAgent?: string | null;
 };
 
-export function createEmployeeService(supabase: SupabaseClient, employees: EmployeeRepository) {
+export function createEmployeeService(
+  supabase: SupabaseClient,
+  employees: EmployeeRepository,
+  env?: Env,
+) {
+  const useCloudAuth = Boolean(env && isHrAuthConfigured(env));
+
   async function createAuthUser(email: string, password: string): Promise<string> {
+    if (useCloudAuth && env) {
+      return createCloudAuthUser(env, email, password);
+    }
+
     const { data, error } = await supabase.auth.admin.createUser({
       email,
       password,
@@ -130,6 +143,11 @@ export function createEmployeeService(supabase: SupabaseClient, employees: Emplo
   }
 
   async function updateAuthEmail(userId: string, email: string): Promise<void> {
+    if (useCloudAuth && env) {
+      await updateCloudAuthEmail(env, userId, email);
+      return;
+    }
+
     const { error } = await supabase.auth.admin.updateUserById(userId, {
       email,
       email_confirm: true,
@@ -140,6 +158,14 @@ export function createEmployeeService(supabase: SupabaseClient, employees: Emplo
       }
       throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, error.message || 'Failed to update login email.', 500);
     }
+  }
+
+  async function deleteAuthUser(userId: string): Promise<void> {
+    if (useCloudAuth && env) {
+      await deleteCloudAuthUser(env, userId);
+      return;
+    }
+    await supabase.auth.admin.deleteUser(userId);
   }
 
   return {
@@ -218,7 +244,7 @@ export function createEmployeeService(supabase: SupabaseClient, employees: Emplo
         });
         await employees.setRoles(employeeId, roleIds);
       } catch (error) {
-        await supabase.auth.admin.deleteUser(userId);
+        await deleteAuthUser(userId);
         throw error;
       }
 
@@ -668,7 +694,7 @@ export function createEmployeeService(supabase: SupabaseClient, employees: Emplo
         employee_code: `DEL-${id.slice(0, 8).toUpperCase()}`,
       });
       if (userId) {
-        await supabase.auth.admin.deleteUser(userId);
+        await deleteAuthUser(userId);
       }
       await writeAuditLog(supabase, {
         actorId: actor.employeeId,

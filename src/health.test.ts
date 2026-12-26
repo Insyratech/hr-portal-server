@@ -49,6 +49,17 @@ describe('Phase 8 API', () => {
     expect(purge.statusCode).toBe(401);
   });
 
+  it('POST /api/v1/auth/login is unavailable until HR auth is configured', async () => {
+    app = await buildApp(loadEnv({ NODE_ENV: 'test' }));
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { email: 'person@example.com', password: 'password1' },
+    });
+    expect(response.statusCode).toBe(503);
+    expect(response.json().error.code).toBe(API_ERROR_CODES.SERVICE_UNAVAILABLE);
+  });
+
   it('GET /api/v1/me without a token returns 401', async () => {
     app = await buildApp(loadEnv({ NODE_ENV: 'test' }));
     const response = await app.inject({ method: 'GET', url: '/api/v1/me' });
