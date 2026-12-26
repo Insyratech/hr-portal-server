@@ -44,6 +44,11 @@ export type Env = {
    * Override only if the bucket is renamed.
    */
   GCS_BUCKET: string;
+  /** HR object storage: supabase (default) or gcs. */
+  HR_STORAGE_DRIVER: 'supabase' | 'gcs';
+  HR_GCS_BUCKET: string;
+  HR_GCS_SERVICE_ACCOUNT_JSON: string;
+  HR_GCS_KEY_FILE: string;
   /**
    * Full runtime SA JSON (qms-backend-runtime). Includes project_id + private key.
    * project_id is read from this JSON — no separate GCS_PROJECT_ID env needed.
@@ -98,6 +103,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     bankFeedRaw === 'account_aggregator' || bankFeedRaw === 'manual_api' ? bankFeedRaw : 'none';
   const qmsDriverRaw = (source.QMS_STORAGE_DRIVER ?? 'stub').trim().toLowerCase();
   const qmsDriver: Env['QMS_STORAGE_DRIVER'] = qmsDriverRaw === 'gcs' ? 'gcs' : 'stub';
+  const hrStorageRaw = (source.HR_STORAGE_DRIVER ?? 'supabase').trim().toLowerCase();
+  const hrStorageDriver: Env['HR_STORAGE_DRIVER'] = hrStorageRaw === 'gcs' ? 'gcs' : 'supabase';
 
   return {
     NODE_ENV: source.NODE_ENV ?? 'development',
@@ -132,6 +139,10 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     QMS_STORAGE_DRIVER: qmsDriver,
     GCS_BUCKET: (source.GCS_BUCKET ?? '30mg-qms-documents').trim() || '30mg-qms-documents',
     GCS_RUNTIME_SA_JSON: source.GCS_RUNTIME_SA_JSON ?? '',
+    HR_STORAGE_DRIVER: hrStorageDriver,
+    HR_GCS_BUCKET: (source.HR_GCS_BUCKET ?? 'mg-hr-documents').trim() || 'mg-hr-documents',
+    HR_GCS_SERVICE_ACCOUNT_JSON: source.HR_GCS_SERVICE_ACCOUNT_JSON ?? '',
+    HR_GCS_KEY_FILE: source.HR_GCS_KEY_FILE ?? '',
     DATABASE_URL: source.DATABASE_URL ?? '',
     CLOUD_SQL_CONNECTION_NAME: source.CLOUD_SQL_CONNECTION_NAME ?? '',
     CLOUD_SQL_USER: source.CLOUD_SQL_USER ?? '',

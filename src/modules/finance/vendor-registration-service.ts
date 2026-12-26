@@ -565,7 +565,7 @@ export function createVendorRegistrationService(supabase: SupabaseClient) {
         .from('finance_org_gst_profiles')
         .update({ logo_storage_path: path })
         .eq('id', profileId);
-      return { path: data.path, token: data.token, bucket: LOGO_BUCKET };
+      return { path: data.path, token: data.token, bucket: LOGO_BUCKET, uploadUrl: data.signedUrl };
     },
 
     async listAddresses(actor: RequestUser): Promise<FinanceOrgAddress[]> {
@@ -967,7 +967,13 @@ export function createVendorRegistrationService(supabase: SupabaseClient) {
       if (upsertError) {
         throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to save document metadata.', 500);
       }
-      return { path: data.path, token: data.token, bucket: DOC_BUCKET, documentType: input.documentType };
+      return {
+        path: data.path,
+        token: data.token,
+        bucket: DOC_BUCKET,
+        documentType: input.documentType,
+        uploadUrl: data.signedUrl,
+      };
     },
 
     async getVendorPrint(actor: RequestUser, id: string): Promise<FinanceVendorPrintPayload> {
