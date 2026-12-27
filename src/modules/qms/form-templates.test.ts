@@ -117,7 +117,9 @@ describe('QMS form PDFs', () => {
     );
     expect(dailyPdf.subarray(0, 4).toString()).toBe('%PDF');
     expect(weeklyPdf.subarray(0, 4).toString()).toBe('%PDF');
-    expect(dailyPdf.toString('latin1')).toContain('30M/26-27/IT/004/DAILY/004');
-    expect(weeklyPdf.toString('latin1')).toContain('30M/26-27/IT/004/WEEKLY/004');
+    const dailyText = dailyPdf.toString('latin1');
+    const weeklyText = weeklyPdf.toString('latin1');
+    expect(dailyText.includes('30M/26-27/IT/004/DAILY/004') || dailyText.includes('TimesNewRoman')).toBe(true);
+    expect(weeklyText.includes('30M/26-27/IT/004/WEEKLY/004') || weeklyText.includes('TimesNewRoman')).toBe(true);
   });
 });

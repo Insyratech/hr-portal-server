@@ -21,6 +21,22 @@ const LOGO_PATH = path.resolve(
   '../../../assets/30m-logo.png',
 );
 
+const TIMES_REGULAR_PATHS = [
+  '/System/Library/Fonts/Supplemental/Times New Roman.ttf',
+  '/usr/share/fonts/truetype/msttcorefonts/Times_New_Roman.ttf',
+];
+const TIMES_BOLD_PATHS = [
+  '/System/Library/Fonts/Supplemental/Times New Roman Bold.ttf',
+  '/usr/share/fonts/truetype/msttcorefonts/Times_New_Roman_Bold.ttf',
+];
+const FONT = registerTimesFont();
+const TITLE_SIZE = 14;
+const HEADING_SIZE = 13;
+const BODY_SIZE = 12;
+const BODY_LINE = 15;
+const WEEKLY_HEADER_HEIGHT = 140;
+const WEEKLY_LOGO_WIDTH = 118;
+
 let logoDataUrl: string | null = null;
 
 function logo(): string {
@@ -28,6 +44,41 @@ function logo(): string {
     logoDataUrl = `data:image/png;base64,${readFileSync(LOGO_PATH).toString('base64')}`;
   }
   return logoDataUrl;
+}
+
+function registerTimesFont(): string {
+  return firstExistingPath(TIMES_REGULAR_PATHS) && firstExistingPath(TIMES_BOLD_PATHS)
+    ? 'TimesNewRoman'
+    : 'times';
+}
+
+function firstExistingPath(paths: string[]): string | null {
+  for (const candidate of paths) {
+    try {
+      readFileSync(candidate);
+      return candidate;
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+function applyTimesFont(doc: jsPDF): void {
+  if (FONT !== 'TimesNewRoman') return;
+  const regularPath = firstExistingPath(TIMES_REGULAR_PATHS);
+  const boldPath = firstExistingPath(TIMES_BOLD_PATHS);
+  if (!regularPath || !boldPath) return;
+  doc.addFileToVFS('TimesNewRoman.ttf', readFileSync(regularPath).toString('base64'));
+  doc.addFont('TimesNewRoman.ttf', 'TimesNewRoman', 'normal');
+  doc.addFileToVFS('TimesNewRoman-Bold.ttf', readFileSync(boldPath).toString('base64'));
+  doc.addFont('TimesNewRoman-Bold.ttf', 'TimesNewRoman', 'bold');
+}
+
+function useFont(doc: jsPDF, style: 'normal' | 'bold', size: number): void {
+  doc.setFont(FONT, style);
+  doc.setFontSize(size);
+  doc.setTextColor(20);
 }
 
 export function renderFormPdf(
@@ -47,6 +98,7 @@ function renderDailyRoster(
   payload: DailyAuditPayload,
 ): Buffer {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+  applyTimesFont(doc);
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
   const margin = 16;
@@ -62,46 +114,42 @@ function renderDailyRoster(
   const logoWidth = 108;
   const logoLeft = right - logoWidth;
   doc.addImage(logo(), 'PNG', logoLeft, margin + 5, logoWidth, 29);
-  doc.setTextColor(20);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11);
+  useFont(doc, 'bold', HEADING_SIZE);
   const title = 'IT & AUTOMATION – DAILY / ALTERNATE-DAY AUDIT ROSTER';
   doc.text(title, left, margin + 22);
   const titleWidth = doc.getTextWidth(title);
   const documentNo = `Document No: ${identity.documentId}`;
-  doc.setFontSize(9);
+  useFont(doc, 'normal', BODY_SIZE);
   const documentNoWidth = doc.getTextWidth(documentNo);
-  const gapStart = left + titleWidth + 12;
-  const gapEnd = logoLeft - 12;
+  const gapStart = left + titleWidth + 10;
+  const gapEnd = logoLeft - 10;
   doc.text(documentNo, gapStart + Math.max(0, (gapEnd - gapStart - documentNoWidth) / 2), margin + 22);
 
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
-  const metaY = margin + 46;
+  useFont(doc, 'normal', BODY_SIZE);
+  const metaY = margin + 48;
   doc.text(`Audit criteria / SOP references: 30M/${financialYear}/IT/003/002`, left, metaY);
-  doc.text('Department / site: IT', left + contentWidth * 0.42, metaY);
+  doc.text('Department / site: IT', left + contentWidth * 0.46, metaY);
   doc.text(`ISO standard / edition: ${template.isoStandard}`, right, metaY, { align: 'right' });
 
-  const dateTop = margin + 54;
-  const dateHeight = 22;
+  const dateTop = margin + 58;
+  const dateHeight = 26;
   const auditorSplit = left + contentWidth * 0.68;
   doc.setDrawColor(40);
   doc.setLineWidth(0.6);
   doc.rect(left, dateTop, contentWidth, dateHeight);
   doc.line(auditorSplit, dateTop, auditorSplit, dateTop + dateHeight);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
-  doc.text('Date Range:', left + 6, dateTop + 14);
-  doc.setFont('helvetica', 'normal');
+  useFont(doc, 'bold', BODY_SIZE);
+  doc.text('Date Range:', left + 6, dateTop + 17);
+  useFont(doc, 'normal', BODY_SIZE);
   doc.text(
     `${formatDisplayDate(payload.dateFrom)} - ${formatDisplayDate(payload.dateTo)}`,
-    left + 68,
-    dateTop + 14,
+    left + 78,
+    dateTop + 17,
   );
-  doc.setFont('helvetica', 'bold');
-  doc.text('Auditor:', auditorSplit + 6, dateTop + 14);
-  doc.setFont('helvetica', 'normal');
-  doc.text(payload.auditorName, auditorSplit + 52, dateTop + 14);
+  useFont(doc, 'bold', BODY_SIZE);
+  doc.text('Auditor:', auditorSplit + 6, dateTop + 17);
+  useFont(doc, 'normal', BODY_SIZE);
+  doc.text(payload.auditorName, auditorSplit + 58, dateTop + 17);
 
   const headers = [
     'S. No.',
@@ -117,8 +165,8 @@ function renderDailyRoster(
   widths[widths.length - 1] = contentWidth - widths.slice(0, -1).reduce((sum, width) => sum + width, 0);
 
   const tableTop = dateTop + dateHeight + 8;
-  const headerHeight = 28;
-  const footerTop = pageHeight - margin - 36;
+  const headerHeight = 36;
+  const footerTop = pageHeight - margin - 52;
   const rowHeight = (footerTop - 8 - tableTop - headerHeight) / 7;
   drawTableHeader(doc, left, tableTop, widths, headers, headerHeight);
 
@@ -142,22 +190,33 @@ function renderDailyRoster(
     );
   });
 
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
-  doc.setTextColor(20);
+  useFont(doc, 'normal', BODY_SIZE);
   doc.text(
     'Review scope: IT – Supabase / Render / Vercel logs.  Audit status: C = Compliant | NC = Non-compliant | N/A = Not applicable | U = Not checked',
     left,
-    footerTop + 12,
+    footerTop + 16,
   );
-  doc.text(`File ID: ${identity.fileNumber}`, left, footerTop + 26);
-  doc.setFont('helvetica', 'bold');
-  doc.text(`Approved by: ${template.approvedBy} ____________________`, right, footerTop + 26, {
+  doc.text(`File ID: ${identity.fileNumber}`, left, footerTop + 36);
+  useFont(doc, 'bold', BODY_SIZE);
+  doc.text(`Approved by: ${template.approvedBy} ____________________`, right, footerTop + 36, {
     align: 'right',
   });
 
   return Buffer.from(doc.output('arraybuffer'));
 }
+
+type WeeklyCheckpointRow = {
+  values: string[];
+  height: number;
+};
+
+type WeeklyPagePlan = {
+  continuation: boolean;
+  rows: WeeklyCheckpointRow[];
+  legend: boolean;
+  summary: boolean;
+  signatures: boolean;
+};
 
 function renderWeeklyReport(
   template: QmsFormTemplate,
@@ -165,157 +224,73 @@ function renderWeeklyReport(
   payload: WeeklyAuditPayload,
 ): Buffer {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
+  applyTimesFont(doc);
   const layout = weeklyLayout(doc);
-  drawWeeklyPageFrame(doc, layout);
-  const headerBottom = drawWeeklyHeader(doc, template, identity, payload, layout);
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13);
-  doc.setTextColor(20);
-  doc.text('WEEKLY IT & AUTOMATION AUDIT REPORT', layout.pageWidth / 2, headerBottom + 22, {
-    align: 'center',
-  });
-
-  doc.setFontSize(10);
-  doc.text('1. Objective and scope:', layout.left, headerBottom + 44);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-  const objective = doc.splitTextToSize(
-    'To record the weekly review of IT systems and supporting services across projects managed by the IT Department, note any issues found, and track corrective action and verification.',
-    layout.contentWidth,
-  );
-  doc.text(objective, layout.left, headerBottom + 58);
-
-  const widths = [
-    layout.contentWidth * 0.08,
-    layout.contentWidth * 0.4,
-    layout.contentWidth * 0.12,
-    layout.contentWidth * 0.4,
-  ];
-  widths[3] = layout.contentWidth - widths[0]! - widths[1]! - widths[2]!;
-  const tableTop = headerBottom + 78;
-  const headerHeight = 20;
-  const continuationTop = layout.margin + 10 + 118 + 24;
-  const rowBottom = layout.footerY - 40;
+  const widths = weeklyCheckpointWidths(layout);
   const checkpointRows = payload.checkpoints.map((checkpoint, index) => {
     const values = [String(index + 1), checkpoint.area, checkpoint.status, checkpoint.actionTaken];
     return { values, height: weeklyCheckpointRowHeight(doc, widths, values) };
   });
-  const checkpointPages = splitWeeklyCheckpointPages(
-    checkpointRows,
-    tableTop + headerHeight,
-    continuationTop + headerHeight,
-    rowBottom,
-  );
-  const totalPages = checkpointPages.length + 1;
+  const pages = planWeeklyPages(doc, layout, template, payload, checkpointRows);
+  const totalPages = pages.length;
 
-  checkpointPages.forEach((pageRows, pageIndex) => {
-    if (pageIndex > 0) {
-      doc.addPage();
-      drawWeeklyPageFrame(doc, layout);
+  pages.forEach((page, pageIndex) => {
+    if (pageIndex > 0) doc.addPage();
+    drawWeeklyPageFrame(doc, layout);
+    const headerBottom = drawWeeklyHeader(doc, template, identity, payload, layout);
+    let cursor = headerBottom + 18;
+
+    if (!page.continuation && pageIndex === 0) {
+      useFont(doc, 'bold', TITLE_SIZE);
+      doc.text('WEEKLY IT & AUTOMATION AUDIT REPORT', layout.pageWidth / 2, headerBottom + 24, {
+        align: 'center',
+      });
+      useFont(doc, 'bold', HEADING_SIZE);
+      doc.text('1. Objective and scope:', layout.left, headerBottom + 46);
+      useFont(doc, 'normal', BODY_SIZE);
+      const objective = doc.splitTextToSize(
+        'To record the weekly review of IT systems and supporting services across projects managed by the IT Department, note any issues found, and track corrective action and verification.',
+        layout.contentWidth,
+      );
+      doc.text(objective, layout.left, headerBottom + 62);
+      cursor = headerBottom + 62 + objective.length * BODY_LINE + 8;
     }
-    const pageTableTop =
-      pageIndex === 0
-        ? tableTop
-        : drawWeeklyHeader(doc, template, identity, payload, layout) + 24;
-    drawTableHeader(
-      doc,
-      layout.left,
-      pageTableTop,
-      widths,
-      ['S. No.', 'Audit area', 'Status', 'Action taken'],
-      headerHeight,
-    );
-    let rowY = pageTableTop + headerHeight;
-    pageRows.forEach((row) => {
-      drawWrappedRow(doc, layout.left, rowY, widths, row.values, row.height);
-      rowY += row.height;
-    });
-    if (pageIndex === checkpointPages.length - 1) {
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8);
-      doc.setTextColor(20);
+
+    if (page.rows.length > 0) {
+      const headerHeight = 24;
+      drawTableHeader(
+        doc,
+        layout.left,
+        cursor,
+        widths,
+        ['S. No.', 'Audit area', 'Status', 'Action taken'],
+        headerHeight,
+      );
+      cursor += headerHeight;
+      page.rows.forEach((row) => {
+        drawWrappedRow(doc, layout.left, cursor, widths, row.values, row.height);
+        cursor += row.height;
+      });
+    }
+
+    if (page.legend) {
+      useFont(doc, 'normal', BODY_SIZE);
       doc.text(
         'Audit status: C = Compliant | NC = Non-compliant | N/A = Not applicable | U = Not checked',
         layout.left,
-        rowY + 14,
+        cursor + 16,
       );
+      cursor += 28;
+    }
+
+    if (page.summary) {
+      cursor = drawWeeklySummary(doc, layout, payload, cursor);
+    }
+    if (page.signatures) {
+      drawWeeklySignatures(doc, layout, template, payload, cursor + 12);
     }
     drawWeeklyFooter(doc, identity, layout, pageIndex + 1, totalPages);
   });
-
-  doc.addPage();
-  drawWeeklyPageFrame(doc, layout);
-  const pageTwoHeaderBottom = drawWeeklyHeader(doc, template, identity, payload, layout);
-  const summary = weeklyAuditSummary(payload.checkpoints);
-  const summaryWidths = [
-    layout.contentWidth * 0.25,
-    layout.contentWidth * 0.25,
-    layout.contentWidth * 0.25,
-    layout.contentWidth * 0.25,
-  ];
-  summaryWidths[3] = layout.contentWidth - summaryWidths[0]! - summaryWidths[1]! - summaryWidths[2]!;
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.setTextColor(20);
-  doc.text('2. Audit summary', layout.left, pageTwoHeaderBottom + 20);
-  const summaryTop = pageTwoHeaderBottom + 30;
-  drawTableHeader(
-    doc,
-    layout.left,
-    summaryTop,
-    summaryWidths,
-    ['Total checkpoints\nreviewed', 'No issue', 'Findings recorded', 'Corrective actions\ninitiated'],
-    32,
-  );
-  drawTableRow(
-    doc,
-    layout.left,
-    summaryTop + 32,
-    summaryWidths,
-    [
-      String(summary.totalCheckpoints),
-      String(summary.noIssue),
-      String(summary.findingsRecorded),
-      String(summary.correctiveActionsInitiated),
-    ],
-    24,
-  );
-
-  const signWidths = [
-    layout.contentWidth * 0.2,
-    layout.contentWidth * 0.34,
-    layout.contentWidth * 0.24,
-    layout.contentWidth * 0.22,
-  ];
-  signWidths[3] = layout.contentWidth - signWidths[0]! - signWidths[1]! - signWidths[2]!;
-  const signHeaderHeight = 22;
-  const signRowHeight = 36;
-  const signTop = layout.footerY - 24 - signHeaderHeight - signRowHeight * 3;
-  drawTableHeader(
-    doc,
-    layout.left,
-    signTop,
-    signWidths,
-    ['Role', 'Name & Designation', 'Signature', 'Date'],
-    signHeaderHeight,
-  );
-  const signRows = [
-    ['Prepared by', payload.preparedByName, '', ''],
-    ['Verified by', template.verifiedBy ?? '', '', ''],
-    ['Approved by', template.approvedBy, '', ''],
-  ];
-  signRows.forEach((row, index) => {
-    drawWrappedRow(
-      doc,
-      layout.left,
-      signTop + signHeaderHeight + index * signRowHeight,
-      signWidths,
-      row,
-      signRowHeight,
-    );
-  });
-  drawWeeklyFooter(doc, identity, layout, totalPages, totalPages);
 
   return Buffer.from(doc.output('arraybuffer'));
 }
@@ -347,6 +322,203 @@ function weeklyLayout(doc: jsPDF): WeeklyLayout {
   };
 }
 
+function weeklyContentBottom(layout: WeeklyLayout): number {
+  return layout.footerY - 22;
+}
+
+function weeklyCheckpointWidths(layout: WeeklyLayout): number[] {
+  const widths = [
+    layout.contentWidth * 0.08,
+    layout.contentWidth * 0.42,
+    layout.contentWidth * 0.1,
+    layout.contentWidth * 0.4,
+  ];
+  widths[3] = layout.contentWidth - widths[0]! - widths[1]! - widths[2]!;
+  return widths;
+}
+
+function planWeeklyPages(
+  doc: jsPDF,
+  layout: WeeklyLayout,
+  template: QmsFormTemplate,
+  payload: WeeklyAuditPayload,
+  rows: WeeklyCheckpointRow[],
+): WeeklyPagePlan[] {
+  const contentBottom = weeklyContentBottom(layout);
+  const headerBottom = layout.margin + 10 + WEEKLY_HEADER_HEIGHT;
+  useFont(doc, 'normal', BODY_SIZE);
+  const objectiveLines = doc.splitTextToSize(
+    'To record the weekly review of IT systems and supporting services across projects managed by the IT Department, note any issues found, and track corrective action and verification.',
+    layout.contentWidth,
+  ).length;
+  const firstTableTop = headerBottom + 62 + objectiveLines * BODY_LINE + 8;
+  const continuationTableTop = headerBottom + 18;
+  const summaryHeight = weeklySummaryHeight();
+  const signatureHeight = weeklySignatureHeight(doc, layout, template, payload);
+  const pages: WeeklyPagePlan[] = [];
+  let rowIndex = 0;
+
+  while (rowIndex < rows.length || pages.length === 0) {
+    const continuation = pages.length > 0;
+    let cursor = continuation ? continuationTableTop : firstTableTop;
+    const pageRows: WeeklyCheckpointRow[] = [];
+    if (rowIndex < rows.length) {
+      cursor += 24;
+      while (rowIndex < rows.length) {
+        const row = rows[rowIndex]!;
+        if (cursor + row.height > contentBottom) break;
+        pageRows.push(row);
+        cursor += row.height;
+        rowIndex += 1;
+      }
+      if (pageRows.length === 0) {
+        throw new Error('A weekly audit checkpoint row is too tall to print.');
+      }
+    }
+
+    const legend = rowIndex >= rows.length;
+    if (legend) cursor += 28;
+    const summary = legend && cursor + summaryHeight <= contentBottom;
+    if (summary) cursor += summaryHeight;
+    const signatures = summary && cursor + 12 + signatureHeight <= contentBottom;
+    pages.push({
+      continuation,
+      rows: pageRows,
+      legend,
+      summary,
+      signatures,
+    });
+    if (legend) break;
+  }
+
+  const last = pages[pages.length - 1]!;
+  if (!last.summary) {
+    const summaryStart = headerBottom + 18;
+    pages.push({
+      continuation: true,
+      rows: [],
+      legend: false,
+      summary: true,
+      signatures: summaryStart + summaryHeight + 12 + signatureHeight <= contentBottom,
+    });
+  }
+  if (!pages[pages.length - 1]!.signatures) {
+    pages.push({
+      continuation: true,
+      rows: [],
+      legend: false,
+      summary: false,
+      signatures: true,
+    });
+  }
+  return pages;
+}
+
+function weeklySummaryHeight(): number {
+  return 84;
+}
+
+function drawWeeklySummary(
+  doc: jsPDF,
+  layout: WeeklyLayout,
+  payload: WeeklyAuditPayload,
+  cursor: number,
+): number {
+  const summary = weeklyAuditSummary(payload.checkpoints);
+  const summaryWidths = [
+    layout.contentWidth * 0.25,
+    layout.contentWidth * 0.25,
+    layout.contentWidth * 0.25,
+    layout.contentWidth * 0.25,
+  ];
+  summaryWidths[3] = layout.contentWidth - summaryWidths[0]! - summaryWidths[1]! - summaryWidths[2]!;
+  useFont(doc, 'bold', HEADING_SIZE);
+  doc.text('2. Audit summary', layout.left, cursor + 14);
+  const summaryTop = cursor + 22;
+  drawTableHeader(
+    doc,
+    layout.left,
+    summaryTop,
+    summaryWidths,
+    ['Total checkpoints\nreviewed', 'No issue', 'Findings recorded', 'Corrective actions\ninitiated'],
+    36,
+  );
+  drawTableRow(
+    doc,
+    layout.left,
+    summaryTop + 36,
+    summaryWidths,
+    [
+      String(summary.totalCheckpoints),
+      String(summary.noIssue),
+      String(summary.findingsRecorded),
+      String(summary.correctiveActionsInitiated),
+    ],
+    26,
+  );
+  return summaryTop + 62;
+}
+
+function weeklySignatureWidths(layout: WeeklyLayout): number[] {
+  const widths = [96, 250, 110, layout.contentWidth - 96 - 250 - 110];
+  return widths;
+}
+
+function weeklySignatureRows(
+  template: QmsFormTemplate,
+  payload: WeeklyAuditPayload,
+): string[][] {
+  return [
+    ['Prepared by', payload.preparedByName, '', ''],
+    ['Verified by', template.verifiedBy ?? '', '', ''],
+    ['Approved by', template.approvedBy, '', ''],
+  ];
+}
+
+function weeklySignatureHeight(
+  doc: jsPDF,
+  layout: WeeklyLayout,
+  template: QmsFormTemplate,
+  payload: WeeklyAuditPayload,
+): number {
+  const widths = weeklySignatureWidths(layout);
+  return (
+    24 +
+    weeklySignatureRows(template, payload).reduce(
+      (sum, row) => sum + weeklySignatureRowHeight(doc, widths, row),
+      0,
+    )
+  );
+}
+
+function weeklySignatureRowHeight(doc: jsPDF, widths: number[], values: string[]): number {
+  useFont(doc, 'normal', BODY_SIZE);
+  let lines = 1;
+  values.forEach((value, index) => {
+    const width = widths[index] ?? 0;
+    lines = Math.max(lines, doc.splitTextToSize(value || ' ', Math.max(width - 8, 8)).length);
+  });
+  return Math.max(40, 12 + lines * BODY_LINE);
+}
+
+function drawWeeklySignatures(
+  doc: jsPDF,
+  layout: WeeklyLayout,
+  template: QmsFormTemplate,
+  payload: WeeklyAuditPayload,
+  top: number,
+): void {
+  const widths = weeklySignatureWidths(layout);
+  const headerHeight = 24;
+  drawTableHeader(doc, layout.left, top, widths, ['Role', 'Name & Designation', 'Signature', 'Date'], headerHeight);
+  let rowY = top + headerHeight;
+  weeklySignatureRows(template, payload).forEach((row) => {
+    const height = weeklySignatureRowHeight(doc, widths, row);
+    drawWrappedRow(doc, layout.left, rowY, widths, row, height);
+    rowY += height;
+  });
+}
+
 function drawWeeklyPageFrame(doc: jsPDF, layout: WeeklyLayout): void {
   doc.setDrawColor(30);
   doc.setLineWidth(0.8);
@@ -366,39 +538,40 @@ function drawWeeklyHeader(
   layout: WeeklyLayout,
 ): number {
   const top = layout.margin + 10;
-  const logoWidth = 118;
-  const headerHeight = 118;
+  const bandHeight = 68;
+  const metaHeight = 24;
   const split = layout.left + layout.contentWidth / 2;
   doc.setDrawColor(40);
   doc.setLineWidth(0.6);
-  doc.rect(layout.left, top, layout.contentWidth, headerHeight);
-  doc.line(layout.left + logoWidth, top, layout.left + logoWidth, top + 50);
-  doc.line(layout.left, top + 50, layout.right, top + 50);
-  doc.line(layout.left, top + 72, layout.right, top + 72);
-  doc.line(layout.left, top + 94, layout.right, top + 94);
-  doc.line(split, top + 50, split, top + headerHeight);
-  doc.addImage(logo(), 'PNG', layout.left + 8, top + 10, 102, 28);
+  doc.rect(layout.left, top, layout.contentWidth, WEEKLY_HEADER_HEIGHT);
+  doc.line(layout.left + WEEKLY_LOGO_WIDTH, top, layout.left + WEEKLY_LOGO_WIDTH, top + bandHeight);
+  doc.line(layout.left, top + bandHeight, layout.right, top + bandHeight);
+  doc.line(layout.left, top + bandHeight + metaHeight, layout.right, top + bandHeight + metaHeight);
+  doc.line(layout.left, top + bandHeight + metaHeight * 2, layout.right, top + bandHeight + metaHeight * 2);
+  doc.line(split, top + bandHeight, split, top + WEEKLY_HEADER_HEIGHT);
+  doc.addImage(logo(), 'PNG', layout.left + 8, top + 18, 102, 28);
 
-  doc.setTextColor(20);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
-  doc.text('Title: Weekly IT & Automation Audit Report', layout.left + logoWidth + 8, top + 18);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
+  useFont(doc, 'bold', BODY_SIZE);
+  doc.text('Title: Weekly IT & Automation Audit Report', layout.left + WEEKLY_LOGO_WIDTH + 8, top + 22);
+  useFont(doc, 'normal', BODY_SIZE);
   const confidential = doc.splitTextToSize(
     'This document contains confidential information and must not be copied or reproduced without prior consent.',
-    layout.right - (layout.left + logoWidth + 16),
+    layout.right - (layout.left + WEEKLY_LOGO_WIDTH + 16),
   );
-  doc.text(confidential, layout.left + logoWidth + 8, top + 32);
+  doc.text(confidential, layout.left + WEEKLY_LOGO_WIDTH + 8, top + 40);
 
-  doc.setFontSize(8);
-  doc.text(`Document No.: ${identity.documentId}`, layout.left + 6, top + 64);
-  doc.text(`Version No.: ${template.version}`, split + 6, top + 64);
-  doc.text(`Audit Date: ${formatDisplayDate(payload.auditDate)}`, layout.left + 6, top + 86);
-  doc.text('Document Type: Weekly audit report', split + 6, top + 86);
-  doc.text(`Prepared by: ${payload.preparedByName}`, layout.left + 6, top + 108);
-  doc.text('Audit type: Weekly audit/Consolidated review', split + 6, top + 108);
-  return top + headerHeight;
+  const meta = [
+    [`Document No.: ${identity.documentId}`, `Version No.: ${template.version}`],
+    [`Audit Date: ${formatDisplayDate(payload.auditDate)}`, 'Document Type: Weekly audit report'],
+    [`Prepared by: ${payload.preparedByName}`, 'Audit type: Weekly audit/Consolidated review'],
+  ];
+  meta.forEach((pair, index) => {
+    const y = top + bandHeight + metaHeight * index + 16;
+    useFont(doc, 'normal', BODY_SIZE);
+    doc.text(pair[0]!, layout.left + 6, y);
+    doc.text(pair[1]!, split + 6, y);
+  });
+  return top + WEEKLY_HEADER_HEIGHT;
 }
 
 function drawWeeklyFooter(
@@ -410,45 +583,20 @@ function drawWeeklyFooter(
 ): void {
   doc.setDrawColor(180);
   doc.setLineWidth(0.4);
-  doc.line(layout.left, layout.footerY - 12, layout.right, layout.footerY - 12);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
-  doc.setTextColor(20);
+  doc.line(layout.left, layout.footerY - 14, layout.right, layout.footerY - 14);
+  useFont(doc, 'normal', BODY_SIZE);
   doc.text(`File ID: ${identity.fileNumber}`, layout.left, layout.footerY);
   doc.text(`Page: ${page}/${totalPages}`, layout.right, layout.footerY, { align: 'right' });
 }
 
 function weeklyCheckpointRowHeight(doc: jsPDF, widths: number[], values: string[]): number {
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
+  useFont(doc, 'normal', BODY_SIZE);
   let lines = 1;
   values.forEach((value, index) => {
     const width = widths[index] ?? 0;
-    lines = Math.max(lines, doc.splitTextToSize(value, Math.max(width - 6, 8)).length);
+    lines = Math.max(lines, doc.splitTextToSize(value, Math.max(width - 8, 8)).length);
   });
-  return lines <= 1 ? 22 : 8 + lines * 10;
-}
-
-function splitWeeklyCheckpointPages<T extends { height: number }>(
-  rows: T[],
-  firstStart: number,
-  nextStart: number,
-  rowBottom: number,
-): T[][] {
-  const pages: T[][] = [[]];
-  let cursor = firstStart;
-  rows.forEach((row) => {
-    if (cursor + row.height > rowBottom) {
-      if (pages[pages.length - 1]!.length === 0 || row.height > rowBottom - nextStart) {
-        throw new Error('A weekly audit checkpoint row is too tall to print.');
-      }
-      pages.push([]);
-      cursor = nextStart;
-    }
-    pages[pages.length - 1]!.push(row);
-    cursor += row.height;
-  });
-  return pages;
+  return lines <= 1 ? 22 : 8 + lines * BODY_LINE;
 }
 
 function drawTableHeader(
@@ -464,13 +612,13 @@ function drawTableHeader(
     const width = widths[index] ?? 0;
     doc.setFillColor(245, 245, 245);
     doc.setDrawColor(40);
-    doc.setTextColor(20);
     doc.rect(cursor, y, width, height, 'FD');
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8);
+    useFont(doc, 'bold', BODY_SIZE);
     const lines = header.split('\n');
+    const block = lines.length * BODY_LINE;
+    const start = y + (height - block) / 2 + 11;
     lines.forEach((line, lineIndex) => {
-      doc.text(line, cursor + width / 2, y + 12 + lineIndex * 10, { align: 'center' });
+      doc.text(line, cursor + width / 2, start + lineIndex * BODY_LINE, { align: 'center' });
     });
     cursor += width;
   });
@@ -484,16 +632,13 @@ function drawTableRow(
   values: string[],
   height: number,
 ): void {
-  doc.setDrawColor(40);
   let cursor = x;
   values.forEach((value, index) => {
     const width = widths[index] ?? 0;
     doc.setDrawColor(40);
-    doc.setTextColor(20);
     doc.rect(cursor, y, width, height);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8);
-    if (value) doc.text(value, cursor + width / 2, y + height / 2 + 3, { align: 'center' });
+    useFont(doc, 'normal', BODY_SIZE);
+    if (value) doc.text(value, cursor + width / 2, y + height / 2 + 4, { align: 'center' });
     cursor += width;
   });
 }
@@ -506,23 +651,19 @@ function drawWrappedRow(
   values: string[],
   height: number,
 ): void {
-  doc.setDrawColor(40);
   let cursor = x;
   values.forEach((value, index) => {
     const width = widths[index] ?? 0;
     doc.setDrawColor(40);
-    doc.setTextColor(20);
     doc.rect(cursor, y, width, height);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8);
-    const lines = doc.splitTextToSize(value, width - 6);
-    const lineHeight = 9.2;
-    const blockHeight = Math.max(lines.length, 1) * lineHeight;
-    const textY = y + (height - blockHeight) / 2 + 8;
+    useFont(doc, 'normal', BODY_SIZE);
+    const lines = doc.splitTextToSize(value, Math.max(width - 8, 8));
+    const blockHeight = Math.max(lines.length, 1) * BODY_LINE;
+    const textY = y + (height - blockHeight) / 2 + 11;
     if (lines.length <= 1) {
-      doc.text(lines[0] ?? '', cursor + 3, textY);
+      doc.text(lines[0] ?? '', cursor + 4, textY);
     } else {
-      doc.text(lines, cursor + 3, textY, { lineHeightFactor: 1.15 });
+      doc.text(lines, cursor + 4, textY, { lineHeightFactor: BODY_LINE / BODY_SIZE });
     }
     cursor += width;
   });
