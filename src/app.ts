@@ -68,6 +68,12 @@ export async function buildApp(env: Env): Promise<FastifyInstance> {
     origin: env.CORS_ORIGIN,
     methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'x-cron-secret'],
+    exposedHeaders: [
+      'Content-Disposition',
+      'X-Qms-Document-Id',
+      'X-Qms-File-Number',
+      'X-Qms-Document-Title',
+    ],
   });
   await app.register(errorHandlerPlugin);
   await app.register(postgresPlugin, env);

@@ -4,6 +4,7 @@ import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
+import { syncFormIssueControlStatus } from './form-register';
 import {
   assertCanAccessQmsDepartment,
   assertCanSubmitToDepartment,
@@ -741,6 +742,7 @@ export function createQmsWorkflowService(
         newValues: { status: 'UNDER_REVIEW' },
         ...meta,
       });
+      await syncFormIssueControlStatus(supabase, row.proposed_document_code, 'Under Review');
       return mapSubmission(data as SubmissionRow);
     },
 
@@ -803,6 +805,7 @@ export function createQmsWorkflowService(
         newValues: { status: 'REJECTED' },
         ...meta,
       });
+      await syncFormIssueControlStatus(supabase, row.proposed_document_code, 'Rejected');
       return mapSubmission(data as SubmissionRow);
     },
 
@@ -934,7 +937,9 @@ export function createQmsWorkflowService(
         },
         ...meta,
       });
-      return this.publishSubmission(actor, submissionId, meta);
+      const published = await this.publishSubmission(actor, submissionId, meta);
+      await syncFormIssueControlStatus(supabase, row.proposed_document_code, 'Effective');
+      return published;
     },
 
     async publishSubmission(

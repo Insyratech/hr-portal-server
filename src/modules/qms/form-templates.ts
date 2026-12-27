@@ -1,0 +1,337 @@
+import { API_ERROR_CODES } from '../../shared/constants/error-codes';
+import { AppError } from '../../shared/errors/app-error';
+
+export const AUDIT_STATUSES = ['C', 'NC', 'N/A', 'U'] as const;
+export type AuditStatus = (typeof AUDIT_STATUSES)[number];
+
+export const IT_WEEKLY_AUDIT_AREAS = [
+  'Supabase database health & configuration',
+  'ABM & Jamf device management',
+  'Brevo - email services',
+  'Cloud services & infrastructure',
+  'Google Drive & other storage',
+  'GitHub repository & code review',
+  'Cursor & AI development tools',
+  'APIs & third-party integrations',
+  'Automation workflows',
+  'Project documentation & SOPs',
+] as const;
+
+export type QmsFormFieldKind = 'date' | 'text' | 'daily-rows' | 'weekly-checkpoints';
+
+export type QmsFormField = {
+  name: string;
+  label: string;
+  kind: QmsFormFieldKind;
+  required: boolean;
+};
+
+export type QmsFormTemplate = {
+  code: string;
+  departmentCode: string;
+  departmentLabel: string;
+  numberDepartment: string;
+  name: string;
+  documentType: string;
+  version: string;
+  fileSeries: string;
+  idSegment: string;
+  formReference: string | null;
+  isoStandard: string;
+  auditCriteria: string | null;
+  approvedBy: string;
+  verifiedBy: string | null;
+  fields: QmsFormField[];
+  /** First sequence to issue when a financial year has no counter yet. */
+  sequenceStartByYear: Record<string, number>;
+};
+
+export const QMS_FORM_TEMPLATES: readonly QmsFormTemplate[] = [
+  {
+    code: 'IT_DAILY_AUDIT_ROSTER',
+    departmentCode: 'IT_LIS',
+    departmentLabel: 'IT & LIS',
+    numberDepartment: 'IT',
+    name: 'IT & Automation – Daily / Alternate-day audit roster',
+    documentType: 'REPORT',
+    version: '1',
+    fileSeries: '004',
+    idSegment: 'DAILY',
+    formReference: null,
+    isoStandard: 'ISO 15189:2022',
+    auditCriteria: '30M/26-27/IT/003/002',
+    approvedBy: 'PSKN Pavani (Director)',
+    verifiedBy: null,
+    sequenceStartByYear: { '26-27': 4 },
+    fields: [
+      { name: 'dateFrom', label: 'Date range from', kind: 'date', required: true },
+      { name: 'dateTo', label: 'Date range to', kind: 'date', required: true },
+      { name: 'auditorName', label: 'Auditor', kind: 'text', required: true },
+      { name: 'rows', label: 'Audit rows', kind: 'daily-rows', required: false },
+    ],
+  },
+  {
+    code: 'IT_WEEKLY_AUDIT_REPORT',
+    departmentCode: 'IT_LIS',
+    departmentLabel: 'IT & LIS',
+    numberDepartment: 'IT',
+    name: 'Weekly IT & Automation audit report',
+    documentType: 'REPORT',
+    version: '01',
+    fileSeries: '004',
+    idSegment: 'WEEKLY',
+    formReference: '30M/AUDIT/REPORT/IT/001',
+    isoStandard: 'ISO 15189:2022',
+    auditCriteria: null,
+    approvedBy: 'PSKN Pavani (Director)',
+    verifiedBy: 'Vengalaraju Raghavaraju (QA & QC Incharge)',
+    sequenceStartByYear: { '26-27': 4 },
+    fields: [
+      { name: 'auditDate', label: 'Audit date', kind: 'date', required: true },
+      { name: 'weekLabel', label: 'Week label', kind: 'text', required: true },
+      { name: 'checkpoints', label: 'Audit checkpoints', kind: 'weekly-checkpoints', required: true },
+    ],
+  },
+];
+
+export type DailyAuditRow = {
+  auditDate: string;
+  supabaseLogs: string;
+  renderLogs: string;
+  vercelLogs: string;
+  checkedBy: string;
+  verifiedBy: string;
+};
+
+export type WeeklyCheckpoint = {
+  area: string;
+  status: AuditStatus;
+  actionTaken: string;
+};
+
+export type DailyAuditPayload = {
+  kind: 'daily';
+  dateFrom: string;
+  dateTo: string;
+  auditorName: string;
+  rows: DailyAuditRow[];
+};
+
+export type WeeklyAuditPayload = {
+  kind: 'weekly';
+  auditDate: string;
+  weekLabel: string;
+  preparedByName: string;
+  preparedByDesignation: string;
+  checkpoints: WeeklyCheckpoint[];
+};
+
+export type QmsFormPayload = DailyAuditPayload | WeeklyAuditPayload;
+
+export type WeeklyAuditSummary = {
+  totalCheckpoints: number;
+  noIssue: number;
+  findingsRecorded: number;
+  correctiveActionsInitiated: number;
+};
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+export function findFormTemplate(code: string): QmsFormTemplate | null {
+  return QMS_FORM_TEMPLATES.find((template) => template.code === code) ?? null;
+}
+
+/** Indian financial year label used in 30M document numbers, e.g. December 2026 → 26-27. */
+export function financialYearLabel(date: Date): string {
+  const year = date.getFullYear();
+  const startYear = date.getMonth() >= 3 ? year : year - 1;
+  const endYear = startYear + 1;
+  return `${String(startYear).slice(-2)}-${String(endYear).slice(-2)}`;
+}
+
+export function sequenceStartFor(template: QmsFormTemplate, financialYear: string): number {
+  return template.sequenceStartByYear[financialYear] ?? 1;
+}
+
+export function formatFileNumber(template: QmsFormTemplate, financialYear: string): string {
+  return `30M/${financialYear}/${template.numberDepartment}/${template.fileSeries}`;
+}
+
+export function formatDocumentId(
+  template: QmsFormTemplate,
+  financialYear: string,
+  sequenceNo: number,
+): string {
+  const sequence = String(sequenceNo).padStart(3, '0');
+  return `${formatFileNumber(template, financialYear)}/${template.idSegment}/${sequence}`;
+}
+
+export function formatDisplayDate(isoDate: string): string {
+  const [year, month, day] = isoDate.split('-');
+  return `${day}/${month}/${year}`;
+}
+
+export function defaultWeekLabel(isoDate: string): string {
+  const date = parseIsoDate(isoDate);
+  const week = Math.ceil(date.getUTCDate() / 7);
+  const month = date.toLocaleString('en-GB', { month: 'long', timeZone: 'UTC' });
+  return `Week ${week}, ${month} ${date.getUTCFullYear()}`;
+}
+
+export function documentTitleFor(template: QmsFormTemplate, payload: QmsFormPayload): string {
+  if (payload.kind === 'daily') {
+    return `${template.name} -- ${formatDisplayDate(payload.dateFrom)} to ${formatDisplayDate(payload.dateTo)}`;
+  }
+  return `WEEKLY IT & AUTOMATION AUDIT REPORT -- ${payload.weekLabel}`;
+}
+
+export function weeklyAuditSummary(checkpoints: WeeklyCheckpoint[]): WeeklyAuditSummary {
+  return {
+    totalCheckpoints: checkpoints.length,
+    noIssue: checkpoints.filter((item) => item.status === 'C').length,
+    findingsRecorded: checkpoints.filter((item) => item.status === 'NC').length,
+    correctiveActionsInitiated: checkpoints.filter(
+      (item) => item.status === 'NC' && item.actionTaken.trim().length > 0 && item.actionTaken.trim() !== '-',
+    ).length,
+  };
+}
+
+export function parseFormPayload(
+  template: QmsFormTemplate,
+  raw: Record<string, unknown>,
+  preparedBy: { name: string; designation: string },
+): QmsFormPayload {
+  if (template.code === 'IT_DAILY_AUDIT_ROSTER') {
+    const dateFrom = requiredDate(raw.dateFrom, 'Date range from');
+    const dateTo = requiredDate(raw.dateTo, 'Date range to');
+    if (dateTo < dateFrom) {
+      throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Date range end must be on or after the start date.', 400);
+    }
+    return {
+      kind: 'daily',
+      dateFrom,
+      dateTo,
+      auditorName: requiredText(raw.auditorName, 'Auditor', 120),
+      rows: parseDailyRows(raw.rows),
+    };
+  }
+
+  if (template.code === 'IT_WEEKLY_AUDIT_REPORT') {
+    const auditDate = requiredDate(raw.auditDate, 'Audit date');
+    const weekLabel = optionalText(raw.weekLabel, 80) || defaultWeekLabel(auditDate);
+    return {
+      kind: 'weekly',
+      auditDate,
+      weekLabel,
+      preparedByName: preparedBy.name,
+      preparedByDesignation: preparedBy.designation,
+      checkpoints: parseWeeklyCheckpoints(raw.checkpoints),
+    };
+  }
+
+  throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'This form template is not available.', 400);
+}
+
+function parseDailyRows(value: unknown): DailyAuditRow[] {
+  const source = Array.isArray(value) ? value : [];
+  if (source.length > 7) {
+    throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'The daily roster has 7 rows.', 400);
+  }
+  const rows: DailyAuditRow[] = [];
+  for (let index = 0; index < 7; index += 1) {
+    const item = source[index];
+    const record = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+    rows.push({
+      auditDate: optionalDate(record.auditDate, `Row ${index + 1} audit date`),
+      supabaseLogs: optionalStatus(record.supabaseLogs, `Row ${index + 1} Supabase DB logs`),
+      renderLogs: optionalStatus(record.renderLogs, `Row ${index + 1} Render logs`),
+      vercelLogs: optionalStatus(record.vercelLogs, `Row ${index + 1} Vercel logs`),
+      checkedBy: optionalText(record.checkedBy, 80),
+      verifiedBy: optionalText(record.verifiedBy, 80),
+    });
+  }
+  return rows;
+}
+
+function parseWeeklyCheckpoints(value: unknown): WeeklyCheckpoint[] {
+  if (!Array.isArray(value) || value.length !== IT_WEEKLY_AUDIT_AREAS.length) {
+    throw new AppError(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      'Fill a status for every weekly audit checkpoint.',
+      400,
+    );
+  }
+  return IT_WEEKLY_AUDIT_AREAS.map((area, index) => {
+    const item = value[index];
+    const record = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+    const status = requiredStatus(record.status, `${area} status`);
+    const actionTaken = optionalText(record.actionTaken, 500);
+    if (status === 'NC' && !actionTaken) {
+      throw new AppError(
+        API_ERROR_CODES.VALIDATION_ERROR,
+        `Record the action taken for ${area}.`,
+        400,
+      );
+    }
+    return {
+      area,
+      status,
+      actionTaken: actionTaken || '-',
+    };
+  });
+}
+
+function requiredDate(value: unknown, label: string): string {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!ISO_DATE.test(text) || Number.isNaN(parseIsoDate(text).getTime())) {
+    throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, `${label} is required.`, 400);
+  }
+  return text;
+}
+
+function optionalDate(value: unknown, label: string): string {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!text) return '';
+  if (!ISO_DATE.test(text) || Number.isNaN(parseIsoDate(text).getTime())) {
+    throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, `${label} is invalid.`, 400);
+  }
+  return text;
+}
+
+function requiredText(value: unknown, label: string, max: number): string {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!text) {
+    throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, `${label} is required.`, 400);
+  }
+  if (text.length > max) {
+    throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, `${label} is too long.`, 400);
+  }
+  return text;
+}
+
+function optionalText(value: unknown, max: number): string {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (text.length > max) {
+    throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'One of the form fields is too long.', 400);
+  }
+  return text;
+}
+
+function requiredStatus(value: unknown, label: string): AuditStatus {
+  const text = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  const normalized = text === 'NA' ? 'N/A' : text;
+  if (!AUDIT_STATUSES.includes(normalized as AuditStatus)) {
+    throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, `${label} must be C, NC, N/A, or U.`, 400);
+  }
+  return normalized as AuditStatus;
+}
+
+function optionalStatus(value: unknown, label: string): string {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!text) return '';
+  return requiredStatus(text, label);
+}
+
+function parseIsoDate(isoDate: string): Date {
+  return new Date(`${isoDate}T00:00:00.000Z`);
+}
