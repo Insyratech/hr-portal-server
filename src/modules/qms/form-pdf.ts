@@ -59,13 +59,21 @@ function renderDailyRoster(
   doc.setLineWidth(0.8);
   doc.rect(margin, margin, pageWidth - margin * 2, pageHeight - margin * 2);
 
-  doc.addImage(logo(), 'PNG', right - 108, margin + 5, 108, 29);
+  const logoWidth = 108;
+  const logoLeft = right - logoWidth;
+  doc.addImage(logo(), 'PNG', logoLeft, margin + 5, logoWidth, 29);
   doc.setTextColor(20);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
-  doc.text('IT & AUTOMATION – DAILY / ALTERNATE-DAY AUDIT ROSTER', left, margin + 22);
+  const title = 'IT & AUTOMATION – DAILY / ALTERNATE-DAY AUDIT ROSTER';
+  doc.text(title, left, margin + 22);
+  const titleWidth = doc.getTextWidth(title);
+  const documentNo = `Document No: ${identity.documentId}`;
   doc.setFontSize(9);
-  doc.text(`Document No: ${identity.documentId}`, right - 116, margin + 22, { align: 'right' });
+  const documentNoWidth = doc.getTextWidth(documentNo);
+  const gapStart = left + titleWidth + 12;
+  const gapEnd = logoLeft - 12;
+  doc.text(documentNo, gapStart + Math.max(0, (gapEnd - gapStart - documentNoWidth) / 2), margin + 22);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
