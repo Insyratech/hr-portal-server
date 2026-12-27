@@ -150,7 +150,7 @@ function renderDailyRoster(
     left,
     footerTop + 12,
   );
-  doc.text(`File No.: ${identity.fileNumber}`, left, footerTop + 26);
+  doc.text(`File ID: ${identity.fileNumber}`, left, footerTop + 26);
   doc.setFont('helvetica', 'bold');
   doc.text(`Approved by: ${template.approvedBy} ____________________`, right, footerTop + 26, {
     align: 'right',
@@ -165,58 +165,87 @@ function renderWeeklyReport(
   payload: WeeklyAuditPayload,
 ): Buffer {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
-  drawWeeklyHeader(doc, template, identity, payload);
+  const layout = weeklyLayout(doc);
+  drawWeeklyPageFrame(doc, layout);
+  const headerBottom = drawWeeklyHeader(doc, template, identity, payload, layout);
+
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(13);
-  doc.text('WEEKLY IT & AUTOMATION AUDIT REPORT', 297, 178, { align: 'center' });
+  doc.setTextColor(20);
+  doc.text('WEEKLY IT & AUTOMATION AUDIT REPORT', layout.pageWidth / 2, headerBottom + 22, {
+    align: 'center',
+  });
 
   doc.setFontSize(10);
-  doc.text('1. Objective and scope:', 36, 200);
+  doc.text('1. Objective and scope:', layout.left, headerBottom + 44);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
   const objective = doc.splitTextToSize(
     'To record the weekly review of IT systems and supporting services across projects managed by the IT Department, note any issues found, and track corrective action and verification.',
-    520,
+    layout.contentWidth,
   );
-  doc.text(objective, 36, 216);
+  doc.text(objective, layout.left, headerBottom + 58);
 
-  const widths = [36, 210, 52, 224];
-  const headers = ['S. No.', 'Audit area', 'Status', 'Action taken'];
-  const tableTop = 246;
-  drawTableHeader(doc, 36, tableTop, widths, headers, 22);
+  const widths = [
+    layout.contentWidth * 0.08,
+    layout.contentWidth * 0.4,
+    layout.contentWidth * 0.12,
+    layout.contentWidth * 0.4,
+  ];
+  widths[3] = layout.contentWidth - widths[0]! - widths[1]! - widths[2]!;
+  const tableTop = headerBottom + 78;
+  const headerHeight = 22;
+  const summaryY = layout.footerY - 22;
+  const legendY = summaryY - 16;
+  const rowHeight = (legendY - 14 - tableTop - headerHeight) / payload.checkpoints.length;
+  drawTableHeader(doc, layout.left, tableTop, widths, ['S. No.', 'Audit area', 'Status', 'Action taken'], headerHeight);
   payload.checkpoints.forEach((checkpoint, index) => {
-    const y = tableTop + 22 + index * 32;
-    drawWrappedRow(doc, 36, y, widths, [
-      String(index + 1),
-      checkpoint.area,
-      checkpoint.status,
-      checkpoint.actionTaken,
-    ], 32);
+    drawWrappedRow(
+      doc,
+      layout.left,
+      tableTop + headerHeight + index * rowHeight,
+      widths,
+      [String(index + 1), checkpoint.area, checkpoint.status, checkpoint.actionTaken],
+      rowHeight,
+    );
   });
 
+  doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
-  doc.text('Audit status: C = Compliant | NC = Non-compliant | N/A = Not applicable | U = Not checked', 36, 640);
+  doc.text(
+    'Audit status: C = Compliant | NC = Non-compliant | N/A = Not applicable | U = Not checked',
+    layout.left,
+    legendY,
+  );
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
-  doc.text('2. Audit summary', 36, 652);
-  drawWeeklyFooter(doc, identity, 1);
+  doc.text('2. Audit summary', layout.left, summaryY);
+  drawWeeklyFooter(doc, identity, layout, 1);
 
   doc.addPage();
-  drawWeeklyHeader(doc, template, identity, payload);
+  drawWeeklyPageFrame(doc, layout);
+  const pageTwoHeaderBottom = drawWeeklyHeader(doc, template, identity, payload, layout);
   const summary = weeklyAuditSummary(payload.checkpoints);
-  const summaryWidths = [130, 130, 130, 132];
+  const summaryWidths = [
+    layout.contentWidth * 0.25,
+    layout.contentWidth * 0.25,
+    layout.contentWidth * 0.25,
+    layout.contentWidth * 0.25,
+  ];
+  summaryWidths[3] = layout.contentWidth - summaryWidths[0]! - summaryWidths[1]! - summaryWidths[2]!;
+  const summaryTop = pageTwoHeaderBottom + 16;
   drawTableHeader(
     doc,
-    36,
-    170,
+    layout.left,
+    summaryTop,
     summaryWidths,
     ['Total checkpoints\nreviewed', 'No issue', 'Findings recorded', 'Corrective actions\ninitiated'],
     32,
   );
   drawTableRow(
     doc,
-    36,
-    202,
+    layout.left,
+    summaryTop + 32,
     summaryWidths,
     [
       String(summary.totalCheckpoints),
@@ -227,22 +256,80 @@ function renderWeeklyReport(
     24,
   );
 
-  const prepared = payload.preparedByDesignation
-    ? `${payload.preparedByName} (${payload.preparedByDesignation})`
-    : payload.preparedByName;
-  const signWidths = [110, 170, 120, 122];
-  drawTableHeader(doc, 36, 430, signWidths, ['Role', 'Name & Designation', 'Signature', 'Date'], 22);
+  const signWidths = [
+    layout.contentWidth * 0.2,
+    layout.contentWidth * 0.34,
+    layout.contentWidth * 0.24,
+    layout.contentWidth * 0.22,
+  ];
+  signWidths[3] = layout.contentWidth - signWidths[0]! - signWidths[1]! - signWidths[2]!;
+  const signHeaderHeight = 22;
+  const signRowHeight = 36;
+  const signTop = layout.footerY - 16 - signHeaderHeight - signRowHeight * 3;
+  drawTableHeader(
+    doc,
+    layout.left,
+    signTop,
+    signWidths,
+    ['Role', 'Name & Designation', 'Signature', 'Date'],
+    signHeaderHeight,
+  );
   const signRows = [
-    ['Prepared by', prepared, '', ''],
+    ['Prepared by', payload.preparedByName, '', ''],
     ['Verified by', template.verifiedBy ?? '', '', ''],
     ['Approved by', template.approvedBy, '', ''],
   ];
   signRows.forEach((row, index) => {
-    drawWrappedRow(doc, 36, 452 + index * 42, signWidths, row, 42);
+    drawWrappedRow(
+      doc,
+      layout.left,
+      signTop + signHeaderHeight + index * signRowHeight,
+      signWidths,
+      row,
+      signRowHeight,
+    );
   });
-  drawWeeklyFooter(doc, identity, 2);
+  drawWeeklyFooter(doc, identity, layout, 2);
 
   return Buffer.from(doc.output('arraybuffer'));
+}
+
+type WeeklyLayout = {
+  pageWidth: number;
+  pageHeight: number;
+  left: number;
+  right: number;
+  contentWidth: number;
+  margin: number;
+  footerY: number;
+};
+
+function weeklyLayout(doc: jsPDF): WeeklyLayout {
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const margin = 18;
+  const left = margin + 10;
+  const right = pageWidth - margin - 10;
+  return {
+    pageWidth,
+    pageHeight,
+    left,
+    right,
+    contentWidth: right - left,
+    margin,
+    footerY: pageHeight - margin - 18,
+  };
+}
+
+function drawWeeklyPageFrame(doc: jsPDF, layout: WeeklyLayout): void {
+  doc.setDrawColor(30);
+  doc.setLineWidth(0.8);
+  doc.rect(
+    layout.margin,
+    layout.margin,
+    layout.pageWidth - layout.margin * 2,
+    layout.pageHeight - layout.margin * 2,
+  );
 }
 
 function drawWeeklyHeader(
@@ -250,48 +337,55 @@ function drawWeeklyHeader(
   template: QmsFormTemplate,
   identity: IssuedFormIdentity,
   payload: WeeklyAuditPayload,
-): void {
+  layout: WeeklyLayout,
+): number {
+  const top = layout.margin + 10;
+  const logoWidth = 118;
+  const headerHeight = 118;
+  const split = layout.left + layout.contentWidth / 2;
   doc.setDrawColor(40);
-  doc.rect(36, 28, 523, 118);
-  doc.line(150, 28, 150, 78);
-  doc.line(36, 78, 559, 78);
-  doc.line(36, 100, 559, 100);
-  doc.line(36, 122, 559, 122);
-  doc.line(300, 78, 300, 146);
-  doc.addImage(logo(), 'PNG', 44, 38, 98, 26);
+  doc.setLineWidth(0.6);
+  doc.rect(layout.left, top, layout.contentWidth, headerHeight);
+  doc.line(layout.left + logoWidth, top, layout.left + logoWidth, top + 50);
+  doc.line(layout.left, top + 50, layout.right, top + 50);
+  doc.line(layout.left, top + 72, layout.right, top + 72);
+  doc.line(layout.left, top + 94, layout.right, top + 94);
+  doc.line(split, top + 50, split, top + headerHeight);
+  doc.addImage(logo(), 'PNG', layout.left + 8, top + 10, 102, 28);
 
+  doc.setTextColor(20);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
-  doc.text('Title: Weekly IT & Automation Audit Report', 158, 44);
+  doc.text('Title: Weekly IT & Automation Audit Report', layout.left + logoWidth + 8, top + 18);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   const confidential = doc.splitTextToSize(
     'This document contains confidential information and must not be copied or reproduced without prior consent.',
-    390,
+    layout.right - (layout.left + logoWidth + 16),
   );
-  doc.text(confidential, 158, 58);
+  doc.text(confidential, layout.left + logoWidth + 8, top + 32);
 
   doc.setFontSize(8);
-  doc.text(`Document No.: ${identity.documentId}`, 42, 92);
-  doc.text(`Version No.: ${template.version}`, 308, 92);
-  doc.text(`Audit Date : ${formatDisplayDate(payload.auditDate)}`, 42, 114);
-  doc.text('Document Type: Weekly audit report', 308, 114);
-  const prepared = payload.preparedByDesignation
-    ? `${payload.preparedByName}, ${payload.preparedByDesignation}`
-    : payload.preparedByName;
-  doc.text(`Prepared by: ${prepared}`, 42, 136);
-  doc.text('Audit type: Weekly audit/Consolidated review', 308, 136);
-  if (template.formReference) {
-    doc.setFontSize(7);
-    doc.text(`Form reference: ${template.formReference}    File No.: ${identity.fileNumber}`, 36, 156);
-  }
+  doc.text(`Document No.: ${identity.documentId}`, layout.left + 6, top + 64);
+  doc.text(`Version No.: ${template.version}`, split + 6, top + 64);
+  doc.text(`Audit Date: ${formatDisplayDate(payload.auditDate)}`, layout.left + 6, top + 86);
+  doc.text('Document Type: Weekly audit report', split + 6, top + 86);
+  doc.text(`Prepared by: ${payload.preparedByName}`, layout.left + 6, top + 108);
+  doc.text('Audit type: Weekly audit/Consolidated review', split + 6, top + 108);
+  return top + headerHeight;
 }
 
-function drawWeeklyFooter(doc: jsPDF, identity: IssuedFormIdentity, page: number): void {
+function drawWeeklyFooter(
+  doc: jsPDF,
+  identity: IssuedFormIdentity,
+  layout: WeeklyLayout,
+  page: number,
+): void {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
-  doc.text(`Document No:- ${identity.documentId}`, 36, 812);
-  doc.text(`Page: ${page}/2`, 500, 812);
+  doc.setTextColor(20);
+  doc.text(`File ID: ${identity.fileNumber}`, layout.left, layout.footerY);
+  doc.text(`Page: ${page}/2`, layout.right, layout.footerY, { align: 'right' });
 }
 
 function drawTableHeader(

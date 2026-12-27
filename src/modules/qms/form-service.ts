@@ -168,7 +168,7 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
       const issues = await this.listIssues(actor);
       const sheet = XLSX.utils.json_to_sheet(
         issues.map((issue) => ({
-          'File Number': issue.fileNumber,
+          'File ID': issue.fileNumber,
           'Document ID': issue.documentId,
           'Document Title': issue.documentTitle,
           Department: issue.departmentLabel,
