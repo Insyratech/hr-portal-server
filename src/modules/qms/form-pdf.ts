@@ -194,33 +194,55 @@ function renderWeeklyReport(
   ];
   widths[3] = layout.contentWidth - widths[0]! - widths[1]! - widths[2]!;
   const tableTop = headerBottom + 78;
-  const headerHeight = 22;
-  const summaryY = layout.footerY - 22;
-  const legendY = summaryY - 16;
-  const rowHeight = (legendY - 14 - tableTop - headerHeight) / payload.checkpoints.length;
-  drawTableHeader(doc, layout.left, tableTop, widths, ['S. No.', 'Audit area', 'Status', 'Action taken'], headerHeight);
-  payload.checkpoints.forEach((checkpoint, index) => {
-    drawWrappedRow(
+  const headerHeight = 20;
+  const continuationTop = layout.margin + 10 + 118 + 24;
+  const rowBottom = layout.footerY - 40;
+  const checkpointRows = payload.checkpoints.map((checkpoint, index) => {
+    const values = [String(index + 1), checkpoint.area, checkpoint.status, checkpoint.actionTaken];
+    return { values, height: weeklyCheckpointRowHeight(doc, widths, values) };
+  });
+  const checkpointPages = splitWeeklyCheckpointPages(
+    checkpointRows,
+    tableTop + headerHeight,
+    continuationTop + headerHeight,
+    rowBottom,
+  );
+  const totalPages = checkpointPages.length + 1;
+
+  checkpointPages.forEach((pageRows, pageIndex) => {
+    if (pageIndex > 0) {
+      doc.addPage();
+      drawWeeklyPageFrame(doc, layout);
+    }
+    const pageTableTop =
+      pageIndex === 0
+        ? tableTop
+        : drawWeeklyHeader(doc, template, identity, payload, layout) + 24;
+    drawTableHeader(
       doc,
       layout.left,
-      tableTop + headerHeight + index * rowHeight,
+      pageTableTop,
       widths,
-      [String(index + 1), checkpoint.area, checkpoint.status, checkpoint.actionTaken],
-      rowHeight,
+      ['S. No.', 'Audit area', 'Status', 'Action taken'],
+      headerHeight,
     );
+    let rowY = pageTableTop + headerHeight;
+    pageRows.forEach((row) => {
+      drawWrappedRow(doc, layout.left, rowY, widths, row.values, row.height);
+      rowY += row.height;
+    });
+    if (pageIndex === checkpointPages.length - 1) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(20);
+      doc.text(
+        'Audit status: C = Compliant | NC = Non-compliant | N/A = Not applicable | U = Not checked',
+        layout.left,
+        rowY + 14,
+      );
+    }
+    drawWeeklyFooter(doc, identity, layout, pageIndex + 1, totalPages);
   });
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
-  doc.text(
-    'Audit status: C = Compliant | NC = Non-compliant | N/A = Not applicable | U = Not checked',
-    layout.left,
-    legendY,
-  );
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.text('2. Audit summary', layout.left, summaryY);
-  drawWeeklyFooter(doc, identity, layout, 1);
 
   doc.addPage();
   drawWeeklyPageFrame(doc, layout);
@@ -233,7 +255,11 @@ function renderWeeklyReport(
     layout.contentWidth * 0.25,
   ];
   summaryWidths[3] = layout.contentWidth - summaryWidths[0]! - summaryWidths[1]! - summaryWidths[2]!;
-  const summaryTop = pageTwoHeaderBottom + 16;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(20);
+  doc.text('2. Audit summary', layout.left, pageTwoHeaderBottom + 20);
+  const summaryTop = pageTwoHeaderBottom + 30;
   drawTableHeader(
     doc,
     layout.left,
@@ -265,7 +291,7 @@ function renderWeeklyReport(
   signWidths[3] = layout.contentWidth - signWidths[0]! - signWidths[1]! - signWidths[2]!;
   const signHeaderHeight = 22;
   const signRowHeight = 36;
-  const signTop = layout.footerY - 16 - signHeaderHeight - signRowHeight * 3;
+  const signTop = layout.footerY - 24 - signHeaderHeight - signRowHeight * 3;
   drawTableHeader(
     doc,
     layout.left,
@@ -289,7 +315,7 @@ function renderWeeklyReport(
       signRowHeight,
     );
   });
-  drawWeeklyFooter(doc, identity, layout, 2);
+  drawWeeklyFooter(doc, identity, layout, totalPages, totalPages);
 
   return Buffer.from(doc.output('arraybuffer'));
 }
@@ -380,12 +406,49 @@ function drawWeeklyFooter(
   identity: IssuedFormIdentity,
   layout: WeeklyLayout,
   page: number,
+  totalPages: number,
 ): void {
+  doc.setDrawColor(180);
+  doc.setLineWidth(0.4);
+  doc.line(layout.left, layout.footerY - 12, layout.right, layout.footerY - 12);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(20);
   doc.text(`File ID: ${identity.fileNumber}`, layout.left, layout.footerY);
-  doc.text(`Page: ${page}/2`, layout.right, layout.footerY, { align: 'right' });
+  doc.text(`Page: ${page}/${totalPages}`, layout.right, layout.footerY, { align: 'right' });
+}
+
+function weeklyCheckpointRowHeight(doc: jsPDF, widths: number[], values: string[]): number {
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  let lines = 1;
+  values.forEach((value, index) => {
+    const width = widths[index] ?? 0;
+    lines = Math.max(lines, doc.splitTextToSize(value, Math.max(width - 6, 8)).length);
+  });
+  return lines <= 1 ? 22 : 8 + lines * 10;
+}
+
+function splitWeeklyCheckpointPages<T extends { height: number }>(
+  rows: T[],
+  firstStart: number,
+  nextStart: number,
+  rowBottom: number,
+): T[][] {
+  const pages: T[][] = [[]];
+  let cursor = firstStart;
+  rows.forEach((row) => {
+    if (cursor + row.height > rowBottom) {
+      if (pages[pages.length - 1]!.length === 0 || row.height > rowBottom - nextStart) {
+        throw new Error('A weekly audit checkpoint row is too tall to print.');
+      }
+      pages.push([]);
+      cursor = nextStart;
+    }
+    pages[pages.length - 1]!.push(row);
+    cursor += row.height;
+  });
+  return pages;
 }
 
 function drawTableHeader(
@@ -452,8 +515,15 @@ function drawWrappedRow(
     doc.rect(cursor, y, width, height);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
-    const lines = doc.splitTextToSize(value, width - 8);
-    doc.text(lines, cursor + 4, y + 12);
+    const lines = doc.splitTextToSize(value, width - 6);
+    const lineHeight = 9.2;
+    const blockHeight = Math.max(lines.length, 1) * lineHeight;
+    const textY = y + (height - blockHeight) / 2 + 8;
+    if (lines.length <= 1) {
+      doc.text(lines[0] ?? '', cursor + 3, textY);
+    } else {
+      doc.text(lines, cursor + 3, textY, { lineHeightFactor: 1.15 });
+    }
     cursor += width;
   });
 }
