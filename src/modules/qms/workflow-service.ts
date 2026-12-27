@@ -744,45 +744,6 @@ export function createQmsWorkflowService(
       return mapSubmission(data as SubmissionRow);
     },
 
-    /** @deprecated Prefer submit → UNDER_REVIEW. Kept for legacy SUBMITTED rows. */
-    async startReview(
-      actor: RequestUser,
-      submissionId: string,
-      meta: RequestMeta,
-    ): Promise<QmsSubmission> {
-      const access = await loadQmsPortalAccess(supabase, actor);
-      assertIsQmsHighAuthority(access);
-      const row = await loadSubmission(submissionId);
-      assertCanAccessQmsDepartment(access, row.department_id);
-      if (row.status === 'UNDER_REVIEW') {
-        return mapSubmission(row);
-      }
-      try {
-        assertSubmissionTransition(row.status, 'UNDER_REVIEW');
-      } catch (cause) {
-        transitionError(cause);
-      }
-
-      const { data, error } = await supabase
-        .from('qms_submissions')
-        .update({ status: 'UNDER_REVIEW' })
-        .eq('id', submissionId)
-        .select(SUBMISSION_SELECT)
-        .single();
-      if (error || !data) {
-        throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to start review.', 500);
-      }
-      await writeAuditLog(supabase, {
-        actorId: actor.employeeId,
-        action: 'qms_submission.review',
-        entityType: 'qms_submission',
-        entityId: submissionId,
-        newValues: { status: 'UNDER_REVIEW' },
-        ...meta,
-      });
-      return mapSubmission(data as SubmissionRow);
-    },
-
     async createSubmissionDownloadUrl(
       actor: RequestUser,
       submissionId: string,
@@ -855,6 +816,9 @@ export function createQmsWorkflowService(
       assertIsQmsHighAuthority(access);
       const row = await loadSubmission(submissionId);
       assertCanAccessQmsDepartment(access, row.department_id);
+      if (row.status === 'APPROVED') {
+        return this.publishSubmission(actor, submissionId, meta);
+      }
       if (!row.storage_object_id) {
         throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Submission has no uploaded file.', 400);
       }
@@ -970,7 +934,7 @@ export function createQmsWorkflowService(
         },
         ...meta,
       });
-      return mapSubmission(data as SubmissionRow);
+      return this.publishSubmission(actor, submissionId, meta);
     },
 
     async publishSubmission(

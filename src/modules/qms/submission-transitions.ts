@@ -10,7 +10,7 @@ export type QmsSubmissionStatus = (typeof QMS_SUBMISSION_STATUSES)[number];
 
 /**
  * Allowed forward transitions.
- * Submit lands in UNDER_REVIEW (no separate "start review" step).
+ * Submit lands in UNDER_REVIEW. Approve also publishes the revision as effective.
  * SUBMITTED remains only for legacy rows until migrated.
  */
 const ALLOWED: Record<QmsSubmissionStatus, readonly QmsSubmissionStatus[]> = {

@@ -548,19 +548,6 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
   );
 
   app.post(
-    '/api/v1/qms/submissions/:id/review',
-    {
-      preHandler: [requireAuth()],
-      schema: { params: Type.Object({ id: Type.String({ format: 'uuid' }) }) },
-    },
-    async (request) => {
-      requireDb(app, request);
-      const { id } = request.params as { id: string };
-      return ok(await workflowSvc().startReview(request.user!, id, metaOf(request)));
-    },
-  );
-
-  app.post(
     '/api/v1/qms/submissions/:id/reject',
     {
       preHandler: [requireAuth()],
@@ -600,19 +587,6 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
           metaOf(request),
         ),
       );
-    },
-  );
-
-  app.post(
-    '/api/v1/qms/submissions/:id/publish',
-    {
-      preHandler: [requireAuth()],
-      schema: { params: Type.Object({ id: Type.String({ format: 'uuid' }) }) },
-    },
-    async (request) => {
-      requireDb(app, request);
-      const { id } = request.params as { id: string };
-      return ok(await workflowSvc().publishSubmission(request.user!, id, metaOf(request)));
     },
   );
 
