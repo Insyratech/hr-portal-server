@@ -48,34 +48,52 @@ function renderDailyRoster(
 ): Buffer {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
-  const left = 28;
-  const right = pageWidth - 28;
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const margin = 16;
+  const left = margin + 8;
+  const right = pageWidth - margin - 8;
+  const contentWidth = right - left;
+  const financialYear = identity.fileNumber.split('/')[1] ?? '';
 
+  doc.setDrawColor(30);
+  doc.setLineWidth(0.8);
+  doc.rect(margin, margin, pageWidth - margin * 2, pageHeight - margin * 2);
+
+  doc.addImage(logo(), 'PNG', right - 108, margin + 5, 108, 29);
+  doc.setTextColor(20);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
-  doc.text('IT & AUTOMATION – DAILY / ALTERNATE-DAY AUDIT ROSTER', left, 36);
-  doc.addImage(logo(), 'PNG', right - 118, 18, 118, 32);
-
+  doc.text('IT & AUTOMATION – DAILY / ALTERNATE-DAY AUDIT ROSTER', left, margin + 22);
   doc.setFontSize(9);
-  doc.text(`Document No: ${identity.documentId}`, left, 54);
-  doc.setFont('helvetica', 'normal');
-  const financialYear = identity.fileNumber.split('/')[1] ?? '';
-  doc.text(`Audit criteria / SOP references: 30M/${financialYear}/IT/003/002`, left, 70);
-  doc.text('Department / site: IT', 340, 70);
-  doc.text(`ISO standard / edition: ${template.isoStandard}`, 560, 70);
+  doc.text(`Document No: ${identity.documentId}`, right - 116, margin + 22, { align: 'right' });
 
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  const metaY = margin + 46;
+  doc.text(`Audit criteria / SOP references: 30M/${financialYear}/IT/003/002`, left, metaY);
+  doc.text('Department / site: IT', left + contentWidth * 0.42, metaY);
+  doc.text(`ISO standard / edition: ${template.isoStandard}`, right, metaY, { align: 'right' });
+
+  const dateTop = margin + 54;
+  const dateHeight = 22;
+  const auditorSplit = left + contentWidth * 0.68;
   doc.setDrawColor(40);
-  doc.rect(left, 80, right - left, 22);
-  doc.line(430, 80, 430, 102);
-  doc.line(560, 80, 560, 102);
+  doc.setLineWidth(0.6);
+  doc.rect(left, dateTop, contentWidth, dateHeight);
+  doc.line(auditorSplit, dateTop, auditorSplit, dateTop + dateHeight);
   doc.setFont('helvetica', 'bold');
-  doc.text('Date Range:', left + 6, 94);
+  doc.setFontSize(9);
+  doc.text('Date Range:', left + 6, dateTop + 14);
   doc.setFont('helvetica', 'normal');
-  doc.text(`${formatDisplayDate(payload.dateFrom)} - ${formatDisplayDate(payload.dateTo)}`, left + 72, 94);
+  doc.text(
+    `${formatDisplayDate(payload.dateFrom)} - ${formatDisplayDate(payload.dateTo)}`,
+    left + 68,
+    dateTop + 14,
+  );
   doc.setFont('helvetica', 'bold');
-  doc.text('Auditor:', 438, 94);
+  doc.text('Auditor:', auditorSplit + 6, dateTop + 14);
   doc.setFont('helvetica', 'normal');
-  doc.text(payload.auditorName, 486, 94);
+  doc.text(payload.auditorName, auditorSplit + 52, dateTop + 14);
 
   const headers = [
     'S. No.',
@@ -86,35 +104,49 @@ function renderDailyRoster(
     'Checked By\n(Incharge)',
     'Verified By\n(Auditor)',
   ];
-  const widths = [42, 90, 130, 120, 120, 140, 143];
-  const tableTop = 114;
-  const headerHeight = 32;
-  const rowHeight = 42;
+  const weights = [0.06, 0.12, 0.16, 0.15, 0.15, 0.18, 0.18];
+  const widths = weights.map((weight) => contentWidth * weight);
+  widths[widths.length - 1] = contentWidth - widths.slice(0, -1).reduce((sum, width) => sum + width, 0);
+
+  const tableTop = dateTop + dateHeight + 8;
+  const headerHeight = 28;
+  const footerTop = pageHeight - margin - 36;
+  const rowHeight = (footerTop - 8 - tableTop - headerHeight) / 7;
   drawTableHeader(doc, left, tableTop, widths, headers, headerHeight);
 
   payload.rows.forEach((row, index) => {
     const y = tableTop + headerHeight + index * rowHeight;
-    const values = [
-      String(index + 1),
-      row.auditDate ? formatDisplayDate(row.auditDate) : '',
-      row.supabaseLogs,
-      row.renderLogs,
-      row.vercelLogs,
-      row.checkedBy,
-      row.verifiedBy,
-    ];
-    drawTableRow(doc, left, y, widths, values, rowHeight);
+    drawTableRow(
+      doc,
+      left,
+      y,
+      widths,
+      [
+        String(index + 1),
+        row.auditDate ? formatDisplayDate(row.auditDate) : '',
+        row.supabaseLogs,
+        row.renderLogs,
+        row.vercelLogs,
+        row.checkedBy,
+        row.verifiedBy,
+      ],
+      rowHeight,
+    );
   });
 
-  const footerY = tableTop + headerHeight + 7 * rowHeight + 18;
+  doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
+  doc.setTextColor(20);
   doc.text(
     'Review scope: IT – Supabase / Render / Vercel logs.  Audit status: C = Compliant | NC = Non-compliant | N/A = Not applicable | U = Not checked',
     left,
-    footerY,
+    footerTop + 12,
   );
-  doc.text(`File No.: ${identity.fileNumber}`, left, footerY + 16);
-  doc.text(`Approved by: ${template.approvedBy} ____________________`, 430, footerY + 16);
+  doc.text(`File No.: ${identity.fileNumber}`, left, footerTop + 26);
+  doc.setFont('helvetica', 'bold');
+  doc.text(`Approved by: ${template.approvedBy} ____________________`, right, footerTop + 26, {
+    align: 'right',
+  });
 
   return Buffer.from(doc.output('arraybuffer'));
 }
