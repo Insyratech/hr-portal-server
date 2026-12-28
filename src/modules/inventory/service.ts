@@ -830,6 +830,7 @@ export function createInventoryService(supabase: HrDataClient) {
       actor: RequestUser,
       id: string,
       input: Partial<{
+        categoryId: string;
         name: string;
         brandName: string;
         catalogNumber: string;
@@ -859,6 +860,23 @@ export function createInventoryService(supabase: HrDataClient) {
       }
 
       const patch: Record<string, unknown> = {};
+      const nextCategoryId = input.categoryId ?? (existing.category_id as string);
+      if (input.categoryId !== undefined) {
+        if (!input.categoryId) {
+          throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Category is required.', 400);
+        }
+        if (input.categoryId !== existing.category_id) {
+          const { data: category, error: categoryError } = await supabase
+            .from('inventory_categories')
+            .select('id')
+            .eq('id', input.categoryId)
+            .maybeSingle();
+          if (categoryError || !category) {
+            throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Unknown inventory category.', 400);
+          }
+        }
+        patch.category_id = input.categoryId;
+      }
       if (input.name !== undefined) patch.name = input.name.trim();
       if (input.brandName !== undefined) {
         const brandName = input.brandName.trim();
@@ -910,7 +928,7 @@ export function createInventoryService(supabase: HrDataClient) {
         (patch.catalog_number as string | undefined) ??
         String(existing.catalog_number ?? '').trim();
       await assertNoDuplicateCatalog(supabase, {
-        categoryId: existing.category_id as string,
+        categoryId: nextCategoryId,
         name: nextName,
         catalogNumber: nextCatalogNumber,
         excludeId: id,
@@ -935,6 +953,9 @@ export function createInventoryService(supabase: HrDataClient) {
         action: 'inventory_catalog_item.update',
         entityType: 'inventory_catalog_item',
         entityId: updated.id,
+        ...(nextCategoryId !== existing.category_id
+          ? { oldValues: { category_id: existing.category_id } }
+          : {}),
         newValues: patch,
         ...meta,
       });

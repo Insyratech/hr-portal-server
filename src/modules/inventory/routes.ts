@@ -87,6 +87,7 @@ const catalogCreateBody = Type.Object({
 });
 
 const catalogPatchBody = Type.Object({
+  categoryId: Type.Optional(Type.String({ minLength: 1 })),
   name: Type.Optional(Type.String({ minLength: 1 })),
   brandName: Type.Optional(Type.String({ maxLength: 128 })),
   catalogNumber: Type.Optional(Type.String({ maxLength: 128 })),
@@ -467,6 +468,7 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
           request.user!,
           id,
           request.body as {
+            categoryId?: string;
             name?: string;
             brandName?: string;
             catalogNumber?: string;
