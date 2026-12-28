@@ -32,6 +32,7 @@ export type QmsFormTemplate = {
   departmentLabel: string;
   numberDepartment: string;
   name: string;
+  fileName: string;
   documentType: string;
   version: string;
   fileSeries: string;
@@ -53,6 +54,7 @@ export const QMS_FORM_TEMPLATES: readonly QmsFormTemplate[] = [
     departmentLabel: 'IT & LIS',
     numberDepartment: 'IT',
     name: 'IT & Automation – Daily / Alternate-day audit roster',
+    fileName: 'IT & Automation audit reports',
     documentType: 'REPORT',
     version: '1',
     fileSeries: '004',
@@ -76,6 +78,7 @@ export const QMS_FORM_TEMPLATES: readonly QmsFormTemplate[] = [
     departmentLabel: 'IT & LIS',
     numberDepartment: 'IT',
     name: 'Weekly IT & Automation audit report',
+    fileName: 'IT & Automation audit reports',
     documentType: 'REPORT',
     version: '01',
     fileSeries: '004',

@@ -20,6 +20,7 @@ import {
 } from './storage/stub-store';
 import type { QmsSubmissionStatus } from './submission-transitions';
 import type { QmsDocumentLifecycleStatus, QmsSubmissionKind } from './types';
+import { createQmsFileService } from './file-service';
 import { createQmsFormService } from './form-service';
 import { createQmsWorkflowService } from './workflow-service';
 
@@ -105,6 +106,7 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
   const storageSvc = () => createQmsStorageService(app.db!, driver());
   const workflowSvc = () => createQmsWorkflowService(app.db!, driver());
   const formSvc = () => createQmsFormService(app.db!, env);
+  const fileSvc = () => createQmsFileService(app.db!, env);
 
   for (const mime of STUB_UPLOAD_MIME_TYPES) {
     app.addContentTypeParser(mime, { parseAs: 'buffer' }, (_request, body, done) => {
@@ -292,6 +294,51 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
       });
       consumePendingUpload(token);
       return reply.code(200).send({ ok: true });
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/files',
+    {
+      preHandler: [requireAuth()],
+      schema: {
+        querystring: Type.Object({ departmentId: Type.String({ format: 'uuid' }) }),
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { departmentId } = request.query as { departmentId: string };
+      return ok(await fileSvc().listFiles(request.user!, departmentId));
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/files/:id/documents',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: Type.Object({ id: Type.String({ format: 'uuid' }) }) },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await fileSvc().listDocuments(request.user!, id));
+    },
+  );
+
+  app.patch(
+    '/api/v1/qms/files/:id',
+    {
+      preHandler: [requireAuth()],
+      schema: {
+        params: Type.Object({ id: Type.String({ format: 'uuid' }) }),
+        body: Type.Object({ fileName: Type.String({ minLength: 1, maxLength: 200 }) }),
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      const { fileName } = request.body as { fileName: string };
+      return ok(await fileSvc().renameFile(request.user!, id, fileName, metaOf(request)));
     },
   );
 
