@@ -352,6 +352,31 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
   );
 
   app.get(
+    '/api/v1/qms/files/preview',
+    {
+      preHandler: [requireAuth()],
+      schema: {
+        querystring: Type.Object({
+          departmentId: Type.String({ format: 'uuid' }),
+          documentTypeId: Type.String({ format: 'uuid' }),
+          documentName: Type.String(),
+          documentCode: Type.Optional(Type.String()),
+        }),
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const query = request.query as {
+        departmentId: string;
+        documentTypeId: string;
+        documentName: string;
+        documentCode?: string;
+      };
+      return ok(await fileSvc().previewFile(request.user!, query));
+    },
+  );
+
+  app.get(
     '/api/v1/qms/files/:id/documents',
     {
       preHandler: [requireAuth()],

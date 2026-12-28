@@ -10,7 +10,7 @@ import {
   assertIsQmsHighAuthority,
   type RequestMeta,
 } from './access';
-import { financialYearLabel, formatFileNumber, QMS_FORM_TEMPLATES } from './form-templates';
+import { financialYearLabel } from './form-templates';
 import { loadQmsPortalAccess } from './portal-access';
 
 export type QmsFile = {
@@ -57,34 +57,6 @@ type DocumentRow = {
   created_at: string;
   registered_document_id: string | null;
 };
-
-const DEPARTMENT_FILE_TYPES = [
-  { series: '001', name: 'policies', type: 'POLICY' },
-  { series: '002', name: 'standard operating procedures', type: 'SOP' },
-  { series: '003', name: 'plans', type: 'PLAN' },
-  { series: '004', name: 'reports', type: 'REPORT' },
-  { series: '005', name: 'general documents', type: 'DOCUMENT' },
-  { series: '006', name: 'forms', type: 'FORM' },
-  { series: '007', name: 'registers', type: 'REGISTER' },
-  { series: '008', name: 'manuals', type: 'MANUAL' },
-  { series: '009', name: 'records', type: 'RECORDS' },
-  { series: '010', name: 'templates', type: 'TEMPLATE' },
-  { series: '011', name: 'schedules', type: 'SCHEDULE' },
-];
-
-const DEPARTMENT_FILE_NUMBERING = new Map<string, { prefix: string; label: string }>([
-  ['MANAGEMENT', { prefix: 'MGMT', label: 'Management' }],
-  ['QA', { prefix: 'QA', label: 'Quality Assurance (QA)' }],
-  ['HR', { prefix: 'HR', label: 'Human Resources (HR)' }],
-  ['FACILITIES', { prefix: 'LAB', label: 'Facilities and Laboratory Safety' }],
-  ['EQUIPMENT_TECHNICAL', { prefix: 'EQP', label: 'Equipment and Technical Documentation' }],
-  ['QC_STORES', { prefix: 'RGNT', label: 'Reagent and Consumable Management (QC/Stores)' }],
-  ['SAMPLE_MANAGEMENT', { prefix: 'SMP', label: 'Sample Management' }],
-  ['RD', { prefix: 'RD', label: 'R&D and Molecular Diagnostics' }],
-  ['QC', { prefix: 'QC', label: 'Quality Control (QC)' }],
-  ['TESTING', { prefix: 'TEST', label: 'Testing and Reporting' }],
-  ['IT_LIS', { prefix: 'IT', label: 'IT & LIS' }],
-]);
 
 const FILE_SELECT = `
   select f.id, f.department_id, d.name as department_name, f.file_number, f.file_name,
@@ -142,43 +114,10 @@ export function createQmsFileService(supabase: HrDataClient, env: Env) {
         const access = await loadQmsPortalAccess(supabase, actor);
         assertCanAccessQmsDepartment(access, departmentId);
         const pool = await getPool(env);
-        const department = access.departments.find((item) => item.id === departmentId);
-        const financialYear = financialYearLabel(new Date());
-
-        if (department) {
-          const seeds = new Map<string, { fileNumber: string; name: string; type: string }>();
-          const numbering = DEPARTMENT_FILE_NUMBERING.get(department.code);
-          if (numbering) {
-            for (const file of DEPARTMENT_FILE_TYPES) {
-              const fileNumber = `30M/${financialYear}/${numbering.prefix}/${file.series}`;
-              seeds.set(fileNumber, {
-                fileNumber,
-                name: `${numbering.label} ${file.name}`,
-                type: file.type,
-              });
-            }
-          }
-          for (const template of QMS_FORM_TEMPLATES) {
-            if (template.departmentCode !== department.code) continue;
-            const fileNumber = formatFileNumber(template, financialYear);
-            seeds.set(fileNumber, {
-              fileNumber,
-              name: template.fileName,
-              type: template.documentType,
-            });
-          }
-          if (seeds.size > 0) {
-            await pool.query(
-              `insert into public.qms_files
-                 (department_id, file_number, file_name, file_type, financial_year)
-               select $1::uuid, seed."fileNumber", seed.name, seed.type, $2::text
-                 from jsonb_to_recordset($3::jsonb) as seed("fileNumber" text, name text, type text)
-                order by seed."fileNumber"
-               on conflict (department_id, file_number) do nothing`,
-              [departmentId, financialYear, JSON.stringify([...seeds.values()])],
-            );
-          }
-        }
+        await pool.query('select public.qms_seed_department_files($1::uuid, $2::text)', [
+          departmentId,
+          financialYearLabel(new Date()),
+        ]);
 
         const result = await pool.query<FileRow>(
           `${FILE_SELECT}
@@ -187,6 +126,54 @@ export function createQmsFileService(supabase: HrDataClient, env: Env) {
           [departmentId],
         );
         return result.rows.map(mapFile);
+      });
+    },
+
+    previewFile(
+      actor: RequestUser,
+      input: {
+        departmentId: string;
+        documentTypeId: string;
+        documentName: string;
+        documentCode?: string;
+      },
+    ): Promise<{ fileNumber: string; fileName: string; isNew: boolean } | null> {
+      return withFileErrors(async () => {
+        const access = await loadQmsPortalAccess(supabase, actor);
+        assertCanAccessQmsDepartment(access, input.departmentId);
+        const pool = await getPool(env);
+        const result = await pool.query<{
+          file_number: string;
+          file_name: string;
+          is_new: boolean;
+        }>(
+          `select coalesce(
+                    case when f.financial_year = context.year then f.file_number
+                         when f.id is not null then
+                           '30M/' || context.year || '/' || split_part(f.file_number, '/', 3)
+                           || '/' || split_part(f.file_number, '/', 4)
+                    end,
+                    public.qms_next_file_number($1::uuid, context.year)
+                  ) as file_number,
+                  coalesce(f.file_name, btrim($3::text)) as file_name,
+                  f.id is null as is_new
+             from (
+               select public.qms_document_file_year($1::uuid, $4::text, now()) as year,
+                      upper(t.code) as type
+                 from public.qms_document_types t
+                where t.id = $2::uuid
+             ) context
+             left join public.qms_files f
+               on f.id = public.qms_find_document_file(
+                 $1::uuid, $3::text, context.type, context.year, nullif($4::text, '')
+               )
+            where public.qms_department_file_prefix($1::uuid) is not null`,
+          [input.departmentId, input.documentTypeId, input.documentName, input.documentCode ?? ''],
+        );
+        const row = result.rows[0];
+        return row
+          ? { fileNumber: row.file_number, fileName: row.file_name, isNew: row.is_new }
+          : null;
       });
     },
 

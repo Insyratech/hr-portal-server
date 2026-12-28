@@ -37,12 +37,9 @@ export type QmsFormTemplate = {
   code: string;
   departmentCode: string;
   departmentLabel: string;
-  numberDepartment: string;
   name: string;
-  fileName: string;
   documentType: string;
   version: string;
-  fileSeries: string;
   idSegment: string;
   formReference: string | null;
   isoStandard: string;
@@ -59,12 +56,9 @@ export const QMS_FORM_TEMPLATES: readonly QmsFormTemplate[] = [
     code: 'IT_DAILY_AUDIT_ROSTER',
     departmentCode: 'IT_LIS',
     departmentLabel: 'IT & LIS',
-    numberDepartment: 'IT',
     name: 'IT & Automation – Daily / Alternate-day audit roster',
-    fileName: 'IT & Automation audit reports',
     documentType: 'REPORT',
     version: '1',
-    fileSeries: '004',
     idSegment: 'DAILY',
     formReference: null,
     isoStandard: 'ISO 15189:2022',
@@ -83,12 +77,9 @@ export const QMS_FORM_TEMPLATES: readonly QmsFormTemplate[] = [
     code: 'IT_WEEKLY_AUDIT_REPORT',
     departmentCode: 'IT_LIS',
     departmentLabel: 'IT & LIS',
-    numberDepartment: 'IT',
     name: 'Weekly IT & Automation audit report',
-    fileName: 'IT & Automation audit reports',
     documentType: 'REPORT',
     version: '01',
-    fileSeries: '004',
     idSegment: 'WEEKLY',
     formReference: '30M/AUDIT/REPORT/IT/001',
     isoStandard: 'ISO 15189:2022',
@@ -106,12 +97,9 @@ export const QMS_FORM_TEMPLATES: readonly QmsFormTemplate[] = [
     code: FACILITY_DAILY_CODE,
     departmentCode: 'FACILITIES',
     departmentLabel: 'Facilities and Laboratory Safety',
-    numberDepartment: 'LAB',
     name: 'Lab – Daily audit roster',
-    fileName: 'Facilities and Laboratory Safety audit reports',
     documentType: 'REPORT',
     version: '01',
-    fileSeries: '004',
     idSegment: 'DAILY',
     formReference: null,
     isoStandard: 'ISO 15189:2022',
@@ -129,12 +117,9 @@ export const QMS_FORM_TEMPLATES: readonly QmsFormTemplate[] = [
     code: FACILITY_WEEKLY_CODE,
     departmentCode: 'FACILITIES',
     departmentLabel: 'Facilities and Laboratory Safety',
-    numberDepartment: 'LAB',
     name: 'QC – Weekly audit plan',
-    fileName: 'Facilities and Laboratory Safety audit reports',
-    documentType: 'REPORT',
+    documentType: 'PLAN',
     version: '02',
-    fileSeries: '004',
     idSegment: 'WEEKLY',
     formReference: null,
     isoStandard: 'ISO 15189:2022',
@@ -209,17 +194,13 @@ export function sequenceStartFor(template: QmsFormTemplate, financialYear: strin
   return template.sequenceStartByYear[financialYear] ?? 1;
 }
 
-export function formatFileNumber(template: QmsFormTemplate, financialYear: string): string {
-  return `30M/${financialYear}/${template.numberDepartment}/${template.fileSeries}`;
-}
-
 export function formatDocumentId(
   template: QmsFormTemplate,
-  financialYear: string,
+  fileNumber: string,
   sequenceNo: number,
 ): string {
   const sequence = String(sequenceNo).padStart(3, '0');
-  return `${formatFileNumber(template, financialYear)}/${template.idSegment}/${sequence}`;
+  return `${fileNumber}/${template.idSegment}/${sequence}`;
 }
 
 export function formatDisplayDate(isoDate: string): string {

@@ -6,7 +6,6 @@ import {
   financialYearLabel,
   findFormTemplate,
   formatDocumentId,
-  formatFileNumber,
   parseFormPayload,
   weeklyAuditSummary,
 } from './form-templates';
@@ -21,9 +20,8 @@ describe('QMS form numbering', () => {
     expect(financialYearLabel(new Date(2027, 3, 1))).toBe('27-28');
     expect(daily).not.toBeNull();
     expect(weekly).not.toBeNull();
-    expect(formatFileNumber(daily!, '26-27')).toBe('30M/26-27/IT/004');
-    expect(formatDocumentId(daily!, '26-27', 4)).toBe('30M/26-27/IT/004/DAILY/004');
-    expect(formatDocumentId(weekly!, '26-27', 4)).toBe('30M/26-27/IT/004/WEEKLY/004');
+    expect(formatDocumentId(daily!, '30M/26-27/IT/008', 4)).toBe('30M/26-27/IT/008/DAILY/004');
+    expect(formatDocumentId(weekly!, '30M/26-27/IT/008', 4)).toBe('30M/26-27/IT/008/WEEKLY/004');
   });
 });
 
@@ -107,19 +105,19 @@ describe('QMS form PDFs', () => {
     );
     const dailyPdf = renderFormPdf(
       daily!,
-      { fileNumber: '30M/26-27/IT/004', documentId: '30M/26-27/IT/004/DAILY/004' },
+      { fileNumber: '30M/26-27/IT/008', documentId: '30M/26-27/IT/008/DAILY/004' },
       dailyPayload,
     );
     const weeklyPdf = renderFormPdf(
       weekly!,
-      { fileNumber: '30M/26-27/IT/004', documentId: '30M/26-27/IT/004/WEEKLY/004' },
+      { fileNumber: '30M/26-27/IT/008', documentId: '30M/26-27/IT/008/WEEKLY/004' },
       weeklyPayload,
     );
     expect(dailyPdf.subarray(0, 4).toString()).toBe('%PDF');
     expect(weeklyPdf.subarray(0, 4).toString()).toBe('%PDF');
     const dailyText = dailyPdf.toString('latin1');
     const weeklyText = weeklyPdf.toString('latin1');
-    expect(dailyText.includes('30M/26-27/IT/004/DAILY/004') || dailyText.includes('TimesNewRoman')).toBe(true);
-    expect(weeklyText.includes('30M/26-27/IT/004/WEEKLY/004') || weeklyText.includes('TimesNewRoman')).toBe(true);
+    expect(dailyText.includes('30M/26-27/IT/008/DAILY/004') || dailyText.includes('TimesNewRoman')).toBe(true);
+    expect(weeklyText.includes('30M/26-27/IT/008/WEEKLY/004') || weeklyText.includes('TimesNewRoman')).toBe(true);
   });
 });

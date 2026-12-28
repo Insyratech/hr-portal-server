@@ -448,7 +448,7 @@ export function createQmsWorkflowService(
           action: 'qms_submission.create',
           entityType: 'qms_submission',
           entityId: mapped.id,
-          newValues: { kind: 'NEW_DOCUMENT', code },
+          newValues: { kind: 'NEW_DOCUMENT', code: mapped.proposedDocumentCode ?? code },
           ...meta,
         });
         return mapped;

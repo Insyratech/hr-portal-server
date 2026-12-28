@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import type { PoolClient } from 'pg';
 import type { Env } from '../../config/env';
 import type { HrDataClient } from '../../db/hr-client';
 import { getPool } from '../../db/pool';
@@ -19,7 +20,6 @@ import {
   financialYearLabel,
   findFormTemplate,
   formatDocumentId,
-  formatFileNumber,
   parseFormPayload,
   QMS_FORM_TEMPLATES,
   sequenceStartFor,
@@ -125,6 +125,36 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
     return new Map(((data ?? []) as DepartmentRow[]).map((row) => [row.code, row]));
   }
 
+  async function fileNumberFor(
+    template: QmsFormTemplate,
+    departmentId: string,
+    financialYear: string,
+    db?: PoolClient,
+  ): Promise<string> {
+    const connection = db ?? await getPool(env);
+    await connection.query('select public.qms_seed_department_files($1::uuid, $2::text)', [
+      departmentId,
+      financialYear,
+    ]);
+    const result = await connection.query<{ file_number: string }>(
+      `select f.file_number
+         from public.qms_files f
+        where f.department_id = $1::uuid
+          and f.financial_year = $2::text
+          and f.file_key = public.qms_form_file_key($3::text)`,
+      [departmentId, financialYear, template.code],
+    );
+    const fileNumber = result.rows[0]?.file_number;
+    if (!fileNumber) {
+      throw new AppError(
+        API_ERROR_CODES.SERVICE_UNAVAILABLE,
+        'QMS File ID is not available. Apply migration 127_qms_document_name_file_mapping.sql.',
+        503,
+      );
+    }
+    return fileNumber;
+  }
+
   async function nextSequence(template: QmsFormTemplate, financialYear: string): Promise<number> {
     const pool = await getPool(env);
     const result = await pool.query<{ next_sequence: number }>(
@@ -166,6 +196,7 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
         if (!department) continue;
         if (!access.highAuthority && !access.departmentIds.has(department.id)) continue;
         const sequenceNo = await nextSequence(template, financialYear);
+        const fileNumber = await fileNumberFor(template, department.id, financialYear);
         views.push({
           code: template.code,
           name: template.name,
@@ -174,8 +205,8 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
           departmentName: department.name,
           documentType: template.documentType,
           version: template.version,
-          fileNumber: formatFileNumber(template, financialYear),
-          nextDocumentId: formatDocumentId(template, financialYear, sequenceNo),
+          fileNumber,
+          nextDocumentId: formatDocumentId(template, fileNumber, sequenceNo),
           isoStandard: template.isoStandard,
           fields: template.fields,
           ...(isFacilityRoster(template.code)
@@ -316,8 +347,8 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
         if (!sequenceNo) {
           throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to allocate a document number.', 500);
         }
-        const fileNumber = formatFileNumber(template, financialYear);
-        const documentId = formatDocumentId(template, financialYear, sequenceNo);
+        const fileNumber = await fileNumberFor(template, department.id, financialYear, client);
+        const documentId = formatDocumentId(template, fileNumber, sequenceNo);
         const documentTitle = documentTitleFor(template, payload);
         const pdf = renderFormPdf(template, { fileNumber, documentId, referenceDocument }, payload);
         const inserted = await client.query<IssueRow>(
