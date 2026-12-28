@@ -24,6 +24,7 @@ import { createQmsCompletedAuditService } from './completed-audit-service';
 import { createQmsUploadedDocumentService } from './uploaded-document-service';
 import { createQmsFileService } from './file-service';
 import { createQmsFormService } from './form-service';
+import { createQmsBmrService } from './bmr-service';
 import { createQmsWorkflowService } from './workflow-service';
 
 function metaOf(request: { ip: string; headers: { 'user-agent'?: string } }) {
@@ -546,6 +547,58 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
         .header('X-Qms-File-Number', issued.issue.fileNumber)
         .header('X-Qms-Document-Title', encodeURIComponent(issued.issue.documentTitle))
         .send(issued.pdf);
+    },
+  );
+
+  const bmrSvc = () => createQmsBmrService(app.db!, env);
+  const bmrParams = Type.Object({ id: Type.String({ format: 'uuid' }) });
+  const bmrBody = Type.Record(Type.String(), Type.Unknown());
+
+  app.get('/api/v1/qms/bmr', { preHandler: [requireAuth()] }, async (request) => {
+    requireDb(app, request);
+    return ok(await bmrSvc().list(request.user!));
+  });
+
+  app.post(
+    '/api/v1/qms/bmr',
+    { preHandler: [requireAuth()], schema: { body: bmrBody } },
+    async (request) => {
+      requireDb(app, request);
+      return ok(await bmrSvc().start(request.user!, request.body, metaOf(request)));
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/bmr/:id',
+    { preHandler: [requireAuth()], schema: { params: bmrParams } },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await bmrSvc().get(request.user!, id));
+    },
+  );
+
+  app.post(
+    '/api/v1/qms/bmr/:id/complete',
+    { preHandler: [requireAuth()], schema: { params: bmrParams, body: bmrBody } },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await bmrSvc().complete(request.user!, id, request.body, metaOf(request)));
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/bmr/:id/pdf',
+    { preHandler: [requireAuth()], schema: { params: bmrParams } },
+    async (request, reply) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      const result = await bmrSvc().download(request.user!, id);
+      return reply
+        .header('Content-Type', 'application/pdf')
+        .header('Content-Disposition', `attachment; filename="${result.documentId.replaceAll('/', '-')}.pdf"`)
+        .send(result.pdf);
     },
   );
 

@@ -8,6 +8,7 @@ import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
 import { assertCanAccessQmsDepartment, assertHasQmsPortalAccess, type RequestMeta } from './access';
+import { BMR_CODE } from './bmr';
 import {
   isFacilityRoster,
   rosterColumnsFor,
@@ -194,7 +195,20 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
         if (!department) continue;
         if (!access.highAuthority && !access.departmentIds.has(department.id)) continue;
         const sequenceNo = await nextSequence(template, financialYear);
-        const fileNumber = await fileNumberFor(template, department.id, financialYear);
+        let fileNumber: string;
+        try {
+          fileNumber = await fileNumberFor(template, department.id, financialYear);
+        } catch (error) {
+          // Keep existing forms available until the BMR migration is applied.
+          if (
+            template.code === BMR_CODE &&
+            error instanceof AppError &&
+            error.statusCode === 503
+          ) {
+            continue;
+          }
+          throw error;
+        }
         views.push({
           code: template.code,
           name: template.name,
@@ -227,7 +241,7 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
       if (!match) {
         throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Form template not found.', 404);
       }
-      if (findFormTemplate(code)?.requiresReferenceDocument) {
+      if (findFormTemplate(code)?.requiresReferenceDocument || code === BMR_CODE) {
         const pool = await getPool(env);
         const result = await pool.query<ReferenceDocumentRow>(
           `${REFERENCE_DOCUMENTS_SELECT} order by d.document_name, d.document_code`,
@@ -292,9 +306,50 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
         throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Form department is not configured.', 404);
       }
       assertCanAccessQmsDepartment(access, department.id);
+      if (template.code === BMR_CODE) {
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'Complete both phases of the BMR before downloading the report.',
+          400,
+        );
+      }
 
       const referenceDocumentId = raw.referenceDocumentId;
-      if (template.requiresReferenceDocument) {
+      let manualReference: string | undefined;
+      if (raw.manualReference !== undefined && raw.manualReference !== null) {
+        if (!template.requiresReferenceDocument) {
+          throw new AppError(
+            API_ERROR_CODES.VALIDATION_ERROR,
+            'This form does not use a reference document.',
+            400,
+          );
+        }
+        if (referenceDocumentId !== undefined && referenceDocumentId !== null && referenceDocumentId !== '') {
+          throw new AppError(
+            API_ERROR_CODES.VALIDATION_ERROR,
+            'Provide either a selected reference document or a manual reference.',
+            400,
+          );
+        }
+        if (typeof raw.manualReference !== 'string' || !raw.manualReference.trim()) {
+          throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Enter a reference document or SOP.', 400);
+        }
+        if (/[\u0000-\u001f\u007f]/.test(raw.manualReference)) {
+          throw new AppError(
+            API_ERROR_CODES.VALIDATION_ERROR,
+            'The reference must be a single line of text.',
+            400,
+          );
+        }
+        manualReference = raw.manualReference.trim();
+        if (manualReference.length > 200) {
+          throw new AppError(
+            API_ERROR_CODES.VALIDATION_ERROR,
+            'The reference must be 200 characters or fewer.',
+            400,
+          );
+        }
+      } else if (template.requiresReferenceDocument) {
         if (typeof referenceDocumentId !== 'string' || !UUID.test(referenceDocumentId)) {
           throw new AppError(
             API_ERROR_CODES.VALIDATION_ERROR,
@@ -318,7 +373,19 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
       try {
         await client.query('begin');
         let referenceDocument: QmsReferenceDocument | undefined;
-        if (template.requiresReferenceDocument) {
+        if (manualReference !== undefined) {
+          const available = await client.query(
+            `${REFERENCE_DOCUMENTS_SELECT} limit 1 for share of d`,
+            [department.id],
+          );
+          if (available.rows.length > 0) {
+            throw new AppError(
+              API_ERROR_CODES.VALIDATION_ERROR,
+              'Approved reference documents are now available in this department. Reload the form and select one.',
+              400,
+            );
+          }
+        } else if (template.requiresReferenceDocument) {
           const result = await client.query<ReferenceDocumentRow>(
             `${REFERENCE_DOCUMENTS_SELECT} and d.id = $2 for share of d`,
             [department.id, referenceDocumentId],
@@ -349,7 +416,11 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
         const fileNumber = await fileNumberFor(template, department.id, financialYear, client);
         const documentId = formatDocumentId(template, fileNumber, sequenceNo);
         const documentTitle = documentTitleFor(template, payload);
-        const pdf = renderFormPdf(template, { fileNumber, documentId, referenceDocument }, payload);
+        const pdf = renderFormPdf(
+          template,
+          { fileNumber, documentId, referenceDocument, manualReference },
+          payload,
+        );
         const inserted = await client.query<IssueRow>(
           `insert into public.qms_form_issues (
              template_code, department_id, financial_year, sequence_no, file_number, document_id,
@@ -378,7 +449,11 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
             template.version,
             actor.employeeId,
             person.name,
-            JSON.stringify(referenceDocument ? { ...payload, referenceDocument } : payload),
+            JSON.stringify({
+              ...payload,
+              ...(referenceDocument ? { referenceDocument } : {}),
+              ...(manualReference !== undefined ? { manualReference } : {}),
+            }),
           ],
         );
         const row = inserted.rows[0];
@@ -397,6 +472,7 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
             fileNumber: issue.fileNumber,
             templateCode: template.code,
             ...(referenceDocument ? { referenceDocumentId: referenceDocument.documentId } : {}),
+            ...(manualReference !== undefined ? { manualReference } : {}),
           },
           ...meta,
         });

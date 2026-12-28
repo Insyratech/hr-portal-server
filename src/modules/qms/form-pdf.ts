@@ -26,6 +26,7 @@ export type IssuedFormIdentity = {
     documentId: string;
     revisionNumber: number | null;
   };
+  manualReference?: string;
 };
 
 const LOGO_PATH = path.resolve(
@@ -51,7 +52,7 @@ const WEEKLY_LOGO_WIDTH = 118;
 
 let logoDataUrl: string | null = null;
 
-function logo(): string {
+export function logo(): string {
   if (!logoDataUrl) {
     logoDataUrl = `data:image/png;base64,${readFileSync(LOGO_PATH).toString('base64')}`;
   }
@@ -76,7 +77,7 @@ function firstExistingPath(paths: string[]): string | null {
   return null;
 }
 
-function applyTimesFont(doc: jsPDF): void {
+export function applyTimesFont(doc: jsPDF): void {
   if (FONT !== 'TimesNewRoman') return;
   const regularPath = firstExistingPath(TIMES_REGULAR_PATHS);
   const boldPath = firstExistingPath(TIMES_BOLD_PATHS);
@@ -87,7 +88,7 @@ function applyTimesFont(doc: jsPDF): void {
   doc.addFont('TimesNewRoman-Bold.ttf', 'TimesNewRoman', 'bold');
 }
 
-function useFont(doc: jsPDF, style: 'normal' | 'bold', size: number): void {
+export function useFont(doc: jsPDF, style: 'normal' | 'bold', size: number): void {
   doc.setFont(FONT, style);
   doc.setFontSize(size);
   doc.setTextColor(20);
@@ -103,7 +104,7 @@ function referenceMetadataLayout(
   departmentPosition: number,
 ) {
   useFont(doc, 'normal', BODY_SIZE);
-  const reference = `Audit criteria / SOP references: ${identity.referenceDocument?.documentId ?? ''}`;
+  const reference = `Audit criteria / SOP references: ${identity.manualReference ?? identity.referenceDocument?.documentId ?? ''}`;
   const referenceWidth = doc.getTextWidth(reference);
   let departmentX = left + (right - left) * departmentPosition;
   if (left + referenceWidth + 12 <= departmentX) {
@@ -306,7 +307,7 @@ function renderFacilityRoster(
   const notes = daily
     ? [
         'Review scope: Housekeeping and organisation; glassware/consumables; equipment status; storage temperature; reagent/material labelling and sample/material movement; PPE, staff discipline and waste management.',
-        `Ref: ${identity.referenceDocument?.documentId ?? ''}${identity.referenceDocument?.revisionNumber != null ? `, REV-${String(identity.referenceDocument.revisionNumber).padStart(2, '0')}` : ''}. Download on Monday and submit the completed roster at the end of the week.`,
+        `Ref: ${identity.manualReference ?? identity.referenceDocument?.documentId ?? ''}${identity.referenceDocument?.revisionNumber != null ? `, REV-${String(identity.referenceDocument.revisionNumber).padStart(2, '0')}` : ''}. Download on Monday and submit the completed roster at the end of the week.`,
         'Audit status: C = Compliant | NC = Non-conformity | N/A = Not applicable | U = Not checked (roster only)',
       ]
     : qaQc

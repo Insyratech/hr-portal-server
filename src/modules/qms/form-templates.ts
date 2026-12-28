@@ -1,5 +1,6 @@
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
+import { BMR_CODE } from './bmr';
 import {
   FACILITY_DAILY_CODE,
   FACILITY_WEEKLY_CODE,
@@ -133,6 +134,22 @@ export const QMS_FORM_TEMPLATES: readonly QmsFormTemplate[] = [
       { name: 'auditorName', label: 'Auditor', kind: 'text', required: true },
       { name: 'rows', label: 'Audit rows', kind: 'roster-rows', required: false },
     ],
+  },
+  {
+    code: BMR_CODE,
+    departmentCode: 'QC_STORES',
+    departmentLabel: 'Reagent and Consumable Management (QC/Stores)',
+    name: 'Batch Manufacturing Record (BMR) for Reagents',
+    documentType: 'FORM',
+    version: '01',
+    idSegment: 'BMR',
+    formReference: null,
+    isoStandard: 'ISO 15189:2022',
+    requiresReferenceDocument: false,
+    approvedBy: '',
+    verifiedBy: null,
+    sequenceStartByYear: {},
+    fields: [],
   },
   {
     code: QA_QC_WEEKLY_CODE,
