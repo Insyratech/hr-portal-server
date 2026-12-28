@@ -235,7 +235,7 @@ function renderFacilityRoster(
   const headers = ['S. No.', 'Audit Date', ...columns.map((column) => column.pdfHeader)];
   const weights = daily
     ? [0.0453, 0.0856, 0.1108, 0.0982, 0.0907, 0.097, 0.0982, 0.0529, 0.0856, 0.0831, 0.0762, 0.0762]
-    : [0.045, 0.09, 0.11, 0.065, 0.085, 0.05, 0.25, 0.105, 0.105, 0.095];
+    : [0.045, 0.09, 0.11, 0.1, 0.1, 0.085, 0.16, 0.1, 0.11, 0.1];
   const widths = weights.map((weight) => contentWidth * weight);
   widths[widths.length - 1] = contentWidth - widths.slice(0, -1).reduce((sum, width) => sum + width, 0);
 
@@ -253,8 +253,8 @@ function renderFacilityRoster(
         'Audit status: C = Compliant | NC = Non-conformity | N/A = Not applicable | U = Not checked (roster only)',
       ]
     : [
-        'Conduct one audit per week, on each Saturday of the month. Enter the audit status after review; record findings, evidence references and any N/A justification in the observations column.',
-        'Review scope: Documentation – SOPs, records and document control; Testing – methods, results and QC records; Laboratory – equipment, calibration and safety; IT – access, backups and Supabase / Render / Vercel logs, where applicable.',
+        'Conduct one audit per week; use an additional sheet for a fifth week if applicable. Record status, findings, evidence, corrective actions and N/A justification.',
+        'Review scope: Reagents/materials – lot, expiry and storage; Equipment/conditions – calibration, maintenance and temperature logs; Testing/controls – sample traceability, control results and acceptance criteria; Records/CAPA – SOP compliance, QC records, deviations and action closure.',
         'Audit status: C = Compliant | NC = Non-compliant | N/A = Not applicable | U = Not checked',
       ];
   const noteLines = notes.flatMap((note) => doc.splitTextToSize(note, contentWidth) as string[]);
@@ -333,7 +333,7 @@ function renderFacilityRoster(
 
     const metaY = margin + 48;
     doc.text(`Audit criteria / SOP references: ${template.auditCriteria ?? ''}`, left, metaY);
-    doc.text(`Department / site: ${template.departmentLabel}`, left + contentWidth * 0.38, metaY);
+    doc.text(`Department / site: ${daily ? template.departmentLabel : 'QC'}`, left + contentWidth * 0.38, metaY);
     doc.text(`ISO standard / edition: ${template.isoStandard}`, right, metaY, { align: 'right' });
 
     doc.setDrawColor(40);

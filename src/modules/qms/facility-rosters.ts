@@ -40,20 +40,20 @@ export const FACILITY_DAILY_COLUMNS: FacilityRosterColumn[] = [
 ];
 
 export const FACILITY_WEEKLY_COLUMNS: FacilityRosterColumn[] = [
-  status('documentation', 'Documentation audit', 'Documentation\nAudit'),
-  status('testing', 'Testing audit', 'Testing\nAudit'),
-  status('laboratory', 'Laboratory audit', 'Laboratory\nAudit'),
-  status('it', 'IT audit', 'IT\nAudit'),
+  status('reagents', 'Reagents / materials QC', 'Reagents /\nMaterials QC'),
+  status('equipment', 'Equipment / conditions', 'Equipment /\nConditions'),
+  status('testing', 'Testing / controls QC', 'Testing /\nControls QC'),
+  status('records', 'Records / CAPA', 'Records /\nCAPA'),
   {
     key: 'observations',
-    label: 'Issue / observation / evidence ref.',
-    pdfHeader: 'Issue / Observation /\nEvidence Ref.',
+    label: 'Findings / action / evidence ref.',
+    pdfHeader: 'Findings / Action /\nEvidence Ref.',
     kind: 'text',
   },
   {
     key: 'checkedBy',
-    label: 'Checked by (incharge)',
-    pdfHeader: 'Checked By\n(Incharge)',
+    label: 'Checked by (in-charge)',
+    pdfHeader: 'Checked By\n(In-charge)',
     kind: 'text',
   },
   {

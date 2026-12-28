@@ -58,6 +58,34 @@ type DocumentRow = {
   registered_document_id: string | null;
 };
 
+const DEPARTMENT_FILE_TYPES = [
+  { series: '001', name: 'policies', type: 'POLICY' },
+  { series: '002', name: 'standard operating procedures', type: 'SOP' },
+  { series: '003', name: 'plans', type: 'PLAN' },
+  { series: '004', name: 'reports', type: 'REPORT' },
+  { series: '005', name: 'general documents', type: 'DOCUMENT' },
+  { series: '006', name: 'forms', type: 'FORM' },
+  { series: '007', name: 'registers', type: 'REGISTER' },
+  { series: '008', name: 'manuals', type: 'MANUAL' },
+  { series: '009', name: 'records', type: 'RECORDS' },
+  { series: '010', name: 'templates', type: 'TEMPLATE' },
+  { series: '011', name: 'schedules', type: 'SCHEDULE' },
+];
+
+const DEPARTMENT_FILE_NUMBERING = new Map<string, { prefix: string; label: string }>([
+  ['MANAGEMENT', { prefix: 'MGMT', label: 'Management' }],
+  ['QA', { prefix: 'QA', label: 'Quality Assurance (QA)' }],
+  ['HR', { prefix: 'HR', label: 'Human Resources (HR)' }],
+  ['FACILITIES', { prefix: 'LAB', label: 'Facilities and Laboratory Safety' }],
+  ['EQUIPMENT_TECHNICAL', { prefix: 'EQP', label: 'Equipment and Technical Documentation' }],
+  ['QC_STORES', { prefix: 'RGNT', label: 'Reagent and Consumable Management (QC/Stores)' }],
+  ['SAMPLE_MANAGEMENT', { prefix: 'SMP', label: 'Sample Management' }],
+  ['RD', { prefix: 'RD', label: 'R&D and Molecular Diagnostics' }],
+  ['QC', { prefix: 'QC', label: 'Quality Control (QC)' }],
+  ['TESTING', { prefix: 'TEST', label: 'Testing and Reporting' }],
+  ['IT_LIS', { prefix: 'IT', label: 'IT & LIS' }],
+]);
+
 const FILE_SELECT = `
   select f.id, f.department_id, d.name as department_name, f.file_number, f.file_name,
          f.file_type, f.financial_year, f.document_count, f.last_document_at, f.created_at
@@ -118,20 +146,36 @@ export function createQmsFileService(supabase: HrDataClient, env: Env) {
         const financialYear = financialYearLabel(new Date());
 
         if (department) {
+          const seeds = new Map<string, { fileNumber: string; name: string; type: string }>();
+          const numbering = DEPARTMENT_FILE_NUMBERING.get(department.code);
+          if (numbering) {
+            for (const file of DEPARTMENT_FILE_TYPES) {
+              const fileNumber = `30M/${financialYear}/${numbering.prefix}/${file.series}`;
+              seeds.set(fileNumber, {
+                fileNumber,
+                name: `${numbering.label} ${file.name}`,
+                type: file.type,
+              });
+            }
+          }
           for (const template of QMS_FORM_TEMPLATES) {
             if (template.departmentCode !== department.code) continue;
+            const fileNumber = formatFileNumber(template, financialYear);
+            seeds.set(fileNumber, {
+              fileNumber,
+              name: template.fileName,
+              type: template.documentType,
+            });
+          }
+          if (seeds.size > 0) {
             await pool.query(
               `insert into public.qms_files
                  (department_id, file_number, file_name, file_type, financial_year)
-               values ($1, $2, $3, $4, $5)
+               select $1::uuid, seed."fileNumber", seed.name, seed.type, $2::text
+                 from jsonb_to_recordset($3::jsonb) as seed("fileNumber" text, name text, type text)
+                order by seed."fileNumber"
                on conflict (department_id, file_number) do nothing`,
-              [
-                departmentId,
-                formatFileNumber(template, financialYear),
-                template.fileName,
-                template.documentType,
-                financialYear,
-              ],
+              [departmentId, financialYear, JSON.stringify([...seeds.values()])],
             );
           }
         }
