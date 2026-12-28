@@ -46,7 +46,7 @@ export type QmsFormTemplate = {
   idSegment: string;
   formReference: string | null;
   isoStandard: string;
-  auditCriteria: string | null;
+  requiresReferenceDocument: boolean;
   approvedBy: string;
   verifiedBy: string | null;
   fields: QmsFormField[];
@@ -68,7 +68,7 @@ export const QMS_FORM_TEMPLATES: readonly QmsFormTemplate[] = [
     idSegment: 'DAILY',
     formReference: null,
     isoStandard: 'ISO 15189:2022',
-    auditCriteria: '30M/26-27/IT/003/002',
+    requiresReferenceDocument: true,
     approvedBy: 'PSKN Pavani (Director)',
     verifiedBy: null,
     sequenceStartByYear: { '26-27': 4 },
@@ -92,7 +92,7 @@ export const QMS_FORM_TEMPLATES: readonly QmsFormTemplate[] = [
     idSegment: 'WEEKLY',
     formReference: '30M/AUDIT/REPORT/IT/001',
     isoStandard: 'ISO 15189:2022',
-    auditCriteria: null,
+    requiresReferenceDocument: false,
     approvedBy: 'PSKN Pavani (Director)',
     verifiedBy: 'Vengalaraju Raghavaraju (QA & QC Incharge)',
     sequenceStartByYear: { '26-27': 4 },
@@ -115,7 +115,7 @@ export const QMS_FORM_TEMPLATES: readonly QmsFormTemplate[] = [
     idSegment: 'DAILY',
     formReference: null,
     isoStandard: 'ISO 15189:2022',
-    auditCriteria: '30M/PLAN/LAB/001',
+    requiresReferenceDocument: true,
     approvedBy: 'PSKN Pavani (Director)',
     verifiedBy: null,
     sequenceStartByYear: {},
@@ -138,7 +138,7 @@ export const QMS_FORM_TEMPLATES: readonly QmsFormTemplate[] = [
     idSegment: 'WEEKLY',
     formReference: null,
     isoStandard: 'ISO 15189:2022',
-    auditCriteria: '30M/PLAN/QAQC/001',
+    requiresReferenceDocument: true,
     approvedBy: 'PSKN Pavani (Director)',
     verifiedBy: null,
     sequenceStartByYear: {},

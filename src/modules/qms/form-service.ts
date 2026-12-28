@@ -39,6 +39,7 @@ export type QmsFormTemplateView = {
   nextDocumentId: string;
   isoStandard: string;
   fields: QmsFormTemplate['fields'];
+  referenceDocuments?: QmsReferenceDocument[];
   rosterColumns?: Array<{
     key: string;
     label: string;
@@ -61,6 +62,38 @@ export type QmsFormIssue = {
   downloadedByName: string;
   downloadedAt: string;
 };
+
+export type QmsReferenceDocument = {
+  id: string;
+  documentId: string;
+  documentName: string;
+  revisionNumber: number | null;
+};
+
+type ReferenceDocumentRow = {
+  id: string;
+  document_code: string;
+  document_name: string;
+  revision_number: number | null;
+};
+
+const REFERENCE_DOCUMENTS_SELECT = `
+  select d.id, d.document_code, d.document_name, v.revision_number
+    from public.qms_documents d
+    left join public.qms_document_versions v on v.id = d.current_version_id
+   where d.department_id = $1
+     and d.lifecycle_status = 'EFFECTIVE'`;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function mapReferenceDocument(row: ReferenceDocumentRow): QmsReferenceDocument {
+  return {
+    id: row.id,
+    documentId: row.document_code,
+    documentName: row.document_name,
+    revisionNumber: row.revision_number,
+  };
+}
 
 type DepartmentRow = { id: string; code: string; name: string };
 
@@ -164,6 +197,14 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
       if (!match) {
         throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Form template not found.', 404);
       }
+      if (findFormTemplate(code)?.requiresReferenceDocument) {
+        const pool = await getPool(env);
+        const result = await pool.query<ReferenceDocumentRow>(
+          `${REFERENCE_DOCUMENTS_SELECT} order by d.document_name, d.document_code`,
+          [match.departmentId],
+        );
+        return { ...match, referenceDocuments: result.rows.map(mapReferenceDocument) };
+      }
       return match;
     },
 
@@ -222,6 +263,23 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
       }
       assertCanAccessQmsDepartment(access, department.id);
 
+      const referenceDocumentId = raw.referenceDocumentId;
+      if (template.requiresReferenceDocument) {
+        if (typeof referenceDocumentId !== 'string' || !UUID.test(referenceDocumentId)) {
+          throw new AppError(
+            API_ERROR_CODES.VALIDATION_ERROR,
+            'Select an approved reference document from this department.',
+            400,
+          );
+        }
+      } else if (referenceDocumentId !== undefined && referenceDocumentId !== null && referenceDocumentId !== '') {
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'This form does not use a reference document.',
+          400,
+        );
+      }
+
       const person = await preparedBy(actor);
       const payload = parseFormPayload(template, raw, person);
       const financialYear = financialYearLabel(new Date());
@@ -229,6 +287,21 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
       const client = await pool.connect();
       try {
         await client.query('begin');
+        let referenceDocument: QmsReferenceDocument | undefined;
+        if (template.requiresReferenceDocument) {
+          const result = await client.query<ReferenceDocumentRow>(
+            `${REFERENCE_DOCUMENTS_SELECT} and d.id = $2 for share of d`,
+            [department.id, referenceDocumentId],
+          );
+          if (!result.rows[0]) {
+            throw new AppError(
+              API_ERROR_CODES.VALIDATION_ERROR,
+              'The selected reference document is not an approved document in this department.',
+              400,
+            );
+          }
+          referenceDocument = mapReferenceDocument(result.rows[0]);
+        }
         const start = sequenceStartFor(template, financialYear);
         const allocated = await client.query<{ issued_sequence: number }>(
           `insert into public.qms_form_counters (template_code, financial_year, next_sequence)
@@ -246,7 +319,7 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
         const fileNumber = formatFileNumber(template, financialYear);
         const documentId = formatDocumentId(template, financialYear, sequenceNo);
         const documentTitle = documentTitleFor(template, payload);
-        const pdf = renderFormPdf(template, { fileNumber, documentId }, payload);
+        const pdf = renderFormPdf(template, { fileNumber, documentId, referenceDocument }, payload);
         const inserted = await client.query<IssueRow>(
           `insert into public.qms_form_issues (
              template_code, department_id, financial_year, sequence_no, file_number, document_id,
@@ -275,7 +348,7 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
             template.version,
             actor.employeeId,
             person.name,
-            JSON.stringify(payload),
+            JSON.stringify(referenceDocument ? { ...payload, referenceDocument } : payload),
           ],
         );
         const row = inserted.rows[0];
@@ -293,6 +366,7 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
             documentId: issue.documentId,
             fileNumber: issue.fileNumber,
             templateCode: template.code,
+            ...(referenceDocument ? { referenceDocumentId: referenceDocument.documentId } : {}),
           },
           ...meta,
         });

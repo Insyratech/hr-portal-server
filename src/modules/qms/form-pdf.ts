@@ -22,6 +22,10 @@ import {
 export type IssuedFormIdentity = {
   fileNumber: string;
   documentId: string;
+  referenceDocument?: {
+    documentId: string;
+    revisionNumber: number | null;
+  };
 };
 
 const LOGO_PATH = path.resolve(
@@ -89,6 +93,55 @@ function useFont(doc: jsPDF, style: 'normal' | 'bold', size: number): void {
   doc.setTextColor(20);
 }
 
+function referenceMetadataLayout(
+  doc: jsPDF,
+  identity: IssuedFormIdentity,
+  department: string,
+  isoStandard: string,
+  left: number,
+  right: number,
+  departmentPosition: number,
+) {
+  useFont(doc, 'normal', BODY_SIZE);
+  const reference = `Audit criteria / SOP references: ${identity.referenceDocument?.documentId ?? ''}`;
+  const referenceWidth = doc.getTextWidth(reference);
+  let departmentX = left + (right - left) * departmentPosition;
+  if (left + referenceWidth + 12 <= departmentX) {
+    return { referenceLines: [reference], departmentX, extraHeight: 0 };
+  }
+
+  const isoLeft = right - doc.getTextWidth(`ISO standard / edition: ${isoStandard}`);
+  departmentX = left + referenceWidth + 12;
+  if (departmentX + doc.getTextWidth(department) + 12 <= isoLeft) {
+    return { referenceLines: [reference], departmentX, extraHeight: 0 };
+  }
+
+  const referenceLines = doc.splitTextToSize(reference, right - left) as string[];
+  return {
+    referenceLines,
+    departmentX: left,
+    extraHeight: referenceLines.length * BODY_LINE,
+  };
+}
+
+function drawReferenceMetadata(
+  doc: jsPDF,
+  layout: ReturnType<typeof referenceMetadataLayout>,
+  department: string,
+  isoStandard: string,
+  left: number,
+  right: number,
+  metaY: number,
+) {
+  useFont(doc, 'normal', BODY_SIZE);
+  layout.referenceLines.forEach((line, index) => {
+    doc.text(line, left, metaY + index * BODY_LINE);
+  });
+  const detailsY = metaY + layout.extraHeight;
+  doc.text(department, layout.departmentX, detailsY);
+  doc.text(`ISO standard / edition: ${isoStandard}`, right, detailsY, { align: 'right' });
+}
+
 export function renderFormPdf(
   template: QmsFormTemplate,
   identity: IssuedFormIdentity,
@@ -116,7 +169,6 @@ function renderDailyRoster(
   const left = margin + 8;
   const right = pageWidth - margin - 8;
   const contentWidth = right - left;
-  const financialYear = identity.fileNumber.split('/')[1] ?? '';
 
   doc.setDrawColor(30);
   doc.setLineWidth(0.8);
@@ -138,11 +190,13 @@ function renderDailyRoster(
 
   useFont(doc, 'normal', BODY_SIZE);
   const metaY = margin + 48;
-  doc.text(`Audit criteria / SOP references: 30M/${financialYear}/IT/003/002`, left, metaY);
-  doc.text('Department / site: IT', left + contentWidth * 0.46, metaY);
-  doc.text(`ISO standard / edition: ${template.isoStandard}`, right, metaY, { align: 'right' });
+  const department = 'Department / site: IT';
+  const metadata = referenceMetadataLayout(
+    doc, identity, department, template.isoStandard, left, right, 0.46,
+  );
+  drawReferenceMetadata(doc, metadata, department, template.isoStandard, left, right, metaY);
 
-  const dateTop = margin + 58;
+  const dateTop = margin + 58 + metadata.extraHeight;
   const dateHeight = 26;
   const auditorSplit = left + contentWidth * 0.68;
   doc.setDrawColor(40);
@@ -249,7 +303,7 @@ function renderFacilityRoster(
   const notes = daily
     ? [
         'Review scope: Housekeeping and organisation; glassware/consumables; equipment status; storage temperature; reagent/material labelling and sample/material movement; PPE, staff discipline and waste management.',
-        'Ref: 30M/PLAN/LAB/001, v001. Download on Monday and submit the completed roster at the end of the week.',
+        `Ref: ${identity.referenceDocument?.documentId ?? ''}${identity.referenceDocument?.revisionNumber != null ? `, REV-${String(identity.referenceDocument.revisionNumber).padStart(2, '0')}` : ''}. Download on Monday and submit the completed roster at the end of the week.`,
         'Audit status: C = Compliant | NC = Non-conformity | N/A = Not applicable | U = Not checked (roster only)',
       ]
     : [
@@ -264,7 +318,11 @@ function renderFacilityRoster(
 
   const auditorSplit = left + contentWidth * 0.62;
   const auditorLines = doc.splitTextToSize(payload.auditorName, right - auditorSplit - 72) as string[];
-  const dateTop = margin + 58;
+  const department = `Department / site: ${daily ? template.departmentLabel : 'QC'}`;
+  const metadata = referenceMetadataLayout(
+    doc, identity, department, template.isoStandard, left, right, 0.38,
+  );
+  const dateTop = margin + 58 + metadata.extraHeight;
   const dateHeight = Math.max(28, auditorLines.length * BODY_LINE + 12);
   const tableTop = dateTop + dateHeight + 8;
   const bodyTop = tableTop + headerHeight;
@@ -331,10 +389,9 @@ function renderFacilityRoster(
     const documentNo = `Document No: ${identity.documentId}`;
     doc.text(documentNo, (gapStart + gapEnd) / 2, margin + 22, { align: 'center' });
 
-    const metaY = margin + 48;
-    doc.text(`Audit criteria / SOP references: ${template.auditCriteria ?? ''}`, left, metaY);
-    doc.text(`Department / site: ${daily ? template.departmentLabel : 'QC'}`, left + contentWidth * 0.38, metaY);
-    doc.text(`ISO standard / edition: ${template.isoStandard}`, right, metaY, { align: 'right' });
+    drawReferenceMetadata(
+      doc, metadata, department, template.isoStandard, left, right, margin + 48,
+    );
 
     doc.setDrawColor(40);
     doc.setLineWidth(0.6);
