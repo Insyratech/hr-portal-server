@@ -2,8 +2,16 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { jsPDF } from 'jspdf';
+import { API_ERROR_CODES } from '../../shared/constants/error-codes';
+import { AppError } from '../../shared/errors/app-error';
+import {
+  FACILITY_DAILY_COLUMNS,
+  FACILITY_WEEKLY_COLUMNS,
+  type FacilityRosterPayload,
+} from './facility-rosters';
 import {
   formatDisplayDate,
+  formatDisplayMonth,
   type DailyAuditPayload,
   type QmsFormPayload,
   type QmsFormTemplate,
@@ -88,6 +96,9 @@ export function renderFormPdf(
 ): Buffer {
   if (payload.kind === 'daily') {
     return renderDailyRoster(template, identity, payload);
+  }
+  if (payload.kind === 'facility-roster') {
+    return renderFacilityRoster(template, identity, payload);
   }
   return renderWeeklyReport(template, identity, payload);
 }
@@ -200,6 +211,192 @@ function renderDailyRoster(
   useFont(doc, 'bold', BODY_SIZE);
   doc.text(`Approved by: ${template.approvedBy} ____________________`, right, footerTop + 36, {
     align: 'right',
+  });
+
+  return Buffer.from(doc.output('arraybuffer'));
+}
+
+function renderFacilityRoster(
+  template: QmsFormTemplate,
+  identity: IssuedFormIdentity,
+  payload: FacilityRosterPayload,
+): Buffer {
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+  applyTimesFont(doc);
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const margin = 16;
+  const left = margin + 8;
+  const right = pageWidth - margin - 8;
+  const contentWidth = right - left;
+  const daily = payload.schedule === 'daily';
+  const columns = daily ? FACILITY_DAILY_COLUMNS : FACILITY_WEEKLY_COLUMNS;
+
+  const headers = ['S. No.', 'Audit Date', ...columns.map((column) => column.pdfHeader)];
+  const weights = daily
+    ? [0.0453, 0.0856, 0.1108, 0.0982, 0.0907, 0.097, 0.0982, 0.0529, 0.0856, 0.0831, 0.0762, 0.0762]
+    : [0.045, 0.09, 0.11, 0.065, 0.085, 0.05, 0.25, 0.105, 0.105, 0.095];
+  const widths = weights.map((weight) => contentWidth * weight);
+  widths[widths.length - 1] = contentWidth - widths.slice(0, -1).reduce((sum, width) => sum + width, 0);
+
+  useFont(doc, 'bold', BODY_SIZE);
+  const headerLines = headers.map((header, index) =>
+    doc.splitTextToSize(header, widths[index]! - 8) as string[],
+  );
+  const headerHeight = Math.max(...headerLines.map((lines) => lines.length)) * BODY_LINE + 14;
+
+  useFont(doc, 'normal', BODY_SIZE);
+  const notes = daily
+    ? [
+        'Review scope: Housekeeping and organisation; glassware/consumables; equipment status; storage temperature; reagent/material labelling and sample/material movement; PPE, staff discipline and waste management.',
+        'Ref: 30M/PLAN/LAB/001, v001. Download on Monday and submit the completed roster at the end of the week.',
+        'Audit status: C = Compliant | NC = Non-conformity | N/A = Not applicable | U = Not checked (roster only)',
+      ]
+    : [
+        'Conduct one audit per week, on each Saturday of the month. Enter the audit status after review; record findings, evidence references and any N/A justification in the observations column.',
+        'Review scope: Documentation – SOPs, records and document control; Testing – methods, results and QC records; Laboratory – equipment, calibration and safety; IT – access, backups and Supabase / Render / Vercel logs, where applicable.',
+        'Audit status: C = Compliant | NC = Non-compliant | N/A = Not applicable | U = Not checked',
+      ];
+  const noteLines = notes.flatMap((note) => doc.splitTextToSize(note, contentWidth) as string[]);
+  const approvalY = pageHeight - margin - 16;
+  const notesTop = approvalY - 24 - noteLines.length * BODY_LINE;
+  const tableBottom = notesTop - 10;
+
+  const auditorSplit = left + contentWidth * 0.62;
+  const auditorLines = doc.splitTextToSize(payload.auditorName, right - auditorSplit - 72) as string[];
+  const dateTop = margin + 58;
+  const dateHeight = Math.max(28, auditorLines.length * BODY_LINE + 12);
+  const tableTop = dateTop + dateHeight + 8;
+  const bodyTop = tableTop + headerHeight;
+
+  const rows = payload.rows.map((row, index) => {
+    const values = [
+      String(index + 1),
+      formatDisplayDate(row.auditDate),
+      ...columns.map((column) => {
+        const value = row.values[column.key] ?? '';
+        return column.kind === 'date' && value ? formatDisplayDate(value) : value;
+      }),
+    ];
+    const cells = values.map((value, columnIndex) =>
+      value ? (doc.splitTextToSize(value, widths[columnIndex]! - 8) as string[]) : [],
+    );
+    const lineCount = Math.max(1, ...cells.map((cell) => cell.length));
+    return { cells, requiredHeight: Math.max(32, lineCount * BODY_LINE + 8) };
+  });
+
+  const available = tableBottom - bodyTop;
+  const required = rows.reduce((sum, row) => sum + row.requiredHeight, 0);
+  const pages: Array<Array<{ cells: string[][]; height: number }>> = [];
+  if (required <= available) {
+    const extra = (available - required) / rows.length;
+    pages.push(rows.map((row) => ({ cells: row.cells, height: row.requiredHeight + extra })));
+  } else {
+    let current: Array<{ cells: string[][]; height: number }> = [];
+    let used = 0;
+    for (const row of rows) {
+      if (row.requiredHeight > available) {
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'An audit row contains too much text to print. Shorten the entries and try again.',
+          400,
+        );
+      }
+      if (current.length > 0 && used + row.requiredHeight > available) {
+        pages.push(current);
+        current = [];
+        used = 0;
+      }
+      current.push({ cells: row.cells, height: row.requiredHeight });
+      used += row.requiredHeight;
+    }
+    if (current.length > 0) pages.push(current);
+  }
+
+  pages.forEach((page, pageIndex) => {
+    if (pageIndex > 0) doc.addPage();
+    doc.setDrawColor(30);
+    doc.setLineWidth(0.8);
+    doc.rect(margin, margin, pageWidth - margin * 2, pageHeight - margin * 2);
+
+    const logoWidth = 108;
+    const logoLeft = right - logoWidth;
+    doc.addImage(logo(), 'PNG', logoLeft, margin + 5, logoWidth, 29);
+    useFont(doc, 'bold', HEADING_SIZE);
+    const title = template.name.toUpperCase();
+    doc.text(title, left, margin + 22);
+    const gapStart = left + doc.getTextWidth(title) + 10;
+    const gapEnd = logoLeft - 10;
+    useFont(doc, 'normal', BODY_SIZE);
+    const documentNo = `Document No: ${identity.documentId}`;
+    doc.text(documentNo, (gapStart + gapEnd) / 2, margin + 22, { align: 'center' });
+
+    const metaY = margin + 48;
+    doc.text(`Audit criteria / SOP references: ${template.auditCriteria ?? ''}`, left, metaY);
+    doc.text(`Department / site: ${template.departmentLabel}`, left + contentWidth * 0.38, metaY);
+    doc.text(`ISO standard / edition: ${template.isoStandard}`, right, metaY, { align: 'right' });
+
+    doc.setDrawColor(40);
+    doc.setLineWidth(0.6);
+    doc.rect(left, dateTop, contentWidth, dateHeight);
+    doc.line(auditorSplit, dateTop, auditorSplit, dateTop + dateHeight);
+    useFont(doc, 'bold', BODY_SIZE);
+    doc.text('Date Range:', left + 8, dateTop + 18);
+    doc.text('Auditor:', auditorSplit + 8, dateTop + 18);
+    useFont(doc, 'normal', BODY_SIZE);
+    doc.text(
+      daily
+        ? `${formatDisplayDate(payload.dateFrom)} - ${formatDisplayDate(payload.dateTo)}`
+        : formatDisplayMonth(payload.dateFrom),
+      left + 80,
+      dateTop + 18,
+    );
+    auditorLines.forEach((line, index) => {
+      doc.text(line, auditorSplit + 62, dateTop + 18 + index * BODY_LINE);
+    });
+
+    drawTableHeader(
+      doc,
+      left,
+      tableTop,
+      widths,
+      headerLines.map((lines) => lines.join('\n')),
+      headerHeight,
+    );
+    let y = bodyTop;
+    for (const row of page) {
+      let x = left;
+      row.cells.forEach((cell, index) => {
+        const width = widths[index]!;
+        doc.setDrawColor(40);
+        doc.rect(x, y, width, row.height);
+        useFont(doc, 'normal', BODY_SIZE);
+        const start = y + (row.height - cell.length * BODY_LINE) / 2 + 11;
+        const leftAligned = columns[index - 2]?.key === 'observations';
+        cell.forEach((line, lineIndex) => {
+          doc.text(line, leftAligned ? x + 6 : x + width / 2, start + lineIndex * BODY_LINE, {
+            align: leftAligned ? 'left' : 'center',
+          });
+        });
+        x += width;
+      });
+      y += row.height;
+    }
+
+    useFont(doc, 'normal', BODY_SIZE);
+    noteLines.forEach((line, index) => {
+      doc.text(line, left, notesTop + 11 + index * BODY_LINE);
+    });
+    doc.text(`File ID: ${identity.fileNumber}`, left, approvalY);
+    if (pages.length > 1) {
+      doc.text(`Page ${pageIndex + 1}/${pages.length}`, left + contentWidth * 0.4, approvalY, {
+        align: 'center',
+      });
+    }
+    useFont(doc, 'bold', BODY_SIZE);
+    doc.text(`Approved by: ${template.approvedBy} ____________________`, right, approvalY, {
+      align: 'right',
+    });
   });
 
   return Buffer.from(doc.output('arraybuffer'));

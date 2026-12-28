@@ -1,5 +1,12 @@
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
+import {
+  FACILITY_DAILY_CODE,
+  FACILITY_WEEKLY_CODE,
+  isFacilityRoster,
+  parseFacilityRoster,
+  type FacilityRosterPayload,
+} from './facility-rosters';
 
 export const AUDIT_STATUSES = ['C', 'NC', 'N/A', 'U'] as const;
 export type AuditStatus = (typeof AUDIT_STATUSES)[number];
@@ -17,7 +24,7 @@ export const IT_WEEKLY_AUDIT_AREAS = [
   'Project documentation & SOPs',
 ] as const;
 
-export type QmsFormFieldKind = 'date' | 'text' | 'daily-rows' | 'weekly-checkpoints';
+export type QmsFormFieldKind = 'date' | 'text' | 'daily-rows' | 'weekly-checkpoints' | 'month' | 'roster-rows';
 
 export type QmsFormField = {
   name: string;
@@ -95,6 +102,52 @@ export const QMS_FORM_TEMPLATES: readonly QmsFormTemplate[] = [
       { name: 'checkpoints', label: 'Audit checkpoints', kind: 'weekly-checkpoints', required: true },
     ],
   },
+  {
+    code: FACILITY_DAILY_CODE,
+    departmentCode: 'FACILITIES',
+    departmentLabel: 'Facilities and Laboratory Safety',
+    numberDepartment: 'LAB',
+    name: 'Lab – Daily audit roster',
+    fileName: 'Facilities and Laboratory Safety audit reports',
+    documentType: 'REPORT',
+    version: '01',
+    fileSeries: '004',
+    idSegment: 'DAILY',
+    formReference: null,
+    isoStandard: 'ISO 15189:2022',
+    auditCriteria: '30M/PLAN/LAB/001',
+    approvedBy: 'PSKN Pavani (Director)',
+    verifiedBy: null,
+    sequenceStartByYear: {},
+    fields: [
+      { name: 'dateFrom', label: 'Week starting Monday', kind: 'date', required: true },
+      { name: 'auditorName', label: 'Auditor', kind: 'text', required: true },
+      { name: 'rows', label: 'Audit rows', kind: 'roster-rows', required: false },
+    ],
+  },
+  {
+    code: FACILITY_WEEKLY_CODE,
+    departmentCode: 'FACILITIES',
+    departmentLabel: 'Facilities and Laboratory Safety',
+    numberDepartment: 'LAB',
+    name: 'QA & QC – Weekly audit roster',
+    fileName: 'Facilities and Laboratory Safety audit reports',
+    documentType: 'REPORT',
+    version: '01',
+    fileSeries: '004',
+    idSegment: 'WEEKLY',
+    formReference: null,
+    isoStandard: 'ISO 15189:2022',
+    auditCriteria: '30M/PLAN/QAQC/001',
+    approvedBy: 'PSKN Pavani (Director)',
+    verifiedBy: null,
+    sequenceStartByYear: {},
+    fields: [
+      { name: 'month', label: 'Audit month', kind: 'month', required: true },
+      { name: 'auditorName', label: 'Auditor', kind: 'text', required: true },
+      { name: 'rows', label: 'Audit rows', kind: 'roster-rows', required: false },
+    ],
+  },
 ];
 
 export type DailyAuditRow = {
@@ -129,7 +182,7 @@ export type WeeklyAuditPayload = {
   checkpoints: WeeklyCheckpoint[];
 };
 
-export type QmsFormPayload = DailyAuditPayload | WeeklyAuditPayload;
+export type QmsFormPayload = DailyAuditPayload | WeeklyAuditPayload | FacilityRosterPayload;
 
 export type WeeklyAuditSummary = {
   totalCheckpoints: number;
@@ -181,8 +234,15 @@ export function defaultWeekLabel(isoDate: string): string {
   return `Week ${week}, ${month} ${date.getUTCFullYear()}`;
 }
 
+export function formatDisplayMonth(isoDate: string): string {
+  return parseIsoDate(isoDate).toLocaleString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+
 export function documentTitleFor(template: QmsFormTemplate, payload: QmsFormPayload): string {
-  if (payload.kind === 'daily') {
+  if (payload.kind === 'facility-roster' && payload.schedule === 'weekly') {
+    return `${template.name} -- ${formatDisplayMonth(payload.dateFrom)}`;
+  }
+  if (payload.kind === 'daily' || payload.kind === 'facility-roster') {
     return `${template.name} -- ${formatDisplayDate(payload.dateFrom)} to ${formatDisplayDate(payload.dateTo)}`;
   }
   return `WEEKLY IT & AUTOMATION AUDIT REPORT -- ${payload.weekLabel}`;
@@ -204,6 +264,10 @@ export function parseFormPayload(
   raw: Record<string, unknown>,
   preparedBy: { name: string; designation: string },
 ): QmsFormPayload {
+  if (isFacilityRoster(template.code)) {
+    return parseFacilityRoster(template.code, raw);
+  }
+
   if (template.code === 'IT_DAILY_AUDIT_ROSTER') {
     const dateFrom = requiredDate(raw.dateFrom, 'Date range from');
     const dateTo = requiredDate(raw.dateTo, 'Date range to');

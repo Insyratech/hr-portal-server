@@ -623,6 +623,7 @@ export function createQmsWorkflowService(
         documentName,
         submissionId,
         originalFileName: input.fileName,
+        objectId,
       });
 
       const { error: insertError } = await supabase.from('qms_storage_objects').insert({

@@ -7,6 +7,12 @@ import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
 import { assertCanAccessQmsDepartment, assertHasQmsPortalAccess, type RequestMeta } from './access';
+import {
+  FACILITY_DAILY_CODE,
+  FACILITY_DAILY_COLUMNS,
+  FACILITY_WEEKLY_COLUMNS,
+  isFacilityRoster,
+} from './facility-rosters';
 import { renderFormPdf } from './form-pdf';
 import {
   documentTitleFor,
@@ -33,6 +39,11 @@ export type QmsFormTemplateView = {
   nextDocumentId: string;
   isoStandard: string;
   fields: QmsFormTemplate['fields'];
+  rosterColumns?: Array<{
+    key: string;
+    label: string;
+    kind: 'status' | 'text' | 'date';
+  }>;
 };
 
 export type QmsFormIssue = {
@@ -134,6 +145,14 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
           nextDocumentId: formatDocumentId(template, financialYear, sequenceNo),
           isoStandard: template.isoStandard,
           fields: template.fields,
+          ...(isFacilityRoster(template.code)
+            ? {
+                rosterColumns: (template.code === FACILITY_DAILY_CODE
+                  ? FACILITY_DAILY_COLUMNS
+                  : FACILITY_WEEKLY_COLUMNS
+                ).map(({ key, label, kind }) => ({ key, label, kind })),
+              }
+            : {}),
         });
       }
       return views;

@@ -20,6 +20,7 @@ import {
 } from './storage/stub-store';
 import type { QmsSubmissionStatus } from './submission-transitions';
 import type { QmsDocumentLifecycleStatus, QmsSubmissionKind } from './types';
+import { createQmsCompletedAuditService } from './completed-audit-service';
 import { createQmsFileService } from './file-service';
 import { createQmsFormService } from './form-service';
 import { createQmsWorkflowService } from './workflow-service';
@@ -107,6 +108,7 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
   const workflowSvc = () => createQmsWorkflowService(app.db!, driver());
   const formSvc = () => createQmsFormService(app.db!, env);
   const fileSvc = () => createQmsFileService(app.db!, env);
+  const completedAuditSvc = () => createQmsCompletedAuditService(app.db!, env, driver());
 
   for (const mime of STUB_UPLOAD_MIME_TYPES) {
     app.addContentTypeParser(mime, { parseAs: 'buffer' }, (_request, body, done) => {
@@ -339,6 +341,89 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
       const { id } = request.params as { id: string };
       const { fileName } = request.body as { fileName: string };
       return ok(await fileSvc().renameFile(request.user!, id, fileName, metaOf(request)));
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/completed-audits',
+    {
+      preHandler: [requireAuth()],
+      schema: {
+        querystring: Type.Object({
+          departmentId: Type.String({ format: 'uuid' }),
+          all: Type.Optional(Type.Boolean()),
+        }),
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { departmentId, all } = request.query as { departmentId: string; all?: boolean };
+      return ok(await completedAuditSvc().list(request.user!, departmentId, all === true));
+    },
+  );
+
+  app.post(
+    '/api/v1/qms/completed-audits/upload-url',
+    {
+      preHandler: [requireAuth()],
+      schema: {
+        body: Type.Object({
+          ...uploadSessionBody.properties,
+          formIssueId: Type.Optional(Type.String({ format: 'uuid' })),
+          title: Type.Optional(Type.String({ maxLength: 255 })),
+        }),
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const body = request.body as {
+        departmentId: string;
+        formIssueId?: string;
+        title?: string;
+        fileName: string;
+        contentType: string;
+        sizeBytes: number;
+      };
+      return ok(
+        await completedAuditSvc().createUpload(
+          request.user!,
+          { ...body, publicApiBase: publicApiBaseFromRequest(request, env) },
+          metaOf(request),
+        ),
+      );
+    },
+  );
+
+  app.post(
+    '/api/v1/qms/completed-audits/:id/complete',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: Type.Object({ id: Type.String({ format: 'uuid' }) }) },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await completedAuditSvc().complete(request.user!, id, metaOf(request)));
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/completed-audits/:id/download-url',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: Type.Object({ id: Type.String({ format: 'uuid' }) }) },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(
+        await completedAuditSvc().download(
+          request.user!,
+          id,
+          publicApiBaseFromRequest(request, env),
+          metaOf(request),
+        ),
+      );
     },
   );
 

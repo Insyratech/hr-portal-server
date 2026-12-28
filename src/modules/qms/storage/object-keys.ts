@@ -78,10 +78,11 @@ export function buildSubmissionObjectKey(input: {
   documentName: string;
   submissionId: string;
   originalFileName: string;
+  objectId: string;
 }): string {
   const tree = buildDocumentTreePrefix(input);
   const fileName = sanitizeObjectFileName(input.originalFileName);
-  return `${tree}/${input.submissionId}/${fileName}`;
+  return `${tree}/${input.submissionId}/${input.objectId}/${fileName}`;
 }
 
 /**
