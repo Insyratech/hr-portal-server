@@ -6,6 +6,7 @@ import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
 import { canAdjustPlastic, canManagePlastic, type RequestMeta } from './access';
 import { createInventoryCentralQrsService } from './central-qrs-service';
+import { packSearchTerms } from './public-search';
 import type {
   InventoryCentralQrKind,
   InventoryEmployeeOption,
@@ -69,6 +70,9 @@ type PlasticStockRow = {
         name: string;
         brand_name?: string | null;
         catalog_number?: string | null;
+        cas_number?: string | null;
+        notes?: string | null;
+        unit?: string | null;
         category_id: string;
         inventory_categories?:
           | { id: string; code: string; name: string }
@@ -80,6 +84,9 @@ type PlasticStockRow = {
         name: string;
         brand_name?: string | null;
         catalog_number?: string | null;
+        cas_number?: string | null;
+        notes?: string | null;
+        unit?: string | null;
         category_id: string;
         inventory_categories?:
           | { id: string; code: string; name: string }
@@ -398,7 +405,7 @@ function mapPlasticMovement(row: PlasticMovementRow): InventoryPlasticMovement {
 
 const STATION_SELECT = '*, inventory_locations(code, name)';
 const PLASTIC_SELECT =
-  '*, inventory_catalog_items(id, name, brand_name, catalog_number, category_id, inventory_categories(id, code, name)), inventory_locations(code, name), inventory_central_qrs(id, kind, name)';
+  '*, inventory_catalog_items(id, name, brand_name, catalog_number, cas_number, notes, unit, category_id, inventory_categories(id, code, name)), inventory_locations(code, name), inventory_central_qrs(id, kind, name)';
 
 async function loadActiveEmployees(supabase: HrDataClient): Promise<InventoryEmployeeOption[]> {
   const { data: employees, error } = await supabase
@@ -998,6 +1005,7 @@ export function createInventoryPlasticService(supabase: HrDataClient) {
             boxesOnHand: stock.boxesOnHand,
             unit: stock.unit,
             qtyChips: stock.qtyChips.length ? stock.qtyChips : [...DEFAULT_BOX_CHIPS],
+            searchTerms: packSearchTerms(row),
           } };
         })
         .filter((row) => !station.categoryId || row.stock.categoryId === station.categoryId)

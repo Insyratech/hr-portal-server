@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { loadPublicSearchCatalog } from './public-search';
 import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
@@ -1672,35 +1673,7 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         );
       }
 
-      const { data, error } = await supabase
-        .from('inventory_catalog_items')
-        .select('id, name, brand_name, catalog_number, unit, status, inventory_categories(name)')
-        .eq('status', 'active')
-        .order('name');
-      if (error) {
-        throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to list catalog items.', 500);
-      }
-
-      return ((data ?? []) as Array<{
-        id: string;
-        name: string;
-        brand_name: string | null;
-        catalog_number: string | null;
-        unit: string;
-        inventory_categories?: { name: string } | { name: string }[] | null;
-      }>).map((row) => {
-        const category = Array.isArray(row.inventory_categories)
-          ? row.inventory_categories[0]
-          : row.inventory_categories;
-        return {
-          id: row.id,
-          name: row.name,
-          brandName: (row.brand_name ?? '').trim(),
-          catalogNumber: (row.catalog_number ?? '').trim(),
-          categoryName: category?.name ?? '',
-          unit: row.unit,
-        };
-      });
+      return loadPublicSearchCatalog(supabase);
     },
 
     /**

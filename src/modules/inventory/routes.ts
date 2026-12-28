@@ -9,7 +9,7 @@ import { requirePermission } from '../../plugins/permissions';
 import { createInventoryAlertsService } from './alerts-service';
 import { createInventoryCentralQrsService } from './central-qrs-service';
 import { createInventoryLabRecipesService } from './lab-recipes-service';
-import { createInventoryLotsService } from './lots-service';
+import { createInventoryLotsService, MAX_RECEIVE_QUANTITY } from './lots-service';
 import { createInventoryPlasticService } from './plastic-service';
 import { createInventoryPrepService } from './prep-service';
 import { createInventoryPreLotsService } from './pre-lots-service';
@@ -123,6 +123,7 @@ const lotReceiveBody = Type.Object({
   supplierType: Type.Optional(Type.Union([Type.Literal('external'), Type.Literal('internal')])),
   purchaseDate: Type.String({ minLength: 1 }),
   qty: Type.Number({ exclusiveMinimum: 0 }),
+  quantity: Type.Optional(Type.Integer({ minimum: 1, maximum: MAX_RECEIVE_QUANTITY })),
   unit: Type.Optional(Type.String()),
   totalCost: Type.Optional(Type.Number({ minimum: 0 })),
   expiryDate: Type.Optional(Type.Union([Type.String(), Type.Null()])),
@@ -602,6 +603,7 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
             supplierType?: 'external' | 'internal';
             purchaseDate: string;
             qty: number;
+            quantity?: number;
             unit?: string;
             totalCost?: number;
             expiryDate?: string | null;

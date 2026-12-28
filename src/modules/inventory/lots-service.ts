@@ -23,6 +23,7 @@ import type {
 } from './types';
 
 const MAX_QTY_CHIPS = 15;
+export const MAX_RECEIVE_QUANTITY = 100;
 /** Phase 2 measured lots. Prep-origin lots are created from prep-service. */
 
 type LotRow = {
@@ -300,6 +301,7 @@ export function createInventoryLotsService(supabase: HrDataClient) {
         supplierType?: InventorySupplierType;
         purchaseDate: string;
         qty: number;
+        quantity?: number;
         unit?: string;
         totalCost?: number;
         expiryDate?: string | null;
@@ -316,6 +318,14 @@ export function createInventoryLotsService(supabase: HrDataClient) {
       const qty = Number(input.qty);
       if (!Number.isFinite(qty) || qty <= 0) {
         throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Received quantity must be positive.', 400);
+      }
+      const quantity = input.quantity === undefined ? 1 : input.quantity;
+      if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_RECEIVE_QUANTITY) {
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          `Quantity must be a whole number between 1 and ${MAX_RECEIVE_QUANTITY}.`,
+          400,
+        );
       }
       if (!input.purchaseDate) {
         throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Purchase date is required.', 400);
@@ -401,12 +411,34 @@ export function createInventoryLotsService(supabase: HrDataClient) {
         status: 'active',
       };
       if (openedOn) insertRow.opened_on = openedOn;
+      const costUnits = Math.round(totalCost * 10000);
+      const baseCostUnits = Math.floor(costUnits / quantity);
+      const remainderCostUnits = costUnits - baseCostUnits * quantity;
+      const lotCodes = new Set([lotCode]);
+      const insertRows = Array.from({ length: quantity }, (_, index) => {
+        let code = lotCode;
+        if (index > 0) {
+          do {
+            code = newLotCode();
+          } while (lotCodes.has(code));
+          lotCodes.add(code);
+        }
+        return {
+          ...insertRow,
+          lot_code: code,
+          qr_token: index === 0 ? qrToken : newQrToken(),
+          total_cost:
+            quantity === 1
+              ? totalCost
+              : (baseCostUnits + (index < remainderCostUnits ? 1 : 0)) / 10000,
+        };
+      });
       const { data: inserted, error: insertError } = await supabase
         .from('inventory_lots')
-        .insert(insertRow)
-        .select(LOT_SELECT)
-        .single();
-      if (insertError || !inserted) {
+        .insert(insertRows)
+        .select(LOT_SELECT);
+      const insertedRows = (inserted ?? []) as LotRow[];
+      if (insertError || insertedRows.length === 0) {
         if (insertError?.code === '23505') {
           throw new AppError(API_ERROR_CODES.CONFLICT, 'Lot code collision — please retry.', 409);
         }
@@ -420,8 +452,8 @@ export function createInventoryLotsService(supabase: HrDataClient) {
         throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, insertError?.message ?? 'Failed to receive lot.', 500);
       }
 
-      const lot = mapLot(inserted as LotRow);
-      const { error: movementError } = await supabase.from('inventory_movements').insert({
+      const receivedLots = insertedRows.map(mapLot);
+      const movements = receivedLots.map((lot) => ({
         lot_id: lot.id,
         movement_type: 'receive',
         qty,
@@ -431,26 +463,32 @@ export function createInventoryLotsService(supabase: HrDataClient) {
         employee_id: actor.employeeId,
         notes: 'Receipt',
         created_by: actor.employeeId,
-      });
+      }));
+      const { error: movementError } = await supabase
+        .from('inventory_movements')
+        .insert(quantity === 1 ? movements[0]! : movements);
       if (movementError) {
         throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Lot created but ledger write failed.', 500);
       }
 
-      await writeAuditLog(supabase, {
-        actorId: actor.employeeId,
-        action: 'inventory_lot.receive',
-        entityType: 'inventory_lot',
-        entityId: lot.id,
-        newValues: {
-          lotCode: lot.lotCode,
-          catalogItemId: lot.catalogItemId,
-          qty,
-          unit,
-          locationId: lot.locationId,
-        },
-        ...meta,
-      });
-      return lot;
+      for (const lot of receivedLots) {
+        await writeAuditLog(supabase, {
+          actorId: actor.employeeId,
+          action: 'inventory_lot.receive',
+          entityType: 'inventory_lot',
+          entityId: lot.id,
+          newValues: {
+            lotCode: lot.lotCode,
+            catalogItemId: lot.catalogItemId,
+            qty,
+            unit,
+            locationId: lot.locationId,
+            ...(quantity > 1 ? { quantity } : {}),
+          },
+          ...meta,
+        });
+      }
+      return receivedLots.find((lot) => lot.lotCode === lotCode) ?? receivedLots[0]!;
     },
 
     async getLotPrint(

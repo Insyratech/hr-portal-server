@@ -331,6 +331,7 @@ export type InventoryPublicLabCatalogItem = {
   catalogNumber: string;
   categoryName: string;
   unit: string;
+  searchTerms?: string[];
 };
 
 /** First-time Manual protocol: creates a work type + method, then logs usage. */
@@ -486,6 +487,7 @@ export type InventoryPublicCentralLotItem = {
   unit: string;
   qtyChips: number[];
   expiryDate: string | null;
+  searchTerms?: string[];
 };
 
 export type InventoryPublicCentralCard = {
@@ -676,6 +678,7 @@ export type InventoryPublicStationItem = {
   boxesOnHand: number;
   unit: string;
   qtyChips: number[];
+  searchTerms?: string[];
 };
 
 export type InventoryPublicStationCard = {

@@ -4,6 +4,18 @@ import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
 import { canManageLots, canManagePlastic } from './access';
 import { createInventoryLabRecipesService } from './lab-recipes-service';
+import {
+  catalogSearchTerms,
+  collectSearchTerms,
+  loadPublicSearchCatalog,
+  locationSearchTerms,
+  packSearchTerms,
+  SEARCH_CATALOG_SELECT,
+  SEARCH_LOCATION_SELECT,
+  type Relation,
+  type SearchCatalog,
+  type SearchLocation,
+} from './public-search';
 import type {
   InventoryCentralQr,
   InventoryCentralQrKind,
@@ -33,10 +45,10 @@ type CentralQrRow = {
 const CENTRAL_SELECT = 'id, kind, name, qr_token, status, notes, created_at, updated_at';
 
 const LOT_LIST_SELECT =
-  'id, lot_code, remaining_qty, unit, qty_chips, status, expiry_date, inventory_catalog_items(id, name, catalog_number, inventory_categories(name))';
+  `id, lot_code, received_qty, remaining_qty, unit, qty_chips, status, expiry_date, supplier_name, notes, inventory_catalog_items(${SEARCH_CATALOG_SELECT}), ${SEARCH_LOCATION_SELECT}`;
 
 const PLASTIC_LIST_SELECT =
-  'id, stock_code, manufacturer, size_label, boxes_on_hand, unit, qty_chips, status, inventory_catalog_items(id, name)';
+  `id, stock_code, manufacturer, size_label, attributes, boxes_on_hand, unit, qty_chips, status, supplier_name, notes, inventory_catalog_items(${SEARCH_CATALOG_SELECT}), ${SEARCH_LOCATION_SELECT}`;
 
 function one<T>(value: T | T[] | null | undefined): T | null {
   if (!value) return null;
@@ -206,32 +218,7 @@ export function createInventoryCentralQrsService(supabase: HrDataClient) {
 
     async listStorageGuideCatalog(token: string): Promise<InventoryPublicLabCatalogItem[]> {
       await this.assertStorageGuideToken(token);
-      const { data, error } = await supabase
-        .from('inventory_catalog_items')
-        .select('id, name, brand_name, catalog_number, unit, status, inventory_categories(name)')
-        .eq('status', 'active')
-        .order('name');
-      if (error) {
-        throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to list catalog items.', 500);
-      }
-      return ((data ?? []) as Array<{
-        id: string;
-        name: string;
-        brand_name: string | null;
-        catalog_number: string | null;
-        unit: string;
-        inventory_categories?: { name: string } | { name: string }[] | null;
-      }>).map((row) => {
-        const category = one(row.inventory_categories);
-        return {
-          id: row.id,
-          name: row.name,
-          brandName: (row.brand_name ?? '').trim(),
-          catalogNumber: (row.catalog_number ?? '').trim(),
-          categoryName: category?.name ?? '',
-          unit: row.unit,
-        };
-      });
+      return loadPublicSearchCatalog(supabase);
     },
 
     async lookupStorageGuideLocations(
@@ -423,25 +410,18 @@ export function createInventoryCentralQrsService(supabase: HrDataClient) {
         for (const row of (lotRows ?? []) as Array<{
           id: string;
           lot_code: string;
+          received_qty: number | string;
           remaining_qty: number | string;
           unit: string;
           qty_chips: unknown;
           expiry_date: string | null;
-          inventory_catalog_items?:
-            | {
-                name: string;
-                catalog_number?: string | null;
-                inventory_categories?: { name: string } | { name: string }[] | null;
-              }
-            | {
-                name: string;
-                catalog_number?: string | null;
-                inventory_categories?: { name: string } | { name: string }[] | null;
-              }[]
-            | null;
+          supplier_name: string | null;
+          notes: string | null;
+          inventory_catalog_items?: Relation<SearchCatalog>;
+          inventory_locations?: Relation<SearchLocation>;
         }>) {
           const catalog = one(row.inventory_catalog_items);
-          const category = one(catalog?.inventory_categories ?? null);
+          const category = one(catalog?.inventory_categories);
           lots.push({
             id: row.id,
             lotCode: row.lot_code,
@@ -452,6 +432,13 @@ export function createInventoryCentralQrsService(supabase: HrDataClient) {
             unit: row.unit,
             qtyChips: parseQtyChips(row.qty_chips),
             expiryDate: row.expiry_date,
+            searchTerms: collectSearchTerms(
+              catalogSearchTerms(catalog),
+              locationSearchTerms(row.inventory_locations),
+              `${asNumber(row.received_qty)} ${row.unit}`,
+              row.supplier_name,
+              row.notes,
+            ),
           });
         }
       }
@@ -474,7 +461,11 @@ export function createInventoryCentralQrsService(supabase: HrDataClient) {
         boxes_on_hand: number | string;
         unit: string;
         qty_chips: unknown;
-        inventory_catalog_items?: { name: string } | { name: string }[] | null;
+        attributes: unknown;
+        supplier_name: string | null;
+        notes: string | null;
+        inventory_catalog_items?: Relation<SearchCatalog>;
+        inventory_locations?: Relation<SearchLocation>;
       }>) {
         const catalog = one(row.inventory_catalog_items);
         plasticItems.push({
@@ -486,6 +477,7 @@ export function createInventoryCentralQrsService(supabase: HrDataClient) {
           boxesOnHand: Math.trunc(asNumber(row.boxes_on_hand)),
           unit: row.unit,
           qtyChips: parseQtyChips(row.qty_chips).map((n) => Math.trunc(n)).filter((n) => n > 0),
+          searchTerms: packSearchTerms(row),
         });
       }
 
