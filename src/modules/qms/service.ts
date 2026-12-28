@@ -99,6 +99,7 @@ type DocumentRow = {
     | { id: string; revision_number: number }
     | { id: string; revision_number: number }[]
     | null;
+  qms_files?: { file_number: string } | { file_number: string }[] | null;
 };
 
 function one<T>(value: T | T[] | null | undefined): T | null {
@@ -163,6 +164,7 @@ function mapDocument(row: DocumentRow): QmsDocumentListItem {
     id: row.id,
     documentCode: row.document_code,
     documentName: row.document_name,
+    fileNumber: one(row.qms_files)?.file_number ?? null,
     departmentId: row.department_id,
     departmentCode: department?.code ?? '',
     departmentName: department?.name ?? '',
@@ -188,7 +190,7 @@ const ASSIGNMENT_SELECT =
   '*, employees!employee_id(employee_code, full_name, email, status, deleted_at), qms_departments(id, code, name, gcs_folder_prefix)';
 
 const DOCUMENT_SELECT =
-  '*, qms_departments(id, code, name, gcs_folder_prefix), qms_document_types(id, code, name), employees!owner_employee_id(id, full_name), current_version:qms_document_versions!qms_documents_current_version_fkey(id, revision_number)';
+  '*, qms_departments(id, code, name, gcs_folder_prefix), qms_document_types(id, code, name), qms_files(file_number), employees!owner_employee_id(id, full_name), current_version:qms_document_versions!qms_documents_current_version_fkey(id, revision_number)';
 
 export function createQmsService(supabase: HrDataClient) {
   async function requireActiveEmployee(employeeId: string): Promise<void> {
