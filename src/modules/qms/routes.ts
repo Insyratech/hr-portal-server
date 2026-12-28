@@ -21,6 +21,7 @@ import {
 import type { QmsSubmissionStatus } from './submission-transitions';
 import type { QmsDocumentLifecycleStatus, QmsSubmissionKind } from './types';
 import { createQmsCompletedAuditService } from './completed-audit-service';
+import { createQmsUploadedDocumentService } from './uploaded-document-service';
 import { createQmsFileService } from './file-service';
 import { createQmsFormService } from './form-service';
 import { createQmsWorkflowService } from './workflow-service';
@@ -109,6 +110,42 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
   const formSvc = () => createQmsFormService(app.db!, env);
   const fileSvc = () => createQmsFileService(app.db!, env);
   const completedAuditSvc = () => createQmsCompletedAuditService(app.db!, env, driver());
+  const uploadedDocumentSvc = () => createQmsUploadedDocumentService(app.db!, env, driver());
+
+  app.get(
+    '/api/v1/qms/uploaded-documents',
+    {
+      preHandler: [requireAuth()],
+      schema: {
+        querystring: Type.Object({ departmentId: Type.String({ format: 'uuid' }) }),
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { departmentId } = request.query as { departmentId: string };
+      return ok(await uploadedDocumentSvc().list(request.user!, departmentId));
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/uploaded-documents/:id/download-url',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: Type.Object({ id: Type.String({ format: 'uuid' }) }) },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(
+        await uploadedDocumentSvc().download(
+          request.user!,
+          id,
+          publicApiBaseFromRequest(request, env),
+          metaOf(request),
+        ),
+      );
+    },
+  );
 
   for (const mime of STUB_UPLOAD_MIME_TYPES) {
     app.addContentTypeParser(mime, { parseAs: 'buffer' }, (_request, body, done) => {
