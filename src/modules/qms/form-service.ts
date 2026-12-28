@@ -9,10 +9,8 @@ import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
 import { assertCanAccessQmsDepartment, assertHasQmsPortalAccess, type RequestMeta } from './access';
 import {
-  FACILITY_DAILY_CODE,
-  FACILITY_DAILY_COLUMNS,
-  FACILITY_WEEKLY_COLUMNS,
   isFacilityRoster,
+  rosterColumnsFor,
 } from './facility-rosters';
 import { renderFormPdf } from './form-pdf';
 import {
@@ -148,7 +146,7 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
     if (!fileNumber) {
       throw new AppError(
         API_ERROR_CODES.SERVICE_UNAVAILABLE,
-        'QMS File ID is not available. Apply migration 127_qms_document_name_file_mapping.sql.',
+        'QMS File ID is not available. Apply the latest QMS database migrations.',
         503,
       );
     }
@@ -211,10 +209,11 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
           fields: template.fields,
           ...(isFacilityRoster(template.code)
             ? {
-                rosterColumns: (template.code === FACILITY_DAILY_CODE
-                  ? FACILITY_DAILY_COLUMNS
-                  : FACILITY_WEEKLY_COLUMNS
-                ).map(({ key, label, kind }) => ({ key, label, kind })),
+                rosterColumns: rosterColumnsFor(template.code).map(({ key, label, kind }) => ({
+                  key,
+                  label,
+                  kind,
+                })),
               }
             : {}),
         });

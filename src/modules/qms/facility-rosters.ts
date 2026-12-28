@@ -3,6 +3,7 @@ import { AppError } from '../../shared/errors/app-error';
 
 export const FACILITY_DAILY_CODE = 'FACILITY_DAILY_AUDIT_ROSTER';
 export const FACILITY_WEEKLY_CODE = 'FACILITY_WEEKLY_AUDIT_ROSTER';
+export const QA_QC_WEEKLY_CODE = 'QA_QC_WEEKLY_AUDIT_ROSTER';
 
 export type FacilityRosterColumn = {
   key: string;
@@ -70,6 +71,43 @@ export const FACILITY_WEEKLY_COLUMNS: FacilityRosterColumn[] = [
   },
 ];
 
+export const QA_QC_WEEKLY_COLUMNS: FacilityRosterColumn[] = [
+  status('documentation', 'Documentation audit', 'Documentation\nAudit'),
+  status('testing', 'Testing audit', 'Testing\nAudit'),
+  status('laboratory', 'Laboratory audit', 'Laboratory\nAudit'),
+  status('it', 'IT audit', 'IT\nAudit'),
+  {
+    key: 'observations',
+    label: 'Issue / observation / evidence ref.',
+    pdfHeader: 'Issue / Observation /\nEvidence Ref.',
+    kind: 'text',
+  },
+  {
+    key: 'checkedBy',
+    label: 'Checked by (incharge)',
+    pdfHeader: 'Checked By\n(Incharge)',
+    kind: 'text',
+  },
+  {
+    key: 'verifiedBy',
+    label: 'Verified by (auditor)',
+    pdfHeader: 'Verified By\n(Auditor)',
+    kind: 'text',
+  },
+  {
+    key: 'verificationDate',
+    label: 'Verification date',
+    pdfHeader: 'Verification\nDate',
+    kind: 'date',
+  },
+];
+
+export function rosterColumnsFor(code: string): FacilityRosterColumn[] {
+  if (code === FACILITY_DAILY_CODE) return FACILITY_DAILY_COLUMNS;
+  if (code === QA_QC_WEEKLY_CODE) return QA_QC_WEEKLY_COLUMNS;
+  return FACILITY_WEEKLY_COLUMNS;
+}
+
 export type FacilityRosterRow = {
   auditDate: string;
   values: Record<string, string>;
@@ -104,7 +142,7 @@ function parseDate(value: unknown, label: string): Date {
 }
 
 export function isFacilityRoster(code: string): boolean {
-  return code === FACILITY_DAILY_CODE || code === FACILITY_WEEKLY_CODE;
+  return code === FACILITY_DAILY_CODE || code === FACILITY_WEEKLY_CODE || code === QA_QC_WEEKLY_CODE;
 }
 
 export function parseFacilityRoster(
@@ -165,7 +203,7 @@ export function parseFacilityRoster(
     byDate.set(row.auditDate, values as Record<string, unknown>);
   }
 
-  const columns = daily ? FACILITY_DAILY_COLUMNS : FACILITY_WEEKLY_COLUMNS;
+  const columns = rosterColumnsFor(code);
   const rows = dates.map((auditDate) => {
     const input = byDate.get(auditDate) ?? {};
     const values: Record<string, string> = {};

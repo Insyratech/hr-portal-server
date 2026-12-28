@@ -5,8 +5,8 @@ import { jsPDF } from 'jspdf';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import {
-  FACILITY_DAILY_COLUMNS,
-  FACILITY_WEEKLY_COLUMNS,
+  QA_QC_WEEKLY_CODE,
+  rosterColumnsFor,
   type FacilityRosterPayload,
 } from './facility-rosters';
 import {
@@ -284,12 +284,15 @@ function renderFacilityRoster(
   const right = pageWidth - margin - 8;
   const contentWidth = right - left;
   const daily = payload.schedule === 'daily';
-  const columns = daily ? FACILITY_DAILY_COLUMNS : FACILITY_WEEKLY_COLUMNS;
+  const qaQc = template.code === QA_QC_WEEKLY_CODE;
+  const columns = rosterColumnsFor(template.code);
 
   const headers = ['S. No.', 'Audit Date', ...columns.map((column) => column.pdfHeader)];
   const weights = daily
     ? [0.0453, 0.0856, 0.1108, 0.0982, 0.0907, 0.097, 0.0982, 0.0529, 0.0856, 0.0831, 0.0762, 0.0762]
-    : [0.045, 0.09, 0.11, 0.1, 0.1, 0.085, 0.16, 0.1, 0.11, 0.1];
+    : qaQc
+      ? [0.058, 0.09, 0.12, 0.072, 0.092, 0.06, 0.17, 0.1, 0.108, 0.13]
+      : [0.045, 0.09, 0.11, 0.1, 0.1, 0.085, 0.16, 0.1, 0.11, 0.1];
   const widths = weights.map((weight) => contentWidth * weight);
   widths[widths.length - 1] = contentWidth - widths.slice(0, -1).reduce((sum, width) => sum + width, 0);
 
@@ -306,7 +309,13 @@ function renderFacilityRoster(
         `Ref: ${identity.referenceDocument?.documentId ?? ''}${identity.referenceDocument?.revisionNumber != null ? `, REV-${String(identity.referenceDocument.revisionNumber).padStart(2, '0')}` : ''}. Download on Monday and submit the completed roster at the end of the week.`,
         'Audit status: C = Compliant | NC = Non-conformity | N/A = Not applicable | U = Not checked (roster only)',
       ]
-    : [
+    : qaQc
+      ? [
+          'Conduct one audit per week. Enter the audit status after review; record findings, evidence references and any N/A justification in the observations column.',
+          'Review scope: Documentation – SOPs, records and document control; Testing – methods, results and QC records; Laboratory – equipment, calibration and safety; IT – access, backups and Supabase / Render / Vercel logs, where applicable.',
+          'Audit status: C = Compliant | NC = Non-compliant | N/A = Not applicable | U = Not checked',
+        ]
+      : [
         'Conduct one audit per week; use an additional sheet for a fifth week if applicable. Record status, findings, evidence, corrective actions and N/A justification.',
         'Review scope: Reagents/materials – lot, expiry and storage; Equipment/conditions – calibration, maintenance and temperature logs; Testing/controls – sample traceability, control results and acceptance criteria; Records/CAPA – SOP compliance, QC records, deviations and action closure.',
         'Audit status: C = Compliant | NC = Non-compliant | N/A = Not applicable | U = Not checked',
@@ -318,7 +327,7 @@ function renderFacilityRoster(
 
   const auditorSplit = left + contentWidth * 0.62;
   const auditorLines = doc.splitTextToSize(payload.auditorName, right - auditorSplit - 72) as string[];
-  const department = `Department / site: ${daily ? template.departmentLabel : 'QC'}`;
+  const department = `Department / site: ${daily || qaQc ? template.departmentLabel : 'QC'}`;
   const metadata = referenceMetadataLayout(
     doc, identity, department, template.isoStandard, left, right, 0.38,
   );
@@ -398,7 +407,7 @@ function renderFacilityRoster(
     doc.rect(left, dateTop, contentWidth, dateHeight);
     doc.line(auditorSplit, dateTop, auditorSplit, dateTop + dateHeight);
     useFont(doc, 'bold', BODY_SIZE);
-    doc.text('Date Range:', left + 8, dateTop + 18);
+    doc.text(daily ? 'Date Range:' : 'Month:', left + 8, dateTop + 18);
     doc.text('Auditor:', auditorSplit + 8, dateTop + 18);
     useFont(doc, 'normal', BODY_SIZE);
     doc.text(
