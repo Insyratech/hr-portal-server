@@ -23,6 +23,8 @@ export type QmsApprovalDecision = 'REQUEST_CHANGES' | 'REJECT' | 'APPROVE' | 'PU
 
 export type QmsDepartment = {
   id: string;
+  parentCode: string | null;
+  parentName: string | null;
   code: string;
   name: string;
   gcsFolderPrefix: string;

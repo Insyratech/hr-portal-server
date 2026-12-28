@@ -10,6 +10,8 @@ type DepartmentEmbed = {
   code: string;
   name: string;
   gcs_folder_prefix: string;
+  parent_code: string | null;
+  parent_name: string | null;
 };
 
 function one<T>(value: T | T[] | null | undefined): T | null {
@@ -26,7 +28,7 @@ export async function loadQmsPortalAccess(
   const { data, error } = await supabase
     .from('qms_user_department_roles')
     .select(
-      'access_level, department_id, is_active, qms_departments(id, code, name, gcs_folder_prefix)',
+      'access_level, department_id, is_active, qms_departments(id, code, name, gcs_folder_prefix, parent_code, parent_name)',
     )
     .eq('employee_id', actor.employeeId)
     .eq('is_active', true);
@@ -55,13 +57,15 @@ export async function loadQmsPortalAccess(
       code: department.code,
       name: department.name,
       gcsFolderPrefix: department.gcs_folder_prefix,
+      parentCode: department.parent_code,
+      parentName: department.parent_name,
     });
   }
 
   if (highAuthority) {
     const { data: allDepts, error: deptError } = await supabase
       .from('qms_departments')
-      .select('id, code, name, gcs_folder_prefix')
+      .select('id, code, name, gcs_folder_prefix, parent_code, parent_name')
       .eq('is_active', true)
       .order('sort_order')
       .order('name');
@@ -73,6 +77,8 @@ export async function loadQmsPortalAccess(
       code: dept.code,
       name: dept.name,
       gcsFolderPrefix: dept.gcs_folder_prefix,
+      parentCode: dept.parent_code,
+      parentName: dept.parent_name,
     }));
     return {
       highAuthority: true,

@@ -25,6 +25,8 @@ import type {
 
 type DepartmentRow = {
   id: string;
+  parent_code: string | null;
+  parent_name: string | null;
   code: string;
   name: string;
   gcs_folder_prefix: string;
@@ -110,6 +112,8 @@ function one<T>(value: T | T[] | null | undefined): T | null {
 function mapDepartment(row: DepartmentRow): QmsDepartment {
   return {
     id: row.id,
+    parentCode: row.parent_code,
+    parentName: row.parent_name,
     code: row.code,
     name: row.name,
     gcsFolderPrefix: row.gcs_folder_prefix,

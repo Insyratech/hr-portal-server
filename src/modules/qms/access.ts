@@ -11,6 +11,8 @@ export type QmsPortalDepartment = {
   code: string;
   name: string;
   gcsFolderPrefix: string;
+  parentCode: string | null;
+  parentName: string | null;
 };
 
 /** Resolved assignment scope for the signed-in employee (not an ERP managerial hat). */

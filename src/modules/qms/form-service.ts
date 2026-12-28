@@ -270,19 +270,28 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
 
     async exportRegister(actor: RequestUser): Promise<Buffer> {
       const issues = await this.listIssues(actor);
+      const access = await loadQmsPortalAccess(supabase, actor);
+      const departments = new Map(access.departments.map((department) => [department.id, department]));
       const sheet = XLSX.utils.json_to_sheet(
-        issues.map((issue) => ({
-          'File ID': issue.fileNumber,
-          'Document ID': issue.documentId,
-          'Document Title': issue.documentTitle,
-          Department: issue.departmentLabel,
-          'Document Type': issue.documentType,
-          Version: issue.version,
-          'Control Status': issue.controlStatus,
-          Responsible: issue.responsibleName,
-          'Downloaded By': issue.downloadedByName,
-          'Downloaded At': issue.downloadedAt,
-        })),
+        issues.map((issue) => {
+          const department = departments.get(issue.departmentId);
+          return {
+            'File ID': issue.fileNumber,
+            'Document ID': issue.documentId,
+            'Document Title': issue.documentTitle,
+            Department: department ? department.parentName || department.name : issue.departmentLabel,
+            Subdepartment:
+              department?.parentCode && ['M', 'QAQC', 'TEST'].includes(department.parentCode)
+                ? department.name
+                : '',
+            'Document Type': issue.documentType,
+            Version: issue.version,
+            'Control Status': issue.controlStatus,
+            Responsible: issue.responsibleName,
+            'Downloaded By': issue.downloadedByName,
+            'Downloaded At': issue.downloadedAt,
+          };
+        }),
       );
       const workbook = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(workbook, sheet, 'IT & LIS');

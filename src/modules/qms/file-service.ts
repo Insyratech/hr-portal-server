@@ -150,8 +150,8 @@ export function createQmsFileService(supabase: HrDataClient, env: Env) {
           `select coalesce(
                     case when f.financial_year = context.year then f.file_number
                          when f.id is not null then
-                           '30M/' || context.year || '/' || split_part(f.file_number, '/', 3)
-                           || '/' || split_part(f.file_number, '/', 4)
+                           '30M/' || context.year || '/' || public.qms_department_file_prefix($1::uuid)
+                           || '/' || substring(f.file_number from '/([0-9]+)$')
                     end,
                     public.qms_next_file_number($1::uuid, context.year)
                   ) as file_number,
