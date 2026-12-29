@@ -5,6 +5,7 @@ import { PERMISSIONS } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
 import { ok } from '../../shared/http/ok';
 import { requirePermission } from '../../plugins/permissions';
+import { monthInIst } from '../../shared/ist-format';
 import { requireDb } from '../leave/support';
 import { createWorkBoardService } from './admin-board';
 import { createWorkAnalyticsService } from './analytics';
@@ -114,7 +115,7 @@ export async function registerWorkRoutes(app: FastifyInstance): Promise<void> {
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const query = request.query as { month?: string; employeeId?: string };
-      const month = query.month && /^\d{4}-\d{2}$/.test(query.month) ? query.month : new Date().toISOString().slice(0, 7);
+      const month = query.month && /^\d{4}-\d{2}$/.test(query.month) ? query.month : monthInIst();
       return ok(await createDailyWorkService(requireDb(app.db)).getHistory(request.user, month, query.employeeId));
     },
   );

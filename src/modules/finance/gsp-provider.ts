@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { Env } from '../../config/env';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
+import { todayInIst } from '../../shared/ist-format';
 
 export type GspMode = 'sandbox' | 'live';
 
@@ -138,7 +139,7 @@ function createSandboxProvider(): GspProvider {
     },
     async generateEwayBill(input) {
       const ewbNumber = `99${Date.now().toString().slice(-10)}`;
-      const validUntil = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const validUntil = todayInIst(new Date(Date.now() + 3 * 24 * 60 * 60 * 1000));
       const requestPayload = {
         supplyType: 'O',
         docType: input.sourceType === 'invoice' ? 'INV' : 'CHL',

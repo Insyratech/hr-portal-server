@@ -15,9 +15,10 @@ const weekly = findFormTemplate('IT_WEEKLY_AUDIT_REPORT');
 
 describe('QMS form numbering', () => {
   it('uses the April financial year and the IT audit series', () => {
-    expect(financialYearLabel(new Date(2026, 11, 27))).toBe('26-27');
-    expect(financialYearLabel(new Date(2027, 2, 31))).toBe('26-27');
-    expect(financialYearLabel(new Date(2027, 3, 1))).toBe('27-28');
+    expect(financialYearLabel(new Date('2026-12-27T00:00:00+05:30'))).toBe('26-27');
+    expect(financialYearLabel(new Date('2027-03-31T23:30:00+05:30'))).toBe('26-27');
+    expect(financialYearLabel(new Date('2027-03-31T20:00:00.000Z'))).toBe('27-28');
+    expect(financialYearLabel(new Date('2027-04-01T00:00:00+05:30'))).toBe('27-28');
     expect(daily).not.toBeNull();
     expect(weekly).not.toBeNull();
     expect(formatDocumentId(daily!, '30M/26-27/IT/008', 4)).toBe('30M/26-27/IT/008/DAILY/004');

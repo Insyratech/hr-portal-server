@@ -1,6 +1,7 @@
 import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
+import { todayInIst } from '../../shared/ist-format';
 import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
 import { canViewDirectoryMasterPay, canWriteDirectoryMasterPay } from './access';
@@ -122,7 +123,7 @@ export function normalizePayment(input: PaymentInput): PaymentInput {
 }
 
 function currentOf(rows: CompensationRecord[]): CompensationRecord | null {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayInIst();
   return rows.find((row) => row.effectiveFrom <= today) ?? rows[0] ?? null;
 }
 
@@ -164,7 +165,7 @@ export function createEmployeeMasterService(supabase: HrDataClient) {
       if (!canWriteDirectoryMasterPay(actor)) {
         throw new AppError(API_ERROR_CODES.FORBIDDEN, 'Only HR Manager can update compensation.', 403);
       }
-      const normalized = normalizeCompensation(input, new Date().toISOString().slice(0, 10));
+      const normalized = normalizeCompensation(input, todayInIst());
       const { data: existing } = await supabase
         .from('employee_compensation')
         .select('*')

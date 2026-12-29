@@ -3,11 +3,11 @@ import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../shared/constants/permissions';
 import { isCsoDomainOwner } from '../../shared/domain-owners';
 import { AppError } from '../../shared/errors/app-error';
+import { todayInIst } from '../../shared/ist-format';
 import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
 import { portalUrl } from '../notifications/mail';
 import { loadStaffById, notifyStaff } from '../notifications/notify-staff';
-import { formatIsoDate } from '../leave/day-count';
 import { loadWorkingDays } from '../leave/support';
 import { weekBounds, nextWeekStart } from './week-bounds';
 import { ensureWeeklyPlan } from './plans';
@@ -663,7 +663,7 @@ export function createWorkService(supabase: HrDataClient) {
           throw new AppError(API_ERROR_CODES.FORBIDDEN, 'You cannot view another person’s week.', 403);
         }
       }
-      const isoDate = input.date && /^\d{4}-\d{2}-\d{2}$/.test(input.date) ? input.date : formatIsoDate(new Date());
+      const isoDate = input.date && /^\d{4}-\d{2}-\d{2}$/.test(input.date) ? input.date : todayInIst();
       const workingDays = await loadWorkingDays(supabase);
       const week = weekBounds(isoDate, workingDays);
       const planId = await ensurePlan(employeeId, week.start, week.end);
@@ -1155,7 +1155,7 @@ export function createWorkService(supabase: HrDataClient) {
       }
 
       const workingDays = await loadWorkingDays(supabase);
-      const week = weekBounds(formatIsoDate(new Date()), workingDays);
+      const week = weekBounds(todayInIst(), workingDays);
       const planId = await ensurePlan(employeeId, week.start, week.end);
       const existing = await loadPriorities(planId);
       const isAdditional = resolveProjectPriorityIsAdditional(existing, type, milestoneId);

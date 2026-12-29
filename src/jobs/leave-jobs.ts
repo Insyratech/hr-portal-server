@@ -1,5 +1,5 @@
 import type { HrDataClient } from '../db/hr-client';
-import { formatIsoDate } from '../modules/leave/day-count';
+import { todayInIst } from '../shared/ist-format';
 import { currentPeriod, loadActivePolicy } from '../modules/leave/support';
 import { computeCarryForward, previousPeriod } from './leave-allocation-helpers';
 
@@ -158,7 +158,7 @@ export type ReminderResult = {
 };
 
 export async function runDailyReminders(supabase: HrDataClient, now = new Date()): Promise<ReminderResult> {
-  const today = formatIsoDate(now);
+  const today = todayInIst(now);
   const dayStart = `${today}T00:00:00.000Z`;
   const dayEnd = `${today}T23:59:59.999Z`;
 

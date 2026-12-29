@@ -3,6 +3,7 @@ import { loadPublicSearchCatalog } from './public-search';
 import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
+import { todayInIst } from '../../shared/ist-format';
 import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
 import { canManageLab, type RequestMeta } from './access';
@@ -31,11 +32,9 @@ function newQrToken(): string {
 }
 
 function newLotCode(now = new Date()): string {
-  const y = now.getUTCFullYear().toString().slice(-2);
-  const m = String(now.getUTCMonth() + 1).padStart(2, '0');
-  const d = String(now.getUTCDate()).padStart(2, '0');
+  const stamp = todayInIst(now).replaceAll('-', '').slice(2);
   const rand = randomBytes(3).toString('hex').toUpperCase();
-  return `LOT-${y}${m}${d}-${rand}`;
+  return `LOT-${stamp}-${rand}`;
 }
 
 type ActivityRow = {
@@ -1553,7 +1552,7 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
             central_qr_id: centralRow.id,
             supplier_name: 'Lab prep',
             supplier_type: 'internal',
-            purchase_date: new Date().toISOString().slice(0, 10),
+            purchase_date: todayInIst(),
             received_qty: outputQty,
             remaining_qty: outputQty,
             unit: (recipe.finalVolumeUnit || catalog.unit || 'mL').trim(),

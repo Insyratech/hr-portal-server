@@ -5,6 +5,7 @@ import { PERMISSIONS } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
 import { ok } from '../../shared/http/ok';
 import { requireAuth, requirePermission } from '../../plugins/permissions';
+import { monthInIst } from '../../shared/ist-format';
 import { createCompOffWorkService } from './service';
 import type { CompOffWorkStatus } from './types';
 
@@ -55,7 +56,7 @@ export async function registerCompOffWorkRoutes(app: FastifyInstance): Promise<v
         throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, 'Database is not configured.', 503);
       }
       const query = request.query as { month?: string };
-      const month = query.month?.trim() || new Date().toISOString().slice(0, 7);
+      const month = query.month?.trim() || monthInIst();
       return ok(await createCompOffWorkService(app.db).listEligibleLeaves(request.user, month));
     },
   );

@@ -2,6 +2,7 @@ import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { ROLE_CODES } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
+import { todayInIst } from '../../shared/ist-format';
 import type { RequestUser } from '../../shared/types/request-user';
 import { portalUrl, sendPortalMail } from '../notifications/mail';
 import { listStaffByRole } from '../notifications/notify-staff';
@@ -127,7 +128,7 @@ function one<T>(value: T | T[] | null | undefined): T | null {
 }
 
 function todayIso(now = new Date()): string {
-  return now.toISOString().slice(0, 10);
+  return todayInIst(now);
 }
 
 function addDaysIso(isoDate: string, days: number): string {

@@ -1,6 +1,7 @@
 import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
+import { todayInIst } from '../../shared/ist-format';
 import type { RequestUser } from '../../shared/types/request-user';
 import { addUtcDays, formatIsoDate, parseIsoDate } from '../leave/day-count';
 import { loadWorkingDays } from '../leave/support';
@@ -340,7 +341,7 @@ export function createDailyWorkService(supabase: HrDataClient) {
       const start = `${month}-01`;
       const startDate = parseIsoDate(start);
       const endDate = formatIsoDate(new Date(Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth() + 1, 0)));
-      const today = formatIsoDate(new Date());
+      const today = todayInIst();
       const days = [];
       for (const isoDate of eachDate(start, endDate)) {
         const context = await loadDayContext(supabase, target, isoDate);

@@ -2,8 +2,8 @@ import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
+import { todayInIst } from '../../shared/ist-format';
 import type { RequestUser } from '../../shared/types/request-user';
-import { formatIsoDate } from '../leave/day-count';
 import { loadWorkingDays } from '../leave/support';
 import { loadStaffById, notifyStaff } from '../notifications/notify-staff';
 import { portalUrl } from '../notifications/mail';
@@ -124,7 +124,7 @@ export function createLeadDeskService(supabase: HrDataClient) {
       }
       const project = await loadProjectForLead(actor, projectId);
       const workingDays = await loadWorkingDays(supabase);
-      const isoDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : formatIsoDate(new Date());
+      const isoDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : todayInIst();
       const week = weekBounds(isoDate, workingDays);
 
       const { data: memberRows, error: memberError } = await supabase
@@ -373,7 +373,7 @@ export function createLeadDeskService(supabase: HrDataClient) {
         rangeEnd = input.to;
       } else {
         const isoDate =
-          input.date && /^\d{4}-\d{2}-\d{2}$/.test(input.date) ? input.date : formatIsoDate(new Date());
+          input.date && /^\d{4}-\d{2}-\d{2}$/.test(input.date) ? input.date : todayInIst();
         const week = weekBounds(isoDate, workingDays);
         rangeStart = week.start;
         rangeEnd = week.end;

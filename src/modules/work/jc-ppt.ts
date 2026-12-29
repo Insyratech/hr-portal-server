@@ -1,3 +1,4 @@
+import { todayInIst } from '../../shared/ist-format';
 import {
   sanitizePersonNameForFile,
   WEEKLY_PPT_MAX_UPLOADS,
@@ -21,7 +22,7 @@ export function jcStillWithGm(status: JcPptStatus | string): boolean {
 
 export function buildJcPptSystemFileName(fullName: string, extension: '.ppt' | '.pptx'): string {
   const name = sanitizePersonNameForFile(fullName);
-  const stamp = new Date().toISOString().slice(0, 10);
+  const stamp = todayInIst();
   return `${name}_JC_${stamp}${extension}`;
 }
 

@@ -1,6 +1,7 @@
 import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
+import { todayInIst } from '../../shared/ist-format';
 import type { RequestUser } from '../../shared/types/request-user';
 import { addUtcDays, formatIsoDate, parseIsoDate } from '../leave/day-count';
 import { canViewOthersWork } from './access';
@@ -105,7 +106,7 @@ export function createMonthlyWorkReportService(supabase: HrDataClient) {
     /** Calendar months available to open (no per-employee stats). */
     async listPeriods(actor: RequestUser, monthsBack = 12) {
       requireTeamView(actor);
-      const today = formatIsoDate(new Date());
+      const today = todayInIst();
       const range = defaultMonthRange(today, Math.min(Math.max(monthsBack, 1), 18));
       const months = monthKeysInclusive(range.from, range.to).reverse();
       return {

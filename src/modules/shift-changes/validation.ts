@@ -1,13 +1,13 @@
+import { istTodayUtcDate } from '../../shared/ist-format';
 import {
   isLeaveStartWithinBookingWindow,
   latestBookableLeaveStartDate,
   leaveTooFarInAdvanceMessage,
-  utcToday,
 } from '../leave/booking-window';
 import { addUtcDays, formatIsoDate, parseIsoDate } from '../leave/day-count';
 
 export function earliestShiftChangeStartDate(now: Date): string {
-  return formatIsoDate(addUtcDays(utcToday(now), 1));
+  return formatIsoDate(addUtcDays(istTodayUtcDate(now), 1));
 }
 
 export function validateShiftChangeDates(input: {

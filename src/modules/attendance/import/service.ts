@@ -3,6 +3,7 @@ import { API_ERROR_CODES } from '../../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../../shared/constants/permissions';
 import { isGmDomainOwner } from '../../../shared/domain-owners';
 import { AppError } from '../../../shared/errors/app-error';
+import { monthInIst } from '../../../shared/ist-format';
 import type { RequestUser } from '../../../shared/types/request-user';
 import { writeAuditLog } from '../../audit/write-audit-log';
 import { portalUrl } from '../../notifications/mail';
@@ -1217,7 +1218,7 @@ export function createAttendanceImportService(supabase: HrDataClient) {
     },
 
     async publishedMine(actor: RequestUser, period?: string) {
-      const key = period && /^\d{4}-\d{2}$/.test(period) ? period : new Date().toISOString().slice(0, 7);
+      const key = period && /^\d{4}-\d{2}$/.test(period) ? period : monthInIst();
       const bounds = parsePeriod(key);
       const { data: confirmed } = await supabase
         .from('attendance_imports')

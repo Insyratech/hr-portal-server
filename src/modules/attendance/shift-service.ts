@@ -3,6 +3,7 @@ import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../shared/constants/permissions';
 import { assertHrDomainOwner } from '../../shared/domain-owners';
 import { AppError } from '../../shared/errors/app-error';
+import { todayInIst } from '../../shared/ist-format';
 import type { RequestUser } from '../../shared/types/request-user';
 import { canWriteDirectoryShiftAssignments } from '../employees/access';
 import { assertCanStaffDirectoryTarget } from '../employees/staff-target';
@@ -124,7 +125,7 @@ export function createShiftService(supabase: HrDataClient) {
         throw new AppError(API_ERROR_CODES.FORBIDDEN, 'You cannot assign shifts.', 403);
       }
       await assertCanStaffDirectoryTarget(supabase, actor, input.employeeId);
-      const effectiveFrom = (input.effectiveFrom ?? new Date().toISOString().slice(0, 10)).slice(0, 10);
+      const effectiveFrom = (input.effectiveFrom ?? todayInIst()).slice(0, 10);
 
       const { data: existing } = await supabase
         .from('shift_assignments')

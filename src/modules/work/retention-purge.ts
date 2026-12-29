@@ -1,6 +1,6 @@
 import type { HrDataClient } from '../../db/hr-client';
 import { writeAuditLog } from '../audit/write-audit-log';
-import { formatIsoDate } from '../leave/day-count';
+import { todayInIst } from '../../shared/ist-format';
 import { portalUrl } from '../notifications/mail';
 import { notifyStaff, type StaffContact } from '../notifications/notify-staff';
 import {
@@ -161,7 +161,7 @@ export async function runWorkRetentionPurge(
   supabase: HrDataClient,
   now = new Date(),
 ): Promise<RetentionPurgeResult> {
-  const today = formatIsoDate(now);
+  const today = todayInIst(now);
   const settings = await loadSettings(supabase);
   const cutoffDate = retentionCutoffDate(today, settings.retentionDays);
   const base: RetentionPurgeResult = {

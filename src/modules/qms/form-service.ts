@@ -5,6 +5,7 @@ import type { HrDataClient } from '../../db/hr-client';
 import { getPool } from '../../db/pool';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
+import { formatIstDateTime } from '../../shared/ist-format';
 import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
 import { assertCanAccessQmsDepartment, assertHasQmsPortalAccess, type RequestMeta } from './access';
@@ -289,7 +290,7 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
             'Control Status': issue.controlStatus,
             Responsible: issue.responsibleName,
             'Downloaded By': issue.downloadedByName,
-            'Downloaded At': issue.downloadedAt,
+            'Downloaded At': formatIstDateTime(issue.downloadedAt),
           };
         }),
       );

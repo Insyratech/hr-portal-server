@@ -35,4 +35,10 @@ describe('booking-window', () => {
   it('returns a helpful error message with the latest allowed date', () => {
     expect(leaveTooFarInAdvanceMessage(oct3)).toContain('3 Nov 2026');
   });
+
+  it('uses the Kolkata calendar date after UTC midnight', () => {
+    const istMorning = new Date('2026-10-03T20:00:00.000Z');
+    expect(latestBookableLeaveStartDate(istMorning)).toBe('2026-11-04');
+    expect(isLeaveStartWithinBookingWindow('2026-11-04', istMorning)).toBe(true);
+  });
 });

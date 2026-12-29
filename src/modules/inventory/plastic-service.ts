@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
+import { todayInIst } from '../../shared/ist-format';
 import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
 import { canAdjustPlastic, canManagePlastic, type RequestMeta } from './access';
@@ -249,11 +250,9 @@ function newQrToken(): string {
 }
 
 function newStockCode(now = new Date()): string {
-  const y = now.getUTCFullYear();
-  const m = String(now.getUTCMonth() + 1).padStart(2, '0');
-  const d = String(now.getUTCDate()).padStart(2, '0');
+  const stamp = todayInIst(now).replaceAll('-', '');
   const suffix = randomBytes(3).toString('hex').toUpperCase();
-  return `PLS-${y}${m}${d}-${suffix}`;
+  return `PLS-${stamp}-${suffix}`;
 }
 
 function parseIssueRpcError(message: string | undefined): AppError {

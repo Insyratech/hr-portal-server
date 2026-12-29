@@ -1,3 +1,5 @@
+import { istCalendar } from '../../shared/ist-format';
+
 const WEEKDAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as const;
 
 export function parseIsoDate(value: string): Date {
@@ -136,6 +138,7 @@ export function countLeaveQuantity(input: {
 
 export function serviceDays(joiningDate: string, now: Date): number {
   const start = parseIsoDate(joiningDate);
-  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const { year, month, day } = istCalendar(now);
+  const today = Date.UTC(year, month - 1, day);
   return Math.max(0, Math.floor((today - start.getTime()) / 86_400_000));
 }

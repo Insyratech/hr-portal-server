@@ -1,6 +1,7 @@
 import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
+import { todayInIst } from '../../shared/ist-format';
 import type { RequestUser } from '../../shared/types/request-user';
 import { canViewPurchaseOverview, canViewReports, canViewSalesOverview } from './access';
 import { createGstService } from './gst-service';
@@ -53,11 +54,7 @@ function round2(value: number): number {
 }
 
 function todayIsoDate(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return todayInIst();
 }
 
 function daysBetween(fromIso: string, toIso: string): number {

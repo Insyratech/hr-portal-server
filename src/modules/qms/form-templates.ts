@@ -1,5 +1,6 @@
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
+import { istCalendar } from '../../shared/ist-format';
 import { BMR_CODE } from './bmr';
 import {
   FACILITY_DAILY_CODE,
@@ -222,8 +223,8 @@ export function findFormTemplate(code: string): QmsFormTemplate | null {
 
 /** Indian financial year label used in 30M document numbers, e.g. December 2026 → 26-27. */
 export function financialYearLabel(date: Date): string {
-  const year = date.getFullYear();
-  const startYear = date.getMonth() >= 3 ? year : year - 1;
+  const { year, month } = istCalendar(date);
+  const startYear = month >= 4 ? year : year - 1;
   const endYear = startYear + 1;
   return `${String(startYear).slice(-2)}-${String(endYear).slice(-2)}`;
 }

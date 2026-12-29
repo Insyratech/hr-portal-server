@@ -4,7 +4,7 @@ import { PERMISSIONS } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
 import { listWorkWeekRows } from '../attendance/work-week';
-import { formatIsoDate, patternOnDate } from '../leave/day-count';
+import { patternOnDate } from '../leave/day-count';
 import { loadHolidayDates, loadWorkingDays } from '../leave/support';
 import {
   aggregatePriorityApproval,
@@ -35,7 +35,7 @@ export type WorkBoardFilters = {
 };
 
 function isoOrToday(value?: string): string {
-  return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : formatIsoDate(new Date());
+  return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : formatIsoDateInZone(new Date());
 }
 
 export type PrioritiesQueueItem = {

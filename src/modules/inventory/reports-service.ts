@@ -1,6 +1,7 @@
 import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
+import { istTodayUtcDate } from '../../shared/ist-format';
 import type { RequestUser } from '../../shared/types/request-user';
 import { canViewInventoryAdminOverview, canViewReports } from './access';
 import { createInventoryAlertsService } from './alerts-service';
@@ -52,11 +53,6 @@ function toCsv(
   return [headers.map(escape).join(','), ...rows.map((row) => row.map(escape).join(','))].join('\n');
 }
 
-function utcToday(): Date {
-  const now = new Date();
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-}
-
 function toIso(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
@@ -70,7 +66,7 @@ export function resolveInventoryReportRange(input: {
   from?: string;
   to?: string;
 }): InventoryReportsBundle['range'] {
-  const today = utcToday();
+  const today = istTodayUtcDate();
 
   if (isIsoDate(input.from) && isIsoDate(input.to)) {
     if (input.from > input.to) {

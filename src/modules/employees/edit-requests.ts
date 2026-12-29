@@ -2,6 +2,7 @@ import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS, ROLE_CODES } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
+import { formatIstDateTime } from '../../shared/ist-format';
 import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
 import { portalUrl, sendPortalMail } from '../notifications/mail';
@@ -360,7 +361,7 @@ export function createDirectoryEditRequestService(supabase: HrDataClient) {
         .maybeSingle();
       if (requester?.user_id) {
         const title = 'Edit request approved';
-        const message = `Super Admin unlocked ${mapped.targetName} for editing until ${new Date(unlockedUntil).toLocaleString()}.`;
+        const message = `Super Admin unlocked ${mapped.targetName} for editing until ${formatIstDateTime(unlockedUntil)}.`;
         await notifyUser(supabase, {
           userId: requester.user_id as string,
           type: 'directory_edit',

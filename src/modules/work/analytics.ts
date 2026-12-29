@@ -2,6 +2,7 @@ import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
+import { todayInIst } from '../../shared/ist-format';
 import type { RequestUser } from '../../shared/types/request-user';
 import { listWorkWeekRows } from '../attendance/work-week';
 import {
@@ -241,7 +242,7 @@ export function createWorkAnalyticsService(supabase: HrDataClient) {
         throw new AppError(API_ERROR_CODES.FORBIDDEN, 'You cannot view work analytics.', 403);
       }
 
-      const today = formatIsoDate(new Date());
+      const today = todayInIst();
       const defaults = defaultMonthRange(today, Math.min(Math.max(filters.months ?? 6, 1), 12));
       const fromMonth = assertMonth(filters.from, defaults.from);
       const toMonth = assertMonth(filters.to, defaults.to);

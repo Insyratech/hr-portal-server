@@ -3,6 +3,7 @@ import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../shared/constants/permissions';
 import { isSuperAdminOwner } from '../../shared/domain-owners';
 import { AppError } from '../../shared/errors/app-error';
+import { todayInIst } from '../../shared/ist-format';
 import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
 import { listActiveStaff, notifyStaff } from '../notifications/notify-staff';
@@ -242,7 +243,7 @@ export function createPolicyService(supabase: HrDataClient) {
           .insert({
             policy_id: id,
             version_label: versionLabel,
-            effective_date: input.effectiveDate ?? new Date().toISOString().slice(0, 10),
+            effective_date: input.effectiveDate ?? todayInIst(),
             content: input.content,
             status: 'draft',
             acknowledgement_required: input.acknowledgementRequired ?? true,
@@ -325,7 +326,7 @@ export function createPolicyService(supabase: HrDataClient) {
           status: 'published',
           published_at: new Date().toISOString(),
           effective_date:
-            (toPublish.effective_date as string | null) ?? new Date().toISOString().slice(0, 10),
+            (toPublish.effective_date as string | null) ?? todayInIst(),
         })
         .eq('id', versionId)
         .eq('status', 'draft')

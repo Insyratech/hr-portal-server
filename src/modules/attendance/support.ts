@@ -1,4 +1,4 @@
-import { formatIsoDate } from '../leave/day-count';
+import { todayInIst } from '../../shared/ist-format';
 import type { ShiftDefinition } from './types';
 
 export type ShiftRow = {
@@ -69,5 +69,5 @@ export function normalizeFlexibleShiftFields<T extends {
 }
 
 export function todayIso(now = new Date()): string {
-  return formatIsoDate(now);
+  return todayInIst(now);
 }

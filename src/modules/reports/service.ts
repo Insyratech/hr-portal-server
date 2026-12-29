@@ -2,6 +2,7 @@ import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
+import { todayInIst } from '../../shared/ist-format';
 import type { RequestUser } from '../../shared/types/request-user';
 import { parsePeriod } from '../attendance/import/period';
 import { currentPeriod } from '../leave/balance';
@@ -52,7 +53,7 @@ export function createReportService(supabase: HrDataClient) {
       const to = opts?.to && /^\d{4}-\d{2}-\d{2}$/.test(opts.to) ? opts.to : bounds.end;
       const companyId =
         opts?.companyId && /^[0-9a-f-]{36}$/i.test(opts.companyId) ? opts.companyId : undefined;
-      const today = new Date().toISOString().slice(0, 10);
+      const today = todayInIst();
       const weekStart = startOfIsoWeek(today);
 
       let empQuery = supabase

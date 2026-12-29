@@ -1,6 +1,6 @@
 import type { HrDataClient } from '../../db/hr-client';
+import { todayInIst } from '../../shared/ist-format';
 import type { RequestUser } from '../../shared/types/request-user';
-import { formatIsoDate } from '../leave/day-count';
 import { loadWorkingDays } from '../leave/support';
 import { loadDayContext } from './day-context';
 import { targetEmployeeId } from './access';
@@ -91,7 +91,7 @@ export function createWorkOverviewService(supabase: HrDataClient) {
   return {
     async getOverview(actor: RequestUser, employeeId?: string) {
       const target = targetEmployeeId(actor, employeeId);
-      const today = formatIsoDate(new Date());
+      const today = todayInIst();
       const workingDays = await loadWorkingDays(supabase);
       const planning = weekBounds(today, workingDays);
       const calendar = calendarWeek(today, workingDays);
