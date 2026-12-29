@@ -97,6 +97,12 @@ function requireView(actor: RequestUser): void {
   }
 }
 
+function requirePublished(status: unknown, publishedOnly: boolean): void {
+  if (publishedOnly && status !== 'CONFIRMED') {
+    throw new AppError(API_ERROR_CODES.FORBIDDEN, 'Only published attendance is visible.', 403);
+  }
+}
+
 async function payrollPublished(supabase: HrDataClient, period: string): Promise<boolean> {
   const { data } = await supabase
     .from('payroll_runs')
@@ -525,21 +531,24 @@ function clock(iso: string | null): string | null {
 
 export function createAttendanceImportService(supabase: HrDataClient) {
   return {
-    async list(actor: RequestUser) {
+    async list(actor: RequestUser, publishedOnly = false) {
       requireView(actor);
-      const { data, error } = await supabase
-        .from('attendance_imports')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(50);
+      const imports = supabase.from('attendance_imports').select('*');
+      const { data, error } = await (publishedOnly
+        ? imports
+            .eq('status', 'CONFIRMED')
+            .order('period', { ascending: false })
+            .order('confirmed_at', { ascending: false })
+        : imports.order('created_at', { ascending: false }).limit(50));
       if (error) throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load imports.', 500);
       return (data ?? []).map(mapImport);
     },
 
-    async get(actor: RequestUser, id: string) {
+    async get(actor: RequestUser, id: string, publishedOnly = false) {
       requireView(actor);
       const { data: rawImp, error } = await supabase.from('attendance_imports').select('*').eq('id', id).maybeSingle();
       if (error || !rawImp) throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Import not found.', 404);
+      requirePublished(rawImp.status, publishedOnly);
       const imp = await maybeRefreshOpenImportRules(supabase, rawImp as Record<string, unknown>);
 
       const { data: rowData } = await supabase.from('attendance_import_rows').select('*').eq('import_id', id);
@@ -615,7 +624,7 @@ export function createAttendanceImportService(supabase: HrDataClient) {
       };
     },
 
-    async getCard(actor: RequestUser, importId: string, employeeId: string) {
+    async getCard(actor: RequestUser, importId: string, employeeId: string, publishedOnly = false) {
       requireView(actor);
       const { data: rawImp, error } = await supabase
         .from('attendance_imports')
@@ -624,6 +633,7 @@ export function createAttendanceImportService(supabase: HrDataClient) {
         .maybeSingle();
       if (error || !rawImp) throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Import not found.', 404);
       const imp = rawImp as Record<string, unknown>;
+      requirePublished(imp.status, publishedOnly);
 
       // On rules bump: rebuild punches from Excel once, then refresh this employee card.
       if (needsRulesRefresh(imp)) {

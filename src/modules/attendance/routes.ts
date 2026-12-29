@@ -16,6 +16,10 @@ function metaOf(request: { ip: string; headers: { 'user-agent'?: string } }) {
   return { ipAddress: request.ip, userAgent: request.headers['user-agent'] ?? null };
 }
 
+function isPublishedOnly(query: unknown): boolean {
+  return (query as { published?: string }).published === 'true';
+}
+
 const uploadBody = Type.Object({
   period: Type.String({ minLength: 7, maxLength: 7 }),
   fileName: Type.String({ minLength: 1 }),
@@ -66,7 +70,9 @@ export async function registerAttendanceRoutes(app: FastifyInstance): Promise<vo
     { preHandler: [requirePermission(PERMISSIONS.ATTENDANCE_MANAGE, PERMISSIONS.USERS_VIEW)] },
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
-      return ok(await createAttendanceImportService(requireDb(app.db)).list(request.user));
+      return ok(
+        await createAttendanceImportService(requireDb(app.db)).list(request.user, isPublishedOnly(request.query)),
+      );
     },
   );
 
@@ -90,7 +96,13 @@ export async function registerAttendanceRoutes(app: FastifyInstance): Promise<vo
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { id } = request.params as { id: string };
-      return ok(await createAttendanceImportService(requireDb(app.db)).get(request.user, id));
+      return ok(
+        await createAttendanceImportService(requireDb(app.db)).get(
+          request.user,
+          id,
+          isPublishedOnly(request.query),
+        ),
+      );
     },
   );
 
@@ -100,7 +112,14 @@ export async function registerAttendanceRoutes(app: FastifyInstance): Promise<vo
     async (request) => {
       if (!request.user) throw new AppError(API_ERROR_CODES.UNAUTHORIZED, 'Authentication is required.', 401);
       const { id, employeeId } = request.params as { id: string; employeeId: string };
-      return ok(await createAttendanceImportService(requireDb(app.db)).getCard(request.user, id, employeeId));
+      return ok(
+        await createAttendanceImportService(requireDb(app.db)).getCard(
+          request.user,
+          id,
+          employeeId,
+          isPublishedOnly(request.query),
+        ),
+      );
     },
   );
 

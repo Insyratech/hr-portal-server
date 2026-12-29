@@ -276,6 +276,7 @@ LOP proposal
 GM reviews flags and confirms the import
         │
         ├── employees can open Attendance for that month
+        ├── HR can view every confirmed month (?published=true)
         └── payroll can calculate from the confirmed days
 
 Payroll PUBLISHED ──► that month cannot be re-uploaded
