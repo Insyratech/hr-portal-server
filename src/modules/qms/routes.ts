@@ -510,6 +510,15 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
   });
 
   app.get(
+    '/api/v1/qms/forms/memorandum-employees',
+    { preHandler: [requireAuth()] },
+    async (request) => {
+      requireDb(app, request);
+      return ok(await formSvc().listMemorandumEmployees(request.user!));
+    },
+  );
+
+  app.get(
     '/api/v1/qms/forms/:code',
     {
       preHandler: [requireAuth()],

@@ -12,7 +12,7 @@ import { assertCanAccessQmsDepartment, assertHasQmsPortalAccess, type RequestMet
 import { BMR_CODE } from './bmr';
 import { isFacilityRoster, rosterColumnsFor } from './facility-rosters';
 import { renderFormPdf } from './form-pdf';
-import { loadMemorandumLogo } from './memorandum';
+import { loadMemorandumLogo, MEMORANDUM_30M_CODE, MEMORANDUM_INSYRA_CODE } from './memorandum';
 import { renderMemorandumPdf } from './memorandum-pdf';
 import {
   documentTitleFor,
@@ -44,6 +44,13 @@ export type QmsFormTemplateView = {
     label: string;
     kind: 'status' | 'text' | 'date';
   }>;
+};
+
+export type QmsMemorandumEmployee = {
+  id: string;
+  employeeCode: string;
+  fullName: string;
+  designation: string;
 };
 
 export type QmsFormIssue = {
@@ -247,6 +254,42 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
         return { ...match, referenceDocuments: result.rows.map(mapReferenceDocument) };
       }
       return match;
+    },
+
+    async listMemorandumEmployees(actor: RequestUser): Promise<QmsMemorandumEmployee[]> {
+      const templates = await this.listTemplates(actor);
+      const canIssue = templates.some(
+        (template) =>
+          template.code === MEMORANDUM_30M_CODE || template.code === MEMORANDUM_INSYRA_CODE,
+      );
+      if (!canIssue) {
+        throw new AppError(
+          API_ERROR_CODES.FORBIDDEN,
+          'You cannot issue an employee memorandum.',
+          403,
+        );
+      }
+
+      const pool = await getPool(env);
+      const result = await pool.query<{
+        id: string;
+        employee_code: string;
+        full_name: string;
+        designation: string;
+      }>(
+        `select e.id, e.employee_code, e.full_name, coalesce(d.name, '') as designation
+           from public.employees e
+           left join public.designations d on d.id = e.designation_id
+          where e.status = 'active'
+            and e.deleted_at is null
+          order by e.full_name`,
+      );
+      return result.rows.map((row) => ({
+        id: row.id,
+        employeeCode: row.employee_code,
+        fullName: row.full_name,
+        designation: row.designation,
+      }));
     },
 
     async listIssues(actor: RequestUser): Promise<QmsFormIssue[]> {
