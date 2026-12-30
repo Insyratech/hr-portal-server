@@ -500,14 +500,30 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
     return ok(await formSvc().listIssues(request.user!));
   });
 
-  app.get('/api/v1/qms/forms/register.xlsx', { preHandler: [requireAuth()] }, async (request, reply) => {
-    requireDb(app, request);
-    const workbook = await formSvc().exportRegister(request.user!);
-    return reply
-      .header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-      .header('Content-Disposition', 'attachment; filename="qms-master-register.xlsx"')
-      .send(workbook);
-  });
+  app.get(
+    '/api/v1/qms/forms/register.xlsx',
+    {
+      preHandler: [requireAuth()],
+      schema: {
+        querystring: Type.Object({
+          parent: Type.Optional(Type.String({ minLength: 1, maxLength: 40 })),
+          departmentId: Type.Optional(Type.String({ format: 'uuid' })),
+        }),
+      },
+    },
+    async (request, reply) => {
+      requireDb(app, request);
+      const query = request.query as { parent?: string; departmentId?: string };
+      const workbook = await formSvc().exportRegister(request.user!, {
+        parentCode: query.parent,
+        departmentId: query.departmentId,
+      });
+      return reply
+        .header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        .header('Content-Disposition', 'attachment; filename="qms-master-register.xlsx"')
+        .send(workbook);
+    },
+  );
 
   app.get(
     '/api/v1/qms/forms/memorandum-employees',

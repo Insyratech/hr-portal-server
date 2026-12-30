@@ -1,17 +1,16 @@
-import * as XLSX from 'xlsx';
 import type { PoolClient } from 'pg';
 import type { Env } from '../../config/env';
 import type { HrDataClient } from '../../db/hr-client';
 import { getPool } from '../../db/pool';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
-import { formatIstDateTime } from '../../shared/ist-format';
 import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
 import { assertCanAccessQmsDepartment, assertHasQmsPortalAccess, type RequestMeta } from './access';
 import { BMR_CODE } from './bmr';
 import { isFacilityRoster, rosterColumnsFor } from './facility-rosters';
 import { renderFormPdf } from './form-pdf';
+import { buildRegisterWorkbook, type RegisterExportScope } from './form-register-export';
 import { loadMemorandumLogo, MEMORANDUM_30M_CODE, MEMORANDUM_INSYRA_CODE } from './memorandum';
 import { renderMemorandumPdf } from './memorandum-pdf';
 import {
@@ -308,38 +307,30 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
         .map(mapIssue);
     },
 
-    async exportRegister(actor: RequestUser): Promise<Buffer> {
+    async exportRegister(actor: RequestUser, scope: RegisterExportScope = {}): Promise<Buffer> {
       const issues = await this.listIssues(actor);
       const access = await loadQmsPortalAccess(supabase, actor);
-      const departments = new Map(
-        access.departments.map((department) => [department.id, department]),
-      );
-      const sheet = XLSX.utils.json_to_sheet(
-        issues.map((issue) => {
-          const department = departments.get(issue.departmentId);
-          return {
-            'File ID': issue.fileNumber,
-            'Document ID': issue.documentId,
-            'Document Title': issue.documentTitle,
-            Department: department
-              ? department.parentName || department.name
-              : issue.departmentLabel,
-            Unit:
-              department?.parentCode && ['M', 'QAQC', 'TEST'].includes(department.parentCode)
-                ? department.name
-                : '',
-            'Document Type': issue.documentType,
-            Version: issue.version,
-            'Control Status': issue.controlStatus,
-            Responsible: issue.responsibleName,
-            'Downloaded By': issue.downloadedByName,
-            'Downloaded At': formatIstDateTime(issue.downloadedAt),
-          };
-        }),
-      );
-      const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, sheet, 'IT & LIS');
-      return XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+      if (scope.departmentId && !access.departmentIds.has(scope.departmentId)) {
+        throw new AppError(
+          API_ERROR_CODES.FORBIDDEN,
+          'You cannot export the register for this department.',
+          403,
+        );
+      }
+      if (
+        scope.parentCode &&
+        !access.departments.some(
+          (department) =>
+            department.code === scope.parentCode || department.parentCode === scope.parentCode,
+        )
+      ) {
+        throw new AppError(
+          API_ERROR_CODES.FORBIDDEN,
+          'You cannot export the register for this department.',
+          403,
+        );
+      }
+      return buildRegisterWorkbook(issues, access.departments, scope);
     },
 
     async issueForm(
