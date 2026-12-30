@@ -308,10 +308,7 @@ function renderFacilityRoster(
 
   const headers = ['S. No.', 'Audit Date', ...columns.map((column) => column.pdfHeader)];
   const weights = daily
-    ? [
-        0.0453, 0.0856, 0.1108, 0.0982, 0.0907, 0.097, 0.0982, 0.0529, 0.0856, 0.0831, 0.0762,
-        0.0762,
-      ]
+    ? [0.044, 0.082, 0.096, 0.092, 0.078, 0.084, 0.091, 0.068, 0.075, 0.124, 0.083, 0.083]
     : qaQc
       ? [0.058, 0.09, 0.12, 0.072, 0.092, 0.06, 0.17, 0.1, 0.108, 0.13]
       : [0.045, 0.09, 0.11, 0.1, 0.1, 0.085, 0.16, 0.1, 0.11, 0.1];
@@ -320,8 +317,8 @@ function renderFacilityRoster(
     contentWidth - widths.slice(0, -1).reduce((sum, width) => sum + width, 0);
 
   useFont(doc, 'bold', BODY_SIZE);
-  const headerLines = headers.map(
-    (header, index) => doc.splitTextToSize(header, widths[index]! - 8) as string[],
+  const headerLines = headers.map((header, index) =>
+    daily ? header.split('\n') : (doc.splitTextToSize(header, widths[index]! - 8) as string[]),
   );
   const headerHeight = Math.max(...headerLines.map((lines) => lines.length)) * BODY_LINE + 14;
 
@@ -476,7 +473,8 @@ function renderFacilityRoster(
         doc.rect(x, y, width, row.height);
         useFont(doc, 'normal', BODY_SIZE);
         const start = y + (row.height - cell.length * BODY_LINE) / 2 + 11;
-        const leftAligned = columns[index - 2]?.key === 'observations';
+        const columnKey = columns[index - 2]?.key;
+        const leftAligned = columnKey === 'observations' || columnKey === 'remarks';
         cell.forEach((line, lineIndex) => {
           doc.text(line, leftAligned ? x + 6 : x + width / 2, start + lineIndex * BODY_LINE, {
             align: leftAligned ? 'left' : 'center',

@@ -20,11 +20,7 @@ const status = (key: string, label: string, pdfHeader: string): FacilityRosterCo
 });
 
 export const FACILITY_DAILY_COLUMNS: FacilityRosterColumn[] = [
-  status(
-    'cleanliness',
-    'Lab cleanliness / housekeeping / staff discipline',
-    'Lab\nCleanliness /\nHousekeeping /\nStaff Discipline',
-  ),
+  status('cleanliness', 'Lab cleanliness / housekeeping', 'Lab\nCleanliness /\nHousekeeping'),
   status('glassware', 'Glassware / lab consumables', 'Glassware /\nLab\nConsumables'),
   status('equipment', 'Equipment status', 'Equipment\nStatus'),
   status(
@@ -35,7 +31,7 @@ export const FACILITY_DAILY_COLUMNS: FacilityRosterColumn[] = [
   status('temperature', 'Temperature monitoring records', 'Temperature\nMonitoring\nRecords'),
   status('logBook', 'Log book', 'Log Book'),
   status('safety', 'Safety precaution', 'Safety\nprecaution'),
-  status('waste', 'Chemical / biological waste', 'Chemical /\nBiological\nWaste'),
+  { key: 'remarks', label: 'Remarks', pdfHeader: 'Remarks', kind: 'text' },
   { key: 'checkedBy', label: 'Checked by', pdfHeader: 'Checked By', kind: 'text' },
   { key: 'verifiedBy', label: 'Verified by', pdfHeader: 'Verified By', kind: 'text' },
 ];
@@ -215,7 +211,7 @@ export function parseFacilityRoster(
         invalid(`${column.label} must be C, NC, N/A, or U.`);
       }
       if (column.kind === 'date' && text) parseDate(text, column.label);
-      const limit = column.key === 'observations' ? 300 : 60;
+      const limit = column.key === 'observations' ? 300 : column.key === 'remarks' ? 120 : 60;
       if (text.length > limit) invalid(`${column.label} must be ${limit} characters or fewer.`);
       values[column.key] = text;
     }
