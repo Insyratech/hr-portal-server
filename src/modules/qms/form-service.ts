@@ -281,7 +281,7 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
             Department: department
               ? department.parentName || department.name
               : issue.departmentLabel,
-            Subdepartment:
+            Unit:
               department?.parentCode && ['M', 'QAQC', 'TEST'].includes(department.parentCode)
                 ? department.name
                 : '',
