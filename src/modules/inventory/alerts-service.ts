@@ -8,6 +8,7 @@ import { portalUrl, sendPortalMail } from '../notifications/mail';
 import { listStaffByRole } from '../notifications/notify-staff';
 import { notifyUser } from '../notifications/notify-user';
 import { canViewAlerts } from './access';
+import { displayLabId } from './lot-identity';
 import type {
   InventoryAlert,
   InventoryAlertKind,
@@ -31,6 +32,7 @@ type CatalogPolicy = {
 type LotEvalRow = {
   id: string;
   lot_code: string;
+  lab_id?: string | null;
   remaining_qty: number | string;
   expiry_date: string | null;
   status: string;
@@ -226,7 +228,7 @@ export function createInventoryAlertsService(supabase: HrDataClient) {
     const { data, error } = await supabase
       .from('inventory_lots')
       .select(
-        `id, lot_code, remaining_qty, expiry_date, status, unit, catalog_item_id, location_id,
+        `id, lot_code, lab_id, remaining_qty, expiry_date, status, unit, catalog_item_id, location_id,
          inventory_catalog_items(id, name, unit, alert_mode, reorder_qty, velocity_days, expiry_lead_days, inventory_categories(name)),
          inventory_locations(name)`,
       )
@@ -253,7 +255,7 @@ export function createInventoryAlertsService(supabase: HrDataClient) {
         categoryName: policy.categoryName,
         locationName: location?.name ?? '',
         unit,
-        subjectCode: row.lot_code,
+        subjectCode: displayLabId(row.lab_id, row.lot_code),
         deepLink,
       };
 
@@ -427,10 +429,10 @@ export function createInventoryAlertsService(supabase: HrDataClient) {
     if (subjectIds.lot.size) {
       const { data: lots } = await supabase
         .from('inventory_lots')
-        .select('id, lot_code')
+        .select('id, lot_code, lab_id')
         .in('id', [...subjectIds.lot]);
       for (const lot of lots ?? []) {
-        lotCodes.set(String(lot.id), String(lot.lot_code));
+        lotCodes.set(String(lot.id), displayLabId(lot.lab_id as string | null, String(lot.lot_code)));
       }
     }
     if (subjectIds.plastic_stock.size) {

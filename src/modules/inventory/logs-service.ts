@@ -4,6 +4,7 @@ import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
 import { canViewReports } from './access';
+import { displayLabId } from './lot-identity';
 import { resolveInventoryReportRange } from './reports-service';
 import type {
   InventoryLabUsageMode,
@@ -182,7 +183,7 @@ export function createInventoryLogsService(supabase: HrDataClient) {
           `
           id, created_at, qty, unit, notes, movement_type,
           employees!employee_id ( full_name, employee_code ),
-          inventory_lots ( lot_code, inventory_catalog_items ( name ) )
+          inventory_lots ( lot_code, lab_id, inventory_catalog_items ( name ) )
         `,
         )
         .eq('movement_type', 'transfer')
@@ -203,6 +204,7 @@ export function createInventoryLogsService(supabase: HrDataClient) {
           row.inventory_lots as
             | {
                 lot_code: string;
+                lab_id?: string | null;
                 inventory_catalog_items: { name: string } | { name: string }[] | null;
               }
             | null,
@@ -213,7 +215,7 @@ export function createInventoryLogsService(supabase: HrDataClient) {
           createdAt: String(row.created_at),
           employeeName: employee?.full_name ?? '',
           employeeCode: employee?.employee_code ?? '',
-          lotCode: lot?.lot_code ?? '',
+          lotCode: lot ? displayLabId(lot.lab_id, lot.lot_code) : '',
           itemName: catalog?.name ?? '',
           qty: asNumber(row.qty as number | string),
           unit: String(row.unit ?? ''),
@@ -246,7 +248,7 @@ export function createInventoryLogsService(supabase: HrDataClient) {
         id, created_at, activity_id, activity_name, recipe_name, notes,
         quantity_multiplier, gel_percent, gel_volume_ml, components_snapshot,
         employees!employee_id ( full_name, employee_code ),
-        output_lot:inventory_lots!output_lot_id ( lot_code ),
+        output_lot:inventory_lots!output_lot_id ( lot_code, lab_id ),
         inventory_lab_activities ( id, name, usage_mode )
       `,
       )
@@ -270,7 +272,7 @@ export function createInventoryLogsService(supabase: HrDataClient) {
           | { id: string; name: string; usage_mode: string | null }
           | null,
       );
-      const outputLot = one(row.output_lot as { lot_code: string } | null);
+      const outputLot = one(row.output_lot as { lot_code: string; lab_id?: string | null } | null);
       const activityId = String(row.activity_id ?? activity?.id ?? '');
       const usageMode = mapUsageMode(activity?.usage_mode);
       const snapshot = Array.isArray(row.components_snapshot) ? row.components_snapshot : [];
@@ -282,6 +284,9 @@ export function createInventoryLogsService(supabase: HrDataClient) {
           quantityUnit: String(item.quantityUnit ?? ''),
           notes: String(item.notes ?? ''),
           catalogItemName: String(item.catalogItemName ?? ''),
+          labId: String(item.labId ?? ''),
+          manufacturerLot: String(item.manufacturerLot ?? ''),
+          lotSeq: asNumberOrNull(item.lotSeq as number | string | null),
           qtyDeducted: asNumberOrNull(item.qtyDeducted as number | string | null),
         };
       });
@@ -298,7 +303,7 @@ export function createInventoryLogsService(supabase: HrDataClient) {
         gelPercent: asNumberOrNull(row.gel_percent as number | string | null),
         gelVolumeMl: asNumberOrNull(row.gel_volume_ml as number | string | null),
         notes: String(row.notes ?? ''),
-        outputLotCode: outputLot?.lot_code ?? '',
+        outputLotCode: outputLot ? displayLabId(outputLot.lab_id, outputLot.lot_code) : '',
         components,
       };
       const list = submissionsByActivity.get(activityId) ?? [];

@@ -8,7 +8,11 @@ import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
 import { canManageLab, type RequestMeta } from './access';
 import { buildGelLines, formatGelRunLabel, type GelComponentKey } from './gel-chart';
+import { convertLabQty, MANUAL_PROTOCOL_UNITS, normalizeManualUnit } from './lab-units';
+import { allocateLabIds, displayLabId, INTERNAL_MANUFACTURER_LOT, nextLotSeq } from './lot-identity';
 import { findPcrTestingType, PCR_TESTING_TYPES } from './pcr-testing-templates';
+import { deductKitUsage, listPublicKits } from './kit-usage';
+import { buildPcrUsageLines, deductPcrUsageLines, listPublicPcrStock } from './pcr-usage';
 import type {
   InventoryLabActivity,
   InventoryLabGelChart,
@@ -21,20 +25,14 @@ import type {
   InventoryLabUsageMode,
   InventoryLabUsageResult,
   InventoryPcrTestingType,
+  InventoryPublicKit,
   InventoryPublicLabCatalogItem,
+  InventoryPublicPcrStock,
   InventoryStatus,
 } from './types';
 
-const MANUAL_PROTOCOL_UNITS = new Set(['mg', 'g', 'ul', 'ml', 'l']);
-
 function newQrToken(): string {
   return randomBytes(24).toString('base64url');
-}
-
-function newLotCode(now = new Date()): string {
-  const stamp = todayInIst(now).replaceAll('-', '').slice(2);
-  const rand = randomBytes(3).toString('hex').toUpperCase();
-  return `LOT-${stamp}-${rand}`;
 }
 
 type ActivityRow = {
@@ -65,28 +63,6 @@ function normalizeUsageMode(value: InventoryLabUsageMode | undefined): Inventory
 /** DNA/Loading methods and PCR runs both record an Nx multiplier. */
 function scalesWithNx(mode: InventoryLabUsageMode): boolean {
   return mode === 'method' || mode === 'pcr';
-}
-
-function normalizeManualUnit(value: string): string {
-  return value.trim().toLowerCase().replace('µ', 'u').replace('μ', 'u');
-}
-
-const VOLUME_TO_UL: Record<string, number> = { ul: 1, ml: 1000, l: 1_000_000 };
-const MASS_TO_MG: Record<string, number> = { mg: 1, g: 1000 };
-
-/** Convert qty between compatible lab units. Null when units cannot be compared. */
-function convertLabQty(qty: number, fromUnit: string, toUnit: string): number | null {
-  const from = normalizeManualUnit(fromUnit);
-  const to = normalizeManualUnit(toUnit);
-  if (!from || !to) return null;
-  if (from === to) return qty;
-  if (VOLUME_TO_UL[from] && VOLUME_TO_UL[to]) {
-    return (qty * VOLUME_TO_UL[from]) / VOLUME_TO_UL[to];
-  }
-  if (MASS_TO_MG[from] && MASS_TO_MG[to]) {
-    return (qty * MASS_TO_MG[from]) / MASS_TO_MG[to];
-  }
-  return null;
 }
 
 function nxItemLabel(mode: InventoryLabUsageMode): string {
@@ -1024,6 +1000,27 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         }>;
         /** PCR Testing checkbox: SOP testing-type id (optional). */
         pcrTestingTypeId?: string | null;
+        masterMixCatalogItemId?: string | null;
+        masterMixLotId?: string | null;
+        nfwUsed?: boolean | null;
+        nfwKind?: 'nfw' | 'depc' | null;
+        nfwLotId?: string | null;
+        nfwVolumePerReaction?: number | null;
+        nfwUnit?: string | null;
+        primerUsed?: boolean | null;
+        primers?: Array<{
+          lotId: string;
+          volumePerReaction: number;
+          unit?: string | null;
+        }> | null;
+        dnaSource?: 'inventory' | 'manual' | null;
+        dnaLotId?: string | null;
+        dnaSampleName?: string | null;
+        dnaVolumePerReaction?: number | null;
+        dnaUnit?: string | null;
+        usingKit?: boolean | null;
+        kitLotId?: string | null;
+        kitReactions?: number | null;
       },
       meta: RequestMeta = {},
     ): Promise<InventoryLabUsageResult> {
@@ -1073,6 +1070,64 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Select an active work type.', 400);
       }
       const usageMode = mapUsageMode((activity as ActivityRow).usage_mode);
+
+      if (input.usingKit) {
+        const reactionsUsed = Number(input.kitReactions);
+        const deducted = await deductKitUsage(supabase, {
+          centralQrId: centralRow.id,
+          employeeId: input.employeeId,
+          activityName: activity.name,
+          kitLotId: input.kitLotId ?? '',
+          reactionsUsed,
+        });
+        const { data: submission, error: submissionError } = await supabase
+          .from('inventory_lab_usage_submissions')
+          .insert({
+            central_qr_id: centralRow.id,
+            activity_id: activity.id,
+            recipe_id: null,
+            employee_id: input.employeeId,
+            recipe_name: deducted.runLabel,
+            activity_name: activity.name,
+            components_snapshot: [deducted.line],
+            output_lot_id: null,
+            quantity_multiplier: reactionsUsed,
+            notes: (input.notes ?? '').trim() || `${reactionsUsed} kit reactions`,
+          })
+          .select('id')
+          .single();
+        if (submissionError || !submission) {
+          throw new AppError(
+            API_ERROR_CODES.INTERNAL_ERROR,
+            submissionError?.message ?? 'Kit usage deducted but submission log failed.',
+            500,
+          );
+        }
+        await writeAuditLog(supabase, {
+          actorId: null,
+          action: 'inventory_lab.usage_submit',
+          entityType: 'inventory_lab_usage_submission',
+          entityId: submission.id,
+          newValues: {
+            activity: activity.name,
+            recipe: deducted.runLabel,
+            employeeId: input.employeeId,
+            kitLotId: input.kitLotId,
+            reactionsUsed,
+          },
+          ipAddress: meta.ipAddress,
+          userAgent: meta.userAgent,
+        });
+        return {
+          id: submission.id,
+          activityName: activity.name,
+          recipeName: deducted.runLabel,
+          employeeName: employee.full_name,
+          employeeCode: employee.employee_code,
+          outputLotCode: null,
+          components: [deducted.line],
+        };
+      }
 
       let recipe: InventoryLabRecipe | null = null;
       let runLabel = '';
@@ -1226,75 +1281,28 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
             400,
           );
         }
-        const masterCatalogId =
-          recipe.components.find((row) => row.catalogItemId)?.catalogItemId ??
-          recipe.components[0]?.catalogItemId ??
-          null;
-        if (!masterCatalogId) {
-          throw new AppError(
-            API_ERROR_CODES.VALIDATION_ERROR,
-            `Stock is not available for ${recipe.name}. Link the master mix to a catalog item and receive a lot first.`,
-            400,
-          );
-        }
-        const masterTotal =
-          Math.round(volumePerReaction * quantityMultiplier * 10000) / 10000;
-
-        lines = [
-          {
-            name: recipe.name,
-            quantityValue: masterTotal,
-            quantityUnit: unitRaw,
-            notes: `${volumePerReaction} ${unitRaw} × ${quantityMultiplier} reactions`,
-            catalogItemId: masterCatalogId,
-          },
-        ];
-
-        const mixture = input.mixtureComponents ?? [];
-        if (mixture.length > 40) {
-          throw new AppError(
-            API_ERROR_CODES.VALIDATION_ERROR,
-            'At most 40 mixture components are allowed.',
-            400,
-          );
-        }
-        for (const row of mixture) {
-          const name = (row.name ?? '').trim();
-          if (!name) continue;
-          const perReaction =
-            row.quantityValue === undefined || row.quantityValue === null
-              ? null
-              : Number(row.quantityValue);
-          if (perReaction !== null && (!Number.isFinite(perReaction) || perReaction < 0)) {
-            throw new AppError(
-              API_ERROR_CODES.VALIDATION_ERROR,
-              `Invalid volume for mixture component “${name}”.`,
-              400,
-            );
-          }
-          const mixUnit = normalizeManualUnit((row.quantityUnit ?? 'ul').trim() || 'ul');
-          if (!MANUAL_PROTOCOL_UNITS.has(mixUnit)) {
-            throw new AppError(
-              API_ERROR_CODES.VALIDATION_ERROR,
-              `Unit for “${name}” must be one of mg, g, ul, ml, l.`,
-              400,
-            );
-          }
-          const total =
-            perReaction === null
-              ? null
-              : Math.round(perReaction * quantityMultiplier * 10000) / 10000;
-          lines.push({
-            name,
-            quantityValue: total,
-            quantityUnit: mixUnit,
-            notes:
-              perReaction === null
-                ? 'Mixture component (no stock deduct)'
-                : `${perReaction} ${mixUnit} × ${quantityMultiplier} reactions (no stock deduct)`,
-            catalogItemId: null,
-          });
-        }
+        const recipeCatalogItemId =
+          recipe.components.find((row) => row.catalogItemId)?.catalogItemId ?? null;
+        lines = await buildPcrUsageLines(supabase, centralRow.id, {
+          recipeCatalogItemId,
+          masterMixCatalogItemId: input.masterMixCatalogItemId,
+          masterMixLotId: input.masterMixLotId,
+          masterMixVolumePerReaction: volumePerReaction,
+          masterMixUnit: unitRaw,
+          quantityMultiplier,
+          nfwUsed: input.nfwUsed,
+          nfwKind: input.nfwKind,
+          nfwLotId: input.nfwLotId,
+          nfwVolumePerReaction: input.nfwVolumePerReaction,
+          nfwUnit: input.nfwUnit,
+          primerUsed: input.primerUsed,
+          primers: input.primers,
+          dnaSource: input.dnaSource,
+          dnaLotId: input.dnaLotId,
+          dnaSampleName: input.dnaSampleName,
+          dnaVolumePerReaction: input.dnaVolumePerReaction,
+          dnaUnit: input.dnaUnit,
+        });
       } else {
         if (!input.recipeId) {
           throw new AppError(
@@ -1374,7 +1382,18 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
       }
 
       const usageLines: InventoryLabUsageComponentLine[] = [];
-      for (const line of lines) {
+      if (usageMode === 'pcr') {
+        usageLines.push(
+          ...(await deductPcrUsageLines(supabase, {
+            employeeId: input.employeeId,
+            activityName: activity.name,
+            runLabel,
+            quantityMultiplier,
+            lines: lines as InventoryLabUsageComponentLine[],
+          })),
+        );
+      }
+      for (const line of usageMode === 'pcr' ? [] : lines) {
         const name = line.name.trim();
         if (!name) continue;
         const qty =
@@ -1540,12 +1559,16 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
           throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'No active location to store the output lot.', 400);
         }
 
-        const lotCode = newLotCode();
+        const [labId] = await allocateLabIds(supabase, 1);
+        const lotSeq = await nextLotSeq(supabase, recipe.outputCatalogItemId, INTERNAL_MANUFACTURER_LOT);
         const chips = Array.isArray(catalog.default_qty_chips) ? catalog.default_qty_chips : [];
         const { data: insertedLot, error: lotInsertError } = await supabase
           .from('inventory_lots')
           .insert({
-            lot_code: lotCode,
+            lot_code: labId,
+            lab_id: labId,
+            manufacturer_lot: INTERNAL_MANUFACTURER_LOT,
+            lot_seq: lotSeq,
             qr_token: newQrToken(),
             catalog_item_id: recipe.outputCatalogItemId,
             location_id: location.id,
@@ -1565,7 +1588,7 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
             received_by: input.employeeId,
             status: 'active',
           })
-          .select('id, lot_code')
+          .select('id, lot_code, lab_id')
           .single();
         if (lotInsertError || !insertedLot) {
           throw new AppError(
@@ -1586,7 +1609,7 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
           created_by: null,
         });
         outputLotId = insertedLot.id;
-        outputLotCode = insertedLot.lot_code;
+        outputLotCode = displayLabId(insertedLot.lab_id, insertedLot.lot_code);
       }
 
       const { data: submission, error: submissionError } = await supabase
@@ -1648,6 +1671,33 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         outputLotCode,
         components: usageLines,
       };
+    },
+
+    async listPublicPcrStock(centralQrToken: string): Promise<InventoryPublicPcrStock> {
+      const token = centralQrToken.trim();
+      if (!token) {
+        throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Unknown usage area.', 404);
+      }
+      const { data: centralRow, error: centralError } = await supabase
+        .from('inventory_central_qrs')
+        .select('id, kind, status')
+        .eq('qr_token', token)
+        .single();
+      if (centralError || !centralRow) {
+        throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Unknown usage area.', 404);
+      }
+      if (centralRow.status !== 'active' || centralRow.kind !== 'inside_lab') {
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'PCR stock is only available on the Inside lab QR.',
+          400,
+        );
+      }
+      return listPublicPcrStock(supabase, centralRow.id);
+    },
+
+    async listPublicKits(centralQrToken: string): Promise<InventoryPublicKit[]> {
+      return listPublicKits(supabase, centralQrToken);
     },
 
     /** Active catalog items for Manual protocol component picker (Inside lab QR only). */

@@ -3,6 +3,7 @@ import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
 import { canManageLots, canManagePlastic } from './access';
+import { displayLabId } from './lot-identity';
 import { createInventoryCentralQrsService } from './central-qrs-service';
 import type {
   InventoryStorageArea,
@@ -50,7 +51,7 @@ export function createInventoryStorageService(supabase: HrDataClient) {
         const { data: lotRows, error: lotError } = await supabase
           .from('inventory_lots')
           .select(
-            'id, lot_code, remaining_qty, received_qty, unit, status, purchase_date, expiry_date, inventory_catalog_items(name, catalog_number, inventory_categories(name)), inventory_locations(name)',
+            'id, lot_code, lab_id, manufacturer_lot, lot_seq, remaining_qty, received_qty, unit, status, purchase_date, expiry_date, inventory_catalog_items(name, catalog_number, inventory_categories(name)), inventory_locations(name)',
           )
           .eq('central_qr_id', central.id)
           .neq('status', 'void')
@@ -70,7 +71,10 @@ export function createInventoryStorageService(supabase: HrDataClient) {
           const remainingQty = asNumber(row.remaining_qty as number | string);
           lots.push({
             id: String(row.id),
-            lotCode: String(row.lot_code),
+            lotCode: displayLabId(row.lab_id as string | null, String(row.lot_code ?? '')),
+            labId: displayLabId(row.lab_id as string | null, String(row.lot_code ?? '')),
+            manufacturerLot: String(row.manufacturer_lot ?? '').trim(),
+            lotSeq: Number(row.lot_seq) || 0,
             catalogItemName: catalog?.name ?? '',
             categoryName: category?.name ?? '',
             catalogNumber: (catalog?.catalog_number ?? '').trim(),
@@ -126,18 +130,23 @@ export function createInventoryStorageService(supabase: HrDataClient) {
         const lotIds = lots.map((row) => row.id);
         const { data: lotMoves } = await supabase
           .from('inventory_movements')
-          .select('id, lot_id, movement_type, qty, unit, notes, created_at, employees(full_name), inventory_lots(lot_code)')
+          .select('id, lot_id, movement_type, qty, unit, notes, created_at, employees(full_name), inventory_lots(lot_code, lab_id)')
           .in('lot_id', lotIds)
           .order('created_at', { ascending: false })
           .limit(40);
         for (const row of (lotMoves ?? []) as Array<Record<string, unknown>>) {
           const employee = one(row.employees as { full_name: string } | { full_name: string }[] | null);
-          const lot = one(row.inventory_lots as { lot_code: string } | { lot_code: string }[] | null);
+          const lot = one(
+            row.inventory_lots as
+              | { lot_code: string; lab_id?: string | null }
+              | { lot_code: string; lab_id?: string | null }[]
+              | null,
+          );
           recentMovements.push({
             id: String(row.id),
             movementType: String(row.movement_type),
             source: 'lot',
-            label: lot?.lot_code ?? String(row.lot_id),
+            label: lot ? displayLabId(lot.lab_id, lot.lot_code) : String(row.lot_id),
             qty: asNumber(row.qty as number | string),
             unit: String(row.unit),
             notes: String(row.notes ?? ''),

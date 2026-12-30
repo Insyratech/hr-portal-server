@@ -87,6 +87,9 @@ export function packSearchTerms(row: {
 type CatalogStockRow = {
   catalog_item_id: string;
   lot_code?: string;
+  lab_id?: string | null;
+  manufacturer_lot?: string | null;
+  lot_seq?: number | null;
   received_qty?: number | string;
   remaining_qty?: number | string;
   unit?: string;
@@ -108,7 +111,7 @@ export async function loadPublicSearchCatalog(
       .order('name'),
     supabase
       .from('inventory_lots')
-      .select(`catalog_item_id, lot_code, received_qty, remaining_qty, unit, ${SEARCH_LOCATION_SELECT}`)
+      .select(`catalog_item_id, lot_code, lab_id, manufacturer_lot, lot_seq, received_qty, remaining_qty, unit, ${SEARCH_LOCATION_SELECT}`)
       .eq('status', 'active')
       .gt('remaining_qty', 0),
     supabase
@@ -128,7 +131,10 @@ export async function loadPublicSearchCatalog(
   ]) {
     const id = String(row.catalog_item_id);
     const terms = collectSearchTerms(
+      row.lab_id || row.lot_code,
       row.lot_code,
+      row.manufacturer_lot,
+      row.lot_seq != null ? `vial ${row.lot_seq}` : null,
       row.unit ? `${Number(row.received_qty)} ${row.unit}` : null,
       row.unit ? `${Number(row.remaining_qty)} ${row.unit}` : null,
       row.stock_code,

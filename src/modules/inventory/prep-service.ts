@@ -6,6 +6,7 @@ import { todayInIst } from '../../shared/ist-format';
 import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
 import { canManagePrep, type RequestMeta } from './access';
+import { allocateLabIds, displayLabId, INTERNAL_MANUFACTURER_LOT, nextLotSeq } from './lot-identity';
 import type {
   InventoryPrepInput,
   InventoryPrepSession,
@@ -52,6 +53,7 @@ type PrepInputRow = {
   inventory_lots?:
     | {
         lot_code: string;
+        lab_id?: string | null;
         inventory_catalog_items?:
           | { name: string }
           | { name: string }[]
@@ -59,6 +61,7 @@ type PrepInputRow = {
       }
     | {
         lot_code: string;
+        lab_id?: string | null;
         inventory_catalog_items?:
           | { name: string }
           | { name: string }[]
@@ -116,12 +119,6 @@ function newQrToken(): string {
   return randomBytes(24).toString('base64url');
 }
 
-function newLotCode(now = new Date()): string {
-  const stamp = todayInIst(now).replaceAll('-', '');
-  const suffix = randomBytes(3).toString('hex').toUpperCase();
-  return `LOT-${stamp}-${suffix}`;
-}
-
 function parseIssueRpcError(message: string | undefined): AppError {
   const text = message ?? '';
   if (text.includes('OVER_ISSUE')) {
@@ -152,7 +149,7 @@ function mapInput(row: PrepInputRow): InventoryPrepInput {
     id: row.id,
     prepSessionId: row.prep_session_id,
     sourceLotId: row.source_lot_id,
-    sourceLotCode: lot?.lot_code ?? '',
+    sourceLotCode: displayLabId(lot?.lab_id, lot?.lot_code),
     sourceItemName: catalog?.name ?? '',
     movementId: row.movement_id,
     qty: asNumber(row.qty),
@@ -194,7 +191,7 @@ function mapSession(
 const SESSION_SELECT = '*, inventory_catalog_items(id, name), inventory_locations(name)';
 
 const INPUT_SELECT =
-  '*, inventory_lots(lot_code, inventory_catalog_items(name))';
+  '*, inventory_lots(lot_code, lab_id, inventory_catalog_items(name))';
 
 export function createInventoryPrepService(supabase: HrDataClient) {
   async function loadInputs(sessionId: string): Promise<InventoryPrepInput[]> {
@@ -213,10 +210,10 @@ export function createInventoryPrepService(supabase: HrDataClient) {
     if (!reagentLotId) return null;
     const { data } = await supabase
       .from('inventory_lots')
-      .select('lot_code')
+      .select('lot_code, lab_id')
       .eq('id', reagentLotId)
       .maybeSingle();
-    return data?.lot_code ?? null;
+    return data ? displayLabId(data.lab_id, data.lot_code) : null;
   }
 
   async function loadSession(id: string): Promise<InventoryPrepSession> {
@@ -505,7 +502,8 @@ export function createInventoryPrepService(supabase: HrDataClient) {
         );
       }
 
-      const lotCode = newLotCode();
+      const [labId] = await allocateLabIds(supabase, 1);
+      const lotSeq = await nextLotSeq(supabase, session.catalogItemId, INTERNAL_MANUFACTURER_LOT);
       const qrToken = newQrToken();
       const purchaseDate = todayInIst();
       const notes =
@@ -523,7 +521,10 @@ export function createInventoryPrepService(supabase: HrDataClient) {
       const { data: insertedLot, error: lotError } = await supabase
         .from('inventory_lots')
         .insert({
-          lot_code: lotCode,
+          lot_code: labId,
+          lab_id: labId,
+          manufacturer_lot: INTERNAL_MANUFACTURER_LOT,
+          lot_seq: lotSeq,
           qr_token: qrToken,
           catalog_item_id: session.catalogItemId,
           location_id: session.locationId,

@@ -2,14 +2,30 @@ import { randomBytes } from 'node:crypto';
 import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
-import { todayInIst } from '../../shared/ist-format';
 import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
 import { canAdjustLots, canManageLots, type RequestMeta } from './access';
 import { createInventoryCentralQrsService } from './central-qrs-service';
+import {
+  allocateLabIds,
+  displayLabId,
+  nextLotSeq,
+  normalizeManufacturerLot,
+  requireManufacturerLot,
+} from './lot-identity';
+import {
+  isKitCategory,
+  KIT_REACTION_UNIT,
+  normalizeKitComponents,
+  normalizeLotReceiptDetails,
+  type InventoryKitComponentInput,
+  type LotReceiptDetailsInput,
+} from './lot-receipt';
+import { createInventoryLotDocumentsService } from './lot-documents-service';
 import type {
   InventoryCentralQrKind,
   InventoryEmployeeOption,
+  InventoryKitComponent,
   InventoryLot,
   InventoryLotExpense,
   InventoryLotOrigin,
@@ -30,6 +46,9 @@ export const MAX_RECEIVE_QUANTITY = 100;
 type LotRow = {
   id: string;
   lot_code: string;
+  lab_id?: string | null;
+  manufacturer_lot?: string | null;
+  lot_seq?: number | null;
   qr_token: string;
   catalog_item_id: string;
   location_id: string;
@@ -47,6 +66,17 @@ type LotRow = {
   prep_session_id?: string | null;
   expiry_date: string | null;
   opened_on?: string | null;
+  batch_number?: string | null;
+  manufactured_on?: string | null;
+  packed_on?: string | null;
+  molecular_formula?: string | null;
+  molecular_weight?: string | null;
+  purity?: string | null;
+  physical_state?: string | null;
+  packing_box?: string | null;
+  storage_condition?: string | null;
+  storage_location?: string | null;
+  storage_guideline?: string | null;
   qty_chips: unknown;
   status: InventoryLotStatus;
   notes: string;
@@ -159,7 +189,11 @@ function mapLot(row: LotRow): InventoryLot {
       : Boolean(row.counts_toward_purchase_expense);
   return {
     id: row.id,
-    lotCode: row.lot_code,
+    lotCode: displayLabId(row.lab_id, row.lot_code),
+    labId: displayLabId(row.lab_id, row.lot_code),
+    manufacturerLot: (row.manufacturer_lot ?? '').trim(),
+    lotSeq: Number(row.lot_seq) || 0,
+    legacyLotCode: row.lot_code,
     qrToken: row.qr_token,
     catalogItemId: row.catalog_item_id,
     catalogItemName: catalog?.name ?? '',
@@ -195,6 +229,37 @@ function mapLot(row: LotRow): InventoryLot {
     scanPath: `/scan/${row.qr_token}`,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    batchNumber: (row.batch_number ?? '').trim(),
+    manufacturedOn: row.manufactured_on ?? null,
+    packedOn: row.packed_on ?? null,
+    molecularFormula: (row.molecular_formula ?? '').trim(),
+    molecularWeight: (row.molecular_weight ?? '').trim(),
+    purity: (row.purity ?? '').trim(),
+    physicalState: (row.physical_state ?? '').trim(),
+    packingBox: (row.packing_box ?? '').trim(),
+    storageCondition: (row.storage_condition ?? '').trim(),
+    storageLocation: (row.storage_location ?? '').trim(),
+    storageGuideline: (row.storage_guideline ?? '').trim(),
+  };
+}
+
+function mapKitComponent(row: {
+  id: string;
+  name: string;
+  mku_id: string;
+  ref_id: string;
+  catalogue_id: string;
+  lot_number: string;
+  batch_number: string;
+}): InventoryKitComponent {
+  return {
+    id: row.id,
+    name: row.name,
+    mkuId: row.mku_id,
+    refId: row.ref_id,
+    catalogueId: row.catalogue_id,
+    lotNumber: row.lot_number,
+    batchNumber: row.batch_number,
   };
 }
 
@@ -253,12 +318,6 @@ function newQrToken(): string {
   return randomBytes(24).toString('base64url');
 }
 
-function newLotCode(now = new Date()): string {
-  const stamp = todayInIst(now).replaceAll('-', '');
-  const suffix = randomBytes(3).toString('hex').toUpperCase();
-  return `LOT-${stamp}-${suffix}`;
-}
-
 export function createInventoryLotsService(supabase: HrDataClient) {
   return {
     async listLots(actor: RequestUser): Promise<InventoryLot[]> {
@@ -287,7 +346,29 @@ export function createInventoryLotsService(supabase: HrDataClient) {
       if (error || !data) {
         throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Lot not found.', 404);
       }
-      return mapLot(data as LotRow);
+      const lot = mapLot(data as LotRow);
+      const { data: componentRows, error: componentError } = await supabase
+        .from('inventory_kit_components')
+        .select('id, name, mku_id, ref_id, catalogue_id, lot_number, batch_number, sort_order')
+        .eq('lot_id', id)
+        .order('sort_order', { ascending: true });
+      if (componentError) {
+        throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load kit components.', 500);
+      }
+      const documents = await createInventoryLotDocumentsService(supabase).listDocuments(actor, id);
+      return {
+        ...lot,
+        kitComponents: ((componentRows ?? []) as Array<{
+          id: string;
+          name: string;
+          mku_id: string;
+          ref_id: string;
+          catalogue_id: string;
+          lot_number: string;
+          batch_number: string;
+        }>).map(mapKitComponent),
+        documents,
+      };
     },
 
     async receiveLot(
@@ -307,7 +388,9 @@ export function createInventoryLotsService(supabase: HrDataClient) {
         openedOn?: string | null;
         qtyChips?: number[];
         notes?: string;
-      },
+        manufacturerLot?: string;
+        kitComponents?: InventoryKitComponentInput[];
+      } & LotReceiptDetailsInput,
       meta: RequestMeta,
     ): Promise<InventoryLot> {
       if (!canManageLots(actor)) {
@@ -370,9 +453,15 @@ export function createInventoryLotsService(supabase: HrDataClient) {
         input.qtyChips !== undefined
           ? normalizeQtyChips(input.qtyChips)
           : parseQtyChips(catalog.default_qty_chips);
-      const unit = (input.unit ?? catalog.unit).trim();
+      const kitReceive = isKitCategory(category.code, category.name);
+      const kitComponents = kitReceive ? normalizeKitComponents(input.kitComponents) : [];
+      const receipt = normalizeLotReceiptDetails(input);
+      const unit = kitReceive ? KIT_REACTION_UNIT : (input.unit ?? catalog.unit).trim();
       if (!unit) {
         throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Unit is required.', 400);
+      }
+      if (kitReceive && (!Number.isFinite(qty) || qty <= 0)) {
+        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Reactions in each kit must be positive.', 400);
       }
       const totalCost = Number(input.totalCost ?? 0);
       if (!Number.isFinite(totalCost) || totalCost < 0) {
@@ -381,11 +470,13 @@ export function createInventoryLotsService(supabase: HrDataClient) {
 
       const isReagent = category.code === 'REAGENTS';
       const supplierType = input.supplierType ?? 'external';
-      const lotCode = newLotCode();
+      const manufacturerLot = requireManufacturerLot(input.manufacturerLot);
+      const labIds = await allocateLabIds(supabase, quantity);
+      const firstSeq = await nextLotSeq(supabase, input.catalogItemId, manufacturerLot);
       const qrToken = newQrToken();
       const openedOn = (input.openedOn ?? '').trim();
       const insertRow: Record<string, unknown> = {
-        lot_code: lotCode,
+        manufacturer_lot: manufacturerLot,
         qr_token: qrToken,
         catalog_item_id: input.catalogItemId,
         location_id: input.locationId,
@@ -408,23 +499,19 @@ export function createInventoryLotsService(supabase: HrDataClient) {
         notes: (input.notes ?? '').trim(),
         received_by: actor.employeeId,
         status: 'active',
+        ...receipt,
       };
       if (openedOn) insertRow.opened_on = openedOn;
       const costUnits = Math.round(totalCost * 10000);
       const baseCostUnits = Math.floor(costUnits / quantity);
       const remainderCostUnits = costUnits - baseCostUnits * quantity;
-      const lotCodes = new Set([lotCode]);
       const insertRows = Array.from({ length: quantity }, (_, index) => {
-        let code = lotCode;
-        if (index > 0) {
-          do {
-            code = newLotCode();
-          } while (lotCodes.has(code));
-          lotCodes.add(code);
-        }
+        const labId = labIds[index]!;
         return {
           ...insertRow,
-          lot_code: code,
+          lot_code: labId,
+          lab_id: labId,
+          lot_seq: firstSeq + index,
           qr_token: index === 0 ? qrToken : newQrToken(),
           total_cost:
             quantity === 1
@@ -452,6 +539,22 @@ export function createInventoryLotsService(supabase: HrDataClient) {
       }
 
       const receivedLots = insertedRows.map(mapLot);
+      if (kitComponents.length > 0) {
+        const componentRows = receivedLots.flatMap((lot) =>
+          kitComponents.map((component) => ({
+            lot_id: lot.id,
+            ...component,
+          })),
+        );
+        const { error: componentError } = await supabase.from('inventory_kit_components').insert(componentRows);
+        if (componentError) {
+          throw new AppError(
+            API_ERROR_CODES.INTERNAL_ERROR,
+            componentError.message || 'Kit received but component details were not saved.',
+            500,
+          );
+        }
+      }
       const movements = receivedLots.map((lot) => ({
         lot_id: lot.id,
         movement_type: 'receive',
@@ -478,6 +581,9 @@ export function createInventoryLotsService(supabase: HrDataClient) {
           entityId: lot.id,
           newValues: {
             lotCode: lot.lotCode,
+            labId: lot.labId,
+            manufacturerLot: lot.manufacturerLot,
+            lotSeq: lot.lotSeq,
             catalogItemId: lot.catalogItemId,
             qty,
             unit,
@@ -487,7 +593,81 @@ export function createInventoryLotsService(supabase: HrDataClient) {
           ...meta,
         });
       }
-      return receivedLots.find((lot) => lot.lotCode === lotCode) ?? receivedLots[0]!;
+      const first = receivedLots.find((lot) => lot.labId === labIds[0]) ?? receivedLots[0]!;
+      return {
+        ...first,
+        receivedLotIds: receivedLots.map((lot) => lot.id),
+        kitComponents: kitComponents.map((component, index) => ({
+          id: `${first.id}-${index + 1}`,
+          name: component.name,
+          mkuId: component.mku_id,
+          refId: component.ref_id,
+          catalogueId: component.catalogue_id,
+          lotNumber: component.lot_number,
+          batchNumber: component.batch_number,
+        })),
+      };
+    },
+
+    async recordKitReactions(
+      actor: RequestUser,
+      id: string,
+      input: { reactions: number },
+      meta: RequestMeta,
+    ): Promise<InventoryLot> {
+      if (!canManageLots(actor)) {
+        throw new AppError(API_ERROR_CODES.FORBIDDEN, 'You cannot update kit reactions.', 403);
+      }
+      const reactions = Math.round(Number(input.reactions) * 10000) / 10000;
+      if (!Number.isFinite(reactions) || reactions <= 0) {
+        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Reactions must be a positive number.', 400);
+      }
+      const lot = await this.getLot(actor, id);
+      if (!isKitCategory(lot.categoryCode, lot.categoryName)) {
+        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'This stock is not a kit.', 400);
+      }
+      if (lot.unit.trim().toLowerCase() === KIT_REACTION_UNIT) {
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'This kit already tracks reactions. Adjust stock to change the remaining reactions.',
+          400,
+        );
+      }
+      if (lot.status !== 'active') {
+        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Only an active kit can record reactions.', 400);
+      }
+      const { error } = await supabase
+        .from('inventory_lots')
+        .update({
+          received_qty: reactions,
+          remaining_qty: reactions,
+          unit: KIT_REACTION_UNIT,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', id);
+      if (error) {
+        throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to record kit reactions.', 500);
+      }
+      await supabase.from('inventory_movements').insert({
+        lot_id: id,
+        movement_type: 'adjust',
+        qty: reactions,
+        qty_before: lot.remainingQty,
+        qty_after: reactions,
+        unit: KIT_REACTION_UNIT,
+        employee_id: actor.employeeId,
+        notes: `Recorded ${reactions} reactions on this kit`,
+        created_by: actor.employeeId,
+      });
+      await writeAuditLog(supabase, {
+        actorId: actor.employeeId,
+        action: 'inventory_lot.kit_reactions',
+        entityType: 'inventory_lot',
+        entityId: id,
+        newValues: { reactions, previousQty: lot.remainingQty, previousUnit: lot.unit },
+        ...meta,
+      });
+      return this.getLot(actor, id);
     },
 
     async getLotPrint(
@@ -500,7 +680,7 @@ export function createInventoryLotsService(supabase: HrDataClient) {
       return {
         lot,
         scanUrl: `${base}${lot.scanPath}`,
-        labelTitle: `${lot.catalogItemName} · ${lot.lotCode}`,
+        labelTitle: `${lot.catalogItemName} · ${lot.labId}`,
       };
     },
 
@@ -530,6 +710,67 @@ export function createInventoryLotsService(supabase: HrDataClient) {
         throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to list movements.', 500);
       }
       return ((data ?? []) as MovementRow[]).map(mapMovement);
+    },
+
+    async updateLotIdentity(
+      actor: RequestUser,
+      id: string,
+      input: { manufacturerLot: string },
+      meta: RequestMeta,
+    ): Promise<InventoryLot> {
+      if (!canManageLots(actor)) {
+        throw new AppError(API_ERROR_CODES.FORBIDDEN, 'You cannot update lot identity.', 403);
+      }
+      const manufacturerLot = requireManufacturerLot(input.manufacturerLot);
+      const current = await this.getLot(actor, id);
+      let lotSeq = current.lotSeq > 0 ? current.lotSeq : 1;
+      const { data: siblings, error: clashError } = await supabase
+        .from('inventory_lots')
+        .select('id, manufacturer_lot, lot_seq')
+        .eq('catalog_item_id', current.catalogItemId)
+        .neq('id', id);
+      if (clashError) {
+        throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to check vial numbers.', 500);
+      }
+      const clash = ((siblings ?? []) as Array<{ manufacturer_lot: string | null; lot_seq: number | null }>).some(
+        (row) =>
+          normalizeManufacturerLot(row.manufacturer_lot).toLowerCase() === manufacturerLot.toLowerCase() &&
+          Number(row.lot_seq) === lotSeq,
+      );
+      if (clash || normalizeManufacturerLot(current.manufacturerLot).toLowerCase() !== manufacturerLot.toLowerCase()) {
+        lotSeq = await nextLotSeq(supabase, current.catalogItemId, manufacturerLot);
+      }
+      const { data, error } = await supabase
+        .from('inventory_lots')
+        .update({ manufacturer_lot: manufacturerLot, lot_seq: lotSeq })
+        .eq('id', id)
+        .select(LOT_SELECT)
+        .single();
+      if (error || !data) {
+        throw new AppError(
+          API_ERROR_CODES.INTERNAL_ERROR,
+          error?.message ?? 'Failed to save the manufacturer lot.',
+          500,
+        );
+      }
+      const lot = mapLot(data as LotRow);
+      await writeAuditLog(supabase, {
+        actorId: actor.employeeId,
+        action: 'inventory_lot.identity_update',
+        entityType: 'inventory_lot',
+        entityId: lot.id,
+        oldValues: {
+          manufacturerLot: current.manufacturerLot,
+          lotSeq: current.lotSeq,
+        },
+        newValues: {
+          manufacturerLot: lot.manufacturerLot,
+          lotSeq: lot.lotSeq,
+          labId: lot.labId,
+        },
+        ...meta,
+      });
+      return lot;
     },
 
     async adjustLot(
@@ -651,6 +892,9 @@ export function createInventoryLotsService(supabase: HrDataClient) {
       return {
         kind: 'lot' as const,
         lotCode: lot.lotCode,
+        labId: lot.labId,
+        manufacturerLot: lot.manufacturerLot,
+        lotSeq: lot.lotSeq,
         itemName: lot.catalogItemName,
         categoryName: lot.categoryName,
         locationName: lot.locationName,

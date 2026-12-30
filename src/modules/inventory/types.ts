@@ -116,6 +116,9 @@ export type InventoryStorageKind = 'stock_room' | 'stationery' | 'inside_lab';
 export type InventoryStorageLotRow = {
   id: string;
   lotCode: string;
+  labId: string;
+  manufacturerLot: string;
+  lotSeq: number;
   catalogItemName: string;
   categoryName: string;
   catalogNumber: string;
@@ -309,8 +312,45 @@ export type InventoryLabUsageComponentLine = {
   quantityUnit: string;
   notes: string;
   catalogItemId: string | null;
+  catalogItemName?: string;
   lotId: string | null;
+  labId?: string;
+  manufacturerLot?: string;
+  lotSeq?: number | null;
   qtyDeducted: number | null;
+};
+
+export type InventoryPcrStockVial = {
+  lotId: string;
+  labId: string;
+  manufacturerLot: string;
+  lotSeq: number;
+  catalogItemId: string;
+  catalogItemName: string;
+  remainingQty: number;
+  unit: string;
+  expiryDate: string | null;
+};
+
+export type InventoryPcrStockItem = {
+  id: string;
+  name: string;
+  unit: string;
+  vials: InventoryPcrStockVial[];
+};
+
+export type InventoryPublicPcrStock = {
+  recipes: Array<{
+    id: string;
+    name: string;
+    catalogItemId: string | null;
+    catalogItemName: string;
+  }>;
+  masterMixItems: InventoryPcrStockItem[];
+  nfwItems: InventoryPcrStockItem[];
+  depcItems: InventoryPcrStockItem[];
+  primerItems: InventoryPcrStockItem[];
+  dnaItems: InventoryPcrStockItem[];
 };
 
 export type InventoryLabUsageResult = {
@@ -378,6 +418,14 @@ export type InventoryCentralQrPrint = {
 export type InventoryLot = {
   id: string;
   lotCode: string;
+  /** Internal primary id for this container. */
+  labId: string;
+  /** Lot or batch number from the manufacturer box. */
+  manufacturerLot: string;
+  /** Vial number within the same catalog item and manufacturer lot. */
+  lotSeq: number;
+  /** Previous system lot code, kept so old labels can still be searched. */
+  legacyLotCode: string;
   qrToken: string;
   catalogItemId: string;
   catalogItemName: string;
@@ -418,6 +466,69 @@ export type InventoryLot = {
   scanPath: string;
   createdAt: string;
   updatedAt: string;
+  batchNumber: string;
+  manufacturedOn: string | null;
+  packedOn: string | null;
+  molecularFormula: string;
+  molecularWeight: string;
+  purity: string;
+  physicalState: string;
+  packingBox: string;
+  storageCondition: string;
+  storageLocation: string;
+  storageGuideline: string;
+  /** Present on receive when quantity creates more than one lot. */
+  receivedLotIds?: string[];
+  kitComponents?: InventoryKitComponent[];
+  documents?: InventoryLotDocument[];
+};
+
+export type InventoryKitComponent = {
+  id: string;
+  name: string;
+  mkuId: string;
+  refId: string;
+  catalogueId: string;
+  lotNumber: string;
+  batchNumber: string;
+};
+
+export type InventoryLotDocumentKind = 'sds' | 'coa' | 'tds';
+
+export type InventoryLotDocument = {
+  id: string;
+  lotId: string;
+  kind: InventoryLotDocumentKind;
+  fileName: string;
+  sizeBytes: number;
+  createdAt: string;
+};
+
+export type InventoryLotDocumentPdf = {
+  fileName: string;
+  contentType: string;
+  contentBase64: string;
+};
+
+export type InventoryPublicKit = {
+  lotId: string;
+  labId: string;
+  name: string;
+  catalogNumber: string;
+  brandName: string;
+  manufacturerLot: string;
+  batchNumber: string;
+  lotSeq: number;
+  reactionsRemaining: number;
+  expiryDate: string | null;
+  components: Array<{
+    name: string;
+    mkuId: string;
+    refId: string;
+    catalogueId: string;
+    lotNumber: string;
+    batchNumber: string;
+  }>;
 };
 
 export type InventoryLotExpense = {
@@ -457,6 +568,9 @@ export type InventoryMovement = {
 export type InventoryPublicScanCard = {
   kind?: 'lot';
   lotCode: string;
+  labId?: string;
+  manufacturerLot?: string;
+  lotSeq?: number;
   itemName: string;
   categoryName: string;
   locationName: string;
@@ -881,6 +995,9 @@ export type InventoryLogLabComponentRow = {
   quantityUnit: string;
   notes: string;
   catalogItemName: string;
+  labId: string;
+  manufacturerLot: string;
+  lotSeq: number | null;
   qtyDeducted: number | null;
 };
 

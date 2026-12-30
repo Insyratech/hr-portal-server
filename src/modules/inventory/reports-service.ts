@@ -4,6 +4,7 @@ import { AppError } from '../../shared/errors/app-error';
 import { istTodayUtcDate } from '../../shared/ist-format';
 import type { RequestUser } from '../../shared/types/request-user';
 import { canViewInventoryAdminOverview, canViewReports } from './access';
+import { displayLabId } from './lot-identity';
 import { createInventoryAlertsService } from './alerts-service';
 import type {
   InventoryAdjustmentRow,
@@ -406,10 +407,12 @@ type LotAdjustRow = {
   inventory_lots?:
     | {
         lot_code: string;
+        lab_id?: string | null;
         inventory_catalog_items?: { name: string } | { name: string }[] | null;
       }
     | {
         lot_code: string;
+        lab_id?: string | null;
         inventory_catalog_items?: { name: string } | { name: string }[] | null;
       }[]
     | null;
@@ -643,7 +646,7 @@ export function createInventoryReportsService(supabase: HrDataClient) {
       .select(
         `id, lot_id, qty, unit, notes, created_at,
          employees!employee_id(full_name),
-         inventory_lots(lot_code, inventory_catalog_items(name))`,
+         inventory_lots(lot_code, lab_id, inventory_catalog_items(name))`,
       )
       .eq('movement_type', 'adjust')
       .gte('created_at', fromTs)
@@ -665,7 +668,7 @@ export function createInventoryReportsService(supabase: HrDataClient) {
         id: row.id,
         subjectType: 'lot',
         subjectId: row.lot_id,
-        subjectCode: lot?.lot_code ?? '',
+        subjectCode: lot ? displayLabId(lot.lab_id, lot.lot_code) : '',
         itemName: catalog?.name ?? '',
         qty: asNumber(row.qty),
         unit: row.unit,

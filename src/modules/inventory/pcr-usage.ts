@@ -1,0 +1,563 @@
+import type { HrDataClient } from '../../db/hr-client';
+import { API_ERROR_CODES } from '../../shared/constants/error-codes';
+import { AppError } from '../../shared/errors/app-error';
+import { convertLabQty, MANUAL_PROTOCOL_UNITS, normalizeManualUnit } from './lab-units';
+import { displayLabId } from './lot-identity';
+import type {
+  InventoryLabUsageComponentLine,
+  InventoryPcrStockItem,
+  InventoryPcrStockVial,
+  InventoryPublicPcrStock,
+} from './types';
+
+export type PcrStockRole = 'master_mix' | 'nfw' | 'depc' | 'primer' | 'dna';
+
+export type PcrPrimerInput = {
+  lotId: string;
+  volumePerReaction: number;
+  unit?: string | null;
+};
+
+export type PcrUsageInput = {
+  recipeCatalogItemId: string | null;
+  masterMixCatalogItemId?: string | null;
+  masterMixLotId?: string | null;
+  masterMixVolumePerReaction: number;
+  masterMixUnit: string;
+  quantityMultiplier: number;
+  nfwUsed?: boolean | null;
+  nfwKind?: 'nfw' | 'depc' | null;
+  nfwLotId?: string | null;
+  nfwVolumePerReaction?: number | null;
+  nfwUnit?: string | null;
+  primerUsed?: boolean | null;
+  primers?: PcrPrimerInput[] | null;
+  dnaSource?: 'inventory' | 'manual' | null;
+  dnaLotId?: string | null;
+  dnaSampleName?: string | null;
+  dnaVolumePerReaction?: number | null;
+  dnaUnit?: string | null;
+};
+
+type CatalogRow = {
+  id: string;
+  name: string;
+  unit: string;
+  status: string;
+};
+
+type LotRow = {
+  id: string;
+  lab_id: string | null;
+  lot_code: string;
+  manufacturer_lot: string | null;
+  lot_seq: number | null;
+  catalog_item_id: string;
+  remaining_qty: number | string;
+  unit: string;
+  status: string;
+  expiry_date: string | null;
+  central_qr_id: string | null;
+  inventory_catalog_items?: { name: string } | { name: string }[] | null;
+};
+
+function one<T>(value: T | T[] | null | undefined): T | null {
+  if (!value) return null;
+  return Array.isArray(value) ? (value[0] ?? null) : value;
+}
+
+function catalogName(row: LotRow): string {
+  return one(row.inventory_catalog_items)?.name ?? '';
+}
+
+export function isDepcName(name: string): boolean {
+  return /\bdepc\b/i.test(name);
+}
+
+export function isNfwName(name: string): boolean {
+  const value = name.trim().toLowerCase();
+  if (isDepcName(value)) return false;
+  return value === 'nfw' || /nuclease[-\s]?free/.test(value);
+}
+
+export function isPrimerName(name: string): boolean {
+  return /\bprimers?\b/i.test(name);
+}
+
+export function isDnaTemplateName(name: string): boolean {
+  const value = name.trim().toLowerCase();
+  if (
+    /(polymerase|ladder|marker|ligase|glycosylase|\bkit\b|primer|master\s*mix|binding buffer|elution|lysis|wash buffer|loading dye)/.test(
+      value,
+    )
+  ) {
+    return false;
+  }
+  return /\bdna\b/.test(value) || /\btemplate\b/.test(value) || /extracted/.test(value);
+}
+
+export function isMasterMixStockName(name: string): boolean {
+  if (/\bbuffer\b/i.test(name)) return false;
+  return /(master\s*mix|polymerase|\btaq\b|phusion|klen)/i.test(name);
+}
+
+function roleForCatalogName(name: string, linkedMasterMixIds: Set<string>, catalogItemId: string): PcrStockRole | null {
+  if (linkedMasterMixIds.has(catalogItemId) || isMasterMixStockName(name)) return 'master_mix';
+  if (isDepcName(name)) return 'depc';
+  if (isNfwName(name)) return 'nfw';
+  if (isPrimerName(name)) return 'primer';
+  if (isDnaTemplateName(name)) return 'dna';
+  return null;
+}
+
+function mapVial(row: LotRow): InventoryPcrStockVial {
+  return {
+    lotId: row.id,
+    labId: displayLabId(row.lab_id, row.lot_code),
+    manufacturerLot: (row.manufacturer_lot ?? '').trim(),
+    lotSeq: Number(row.lot_seq) || 0,
+    catalogItemId: row.catalog_item_id,
+    catalogItemName: catalogName(row),
+    remainingQty: Number(row.remaining_qty) || 0,
+    unit: row.unit,
+    expiryDate: row.expiry_date,
+  };
+}
+
+function requirePositiveVolume(value: number | null | undefined, label: string): number {
+  const qty = Number(value);
+  if (!Number.isFinite(qty) || qty <= 0) {
+    throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, `${label} must be a positive number.`, 400);
+  }
+  return Math.round(qty * 10000) / 10000;
+}
+
+function requireUnit(value: string | null | undefined, label: string): string {
+  const unit = normalizeManualUnit((value ?? 'ul').trim() || 'ul');
+  if (!MANUAL_PROTOCOL_UNITS.has(unit)) {
+    throw new AppError(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      `${label} unit must be one of mg, g, ul, ml, l.`,
+      400,
+    );
+  }
+  return unit;
+}
+
+export async function listPublicPcrStock(
+  supabase: HrDataClient,
+  centralQrId: string,
+): Promise<InventoryPublicPcrStock> {
+  const { data: activityRows, error: activityError } = await supabase
+    .from('inventory_lab_activities')
+    .select('id')
+    .eq('usage_mode', 'pcr')
+    .eq('status', 'active');
+  if (activityError) {
+    throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load PCR master mixes.', 500);
+  }
+  const activityIds = ((activityRows ?? []) as Array<{ id: string }>).map((row) => row.id);
+  const { data: recipeRows, error: recipeError } = activityIds.length
+    ? await supabase
+        .from('inventory_lab_recipes')
+        .select('id, name, activity_id')
+        .eq('status', 'active')
+        .in('activity_id', activityIds)
+        .order('sort_order')
+        .order('name')
+    : { data: [], error: null };
+  if (recipeError) {
+    throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load PCR master mixes.', 500);
+  }
+  const recipeIds = ((recipeRows ?? []) as Array<{ id: string; name: string }>).map((row) => row.id);
+  const { data: componentRows, error: componentError } = recipeIds.length
+    ? await supabase
+        .from('inventory_lab_recipe_components')
+        .select('recipe_id, catalog_item_id, inventory_catalog_items(name)')
+        .in('recipe_id', recipeIds)
+    : { data: [], error: null };
+  if (componentError) {
+    throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load PCR master mixes.', 500);
+  }
+  const catalogByRecipe = new Map<string, { catalogItemId: string; catalogItemName: string }>();
+  for (const row of (componentRows ?? []) as Array<{
+    recipe_id: string;
+    catalog_item_id: string | null;
+    inventory_catalog_items?: { name: string } | { name: string }[] | null;
+  }>) {
+    if (!row.catalog_item_id || catalogByRecipe.has(row.recipe_id)) continue;
+    catalogByRecipe.set(row.recipe_id, {
+      catalogItemId: row.catalog_item_id,
+      catalogItemName: one(row.inventory_catalog_items)?.name ?? '',
+    });
+  }
+  const recipes = ((recipeRows ?? []) as Array<{ id: string; name: string }>).map((row) => {
+    const linked = catalogByRecipe.get(row.id);
+    return {
+      id: row.id,
+      name: row.name,
+      catalogItemId: linked?.catalogItemId ?? null,
+      catalogItemName: linked?.catalogItemName ?? '',
+    };
+  });
+  const linkedMasterMixIds = new Set(
+    recipes.map((recipe) => recipe.catalogItemId).filter((id): id is string => Boolean(id)),
+  );
+
+  const { data: catalogRows, error: catalogError } = await supabase
+    .from('inventory_catalog_items')
+    .select('id, name, unit, status')
+    .eq('status', 'active')
+    .order('name');
+  if (catalogError) {
+    throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load PCR catalog items.', 500);
+  }
+
+  const { data: lotRows, error: lotError } = await supabase
+    .from('inventory_lots')
+    .select(
+      'id, lab_id, lot_code, manufacturer_lot, lot_seq, catalog_item_id, remaining_qty, unit, status, expiry_date, central_qr_id, inventory_catalog_items(name)',
+    )
+    .eq('central_qr_id', centralQrId)
+    .eq('status', 'active')
+    .gt('remaining_qty', 0)
+    .order('lot_seq', { ascending: true });
+  if (lotError) {
+    throw new AppError(
+      API_ERROR_CODES.SERVICE_UNAVAILABLE,
+      lotError.message?.includes('lab_id')
+        ? 'Apply migration 133_inventory_lab_id_pcr_vials.sql before recording PCR vials.'
+        : 'Failed to load Inside lab vials.',
+      lotError.message?.includes('lab_id') ? 503 : 500,
+    );
+  }
+
+  const vialsByItem = new Map<string, InventoryPcrStockVial[]>();
+  for (const row of (lotRows ?? []) as LotRow[]) {
+    const list = vialsByItem.get(row.catalog_item_id) ?? [];
+    list.push(mapVial(row));
+    vialsByItem.set(row.catalog_item_id, list);
+  }
+
+  const items: Record<PcrStockRole, InventoryPcrStockItem[]> = {
+    master_mix: [],
+    nfw: [],
+    depc: [],
+    primer: [],
+    dna: [],
+  };
+
+  for (const catalog of (catalogRows ?? []) as CatalogRow[]) {
+    const role = roleForCatalogName(catalog.name, linkedMasterMixIds, catalog.id);
+    if (!role) continue;
+    const vials = vialsByItem.get(catalog.id) ?? [];
+    items[role].push({
+      id: catalog.id,
+      name: catalog.name,
+      unit: catalog.unit,
+      vials,
+    });
+  }
+
+  return {
+    recipes,
+    masterMixItems: items.master_mix,
+    nfwItems: items.nfw,
+    depcItems: items.depc,
+    primerItems: items.primer,
+    dnaItems: items.dna,
+  };
+}
+
+async function loadInsideLabLot(
+  supabase: HrDataClient,
+  centralQrId: string,
+  lotId: string,
+  label: string,
+): Promise<LotRow> {
+  const { data, error } = await supabase
+    .from('inventory_lots')
+    .select(
+      'id, lab_id, lot_code, manufacturer_lot, lot_seq, catalog_item_id, remaining_qty, unit, status, expiry_date, central_qr_id, inventory_catalog_items(name)',
+    )
+    .eq('id', lotId)
+    .maybeSingle();
+  if (error || !data) {
+    throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, `Select the ${label} vial.`, 400);
+  }
+  const lot = data as LotRow;
+  if (lot.central_qr_id !== centralQrId) {
+    throw new AppError(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      `${label} vial must be Inside lab stock.`,
+      400,
+    );
+  }
+  if (lot.status !== 'active' || Number(lot.remaining_qty) <= 0) {
+    throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, `${label} vial has no stock left.`, 400);
+  }
+  return lot;
+}
+
+function lineFromLot(
+  lot: LotRow,
+  name: string,
+  volumePerReaction: number,
+  unit: string,
+  quantityMultiplier: number,
+): InventoryLabUsageComponentLine {
+  const total = Math.round(volumePerReaction * quantityMultiplier * 10000) / 10000;
+  const labId = displayLabId(lot.lab_id, lot.lot_code);
+  const manufacturerLot = (lot.manufacturer_lot ?? '').trim();
+  const lotSeq = Number(lot.lot_seq) || 0;
+  const identity = [
+    labId,
+    manufacturerLot ? `Lot ${manufacturerLot}` : 'Lot not recorded',
+    lotSeq ? `Vial ${lotSeq}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return {
+    name,
+    quantityValue: total,
+    quantityUnit: unit,
+    notes: `${volumePerReaction} ${unit} × ${quantityMultiplier} reactions · ${identity}`,
+    catalogItemId: lot.catalog_item_id,
+    catalogItemName: catalogName(lot),
+    lotId: lot.id,
+    labId,
+    manufacturerLot,
+    lotSeq,
+    qtyDeducted: null,
+  };
+}
+
+export async function buildPcrUsageLines(
+  supabase: HrDataClient,
+  centralQrId: string,
+  input: PcrUsageInput,
+): Promise<InventoryLabUsageComponentLine[]> {
+  const masterLotId = (input.masterMixLotId ?? '').trim();
+  if (!masterLotId) {
+    throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Select the master mix vial.', 400);
+  }
+  const masterLot = await loadInsideLabLot(supabase, centralQrId, masterLotId, 'Master mix');
+  const expectedCatalogId = (input.recipeCatalogItemId ?? input.masterMixCatalogItemId ?? '').trim();
+  if (!expectedCatalogId) {
+    throw new AppError(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      'Select the catalog item for this master mix.',
+      400,
+    );
+  }
+  if (input.recipeCatalogItemId && masterLot.catalog_item_id !== input.recipeCatalogItemId) {
+    throw new AppError(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      'Selected vial does not belong to this master mix.',
+      400,
+    );
+  }
+  if (!input.recipeCatalogItemId && masterLot.catalog_item_id !== expectedCatalogId) {
+    throw new AppError(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      'Selected vial does not belong to the chosen master mix item.',
+      400,
+    );
+  }
+
+  const lines: InventoryLabUsageComponentLine[] = [
+    lineFromLot(
+      masterLot,
+      catalogName(masterLot) || 'Master mix',
+      input.masterMixVolumePerReaction,
+      input.masterMixUnit,
+      input.quantityMultiplier,
+    ),
+  ];
+
+  if (input.nfwUsed) {
+    const kind = input.nfwKind === 'depc' ? 'depc' : input.nfwKind === 'nfw' ? 'nfw' : null;
+    if (!kind) {
+      throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Choose NFW or DEPC.', 400);
+    }
+    const lotId = (input.nfwLotId ?? '').trim();
+    if (!lotId) {
+      throw new AppError(
+        API_ERROR_CODES.VALIDATION_ERROR,
+        kind === 'depc' ? 'Select the DEPC vial.' : 'Select the NFW vial.',
+        400,
+      );
+    }
+    const lot = await loadInsideLabLot(supabase, centralQrId, lotId, kind === 'depc' ? 'DEPC' : 'NFW');
+    const name = catalogName(lot);
+    if (kind === 'depc' && !isDepcName(name)) {
+      throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Selected vial is not DEPC.', 400);
+    }
+    if (kind === 'nfw' && !isNfwName(name)) {
+      throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Selected vial is not nuclease-free water.', 400);
+    }
+    const volume = requirePositiveVolume(input.nfwVolumePerReaction, kind === 'depc' ? 'DEPC volume' : 'NFW volume');
+    const unit = requireUnit(input.nfwUnit, kind === 'depc' ? 'DEPC' : 'NFW');
+    lines.push(lineFromLot(lot, name, volume, unit, input.quantityMultiplier));
+  }
+
+  if (input.primerUsed) {
+    const primers = input.primers ?? [];
+    if (!primers.length) {
+      throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Add at least one primer.', 400);
+    }
+    if (primers.length > 12) {
+      throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'At most 12 primers are allowed.', 400);
+    }
+    for (const [index, primer] of primers.entries()) {
+      const lotId = (primer.lotId ?? '').trim();
+      if (!lotId) {
+        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, `Select primer ${index + 1}.`, 400);
+      }
+      const lot = await loadInsideLabLot(supabase, centralQrId, lotId, `Primer ${index + 1}`);
+      const name = catalogName(lot);
+      if (!isPrimerName(name)) {
+        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, `Selected vial is not a primer.`, 400);
+      }
+      const volume = requirePositiveVolume(primer.volumePerReaction, `Primer ${index + 1} volume`);
+      const unit = requireUnit(primer.unit, `Primer ${index + 1}`);
+      lines.push(lineFromLot(lot, name, volume, unit, input.quantityMultiplier));
+    }
+  }
+
+  const dnaSource = input.dnaSource === 'manual' ? 'manual' : input.dnaSource === 'inventory' ? 'inventory' : null;
+  if (!dnaSource) {
+    throw new AppError(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      'Choose inventory DNA or manually extracted DNA.',
+      400,
+    );
+  }
+  const dnaVolume = requirePositiveVolume(input.dnaVolumePerReaction, 'DNA template volume');
+  const dnaUnit = requireUnit(input.dnaUnit, 'DNA template');
+  const dnaTotal = Math.round(dnaVolume * input.quantityMultiplier * 10000) / 10000;
+  if (dnaSource === 'manual') {
+    const sampleName = (input.dnaSampleName ?? '').trim();
+    if (!sampleName) {
+      throw new AppError(
+        API_ERROR_CODES.VALIDATION_ERROR,
+        'Enter the manually extracted DNA sample name.',
+        400,
+      );
+    }
+    lines.push({
+      name: `Manual DNA · ${sampleName}`,
+      quantityValue: dnaTotal,
+      quantityUnit: dnaUnit,
+      notes: `${dnaVolume} ${dnaUnit} × ${input.quantityMultiplier} reactions · manually extracted DNA`,
+      catalogItemId: null,
+      catalogItemName: '',
+      lotId: null,
+      labId: '',
+      manufacturerLot: '',
+      lotSeq: null,
+      qtyDeducted: null,
+    });
+  } else {
+    const lotId = (input.dnaLotId ?? '').trim();
+    if (!lotId) {
+      throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Select the DNA template vial.', 400);
+    }
+    const lot = await loadInsideLabLot(supabase, centralQrId, lotId, 'DNA template');
+    const name = catalogName(lot);
+    if (!isDnaTemplateName(name)) {
+      throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Selected vial is not a DNA template.', 400);
+    }
+    lines.push(lineFromLot(lot, name, dnaVolume, dnaUnit, input.quantityMultiplier));
+  }
+
+  return lines;
+}
+
+export async function deductPcrUsageLines(
+  supabase: HrDataClient,
+  input: {
+    employeeId: string;
+    activityName: string;
+    runLabel: string;
+    quantityMultiplier: number;
+    lines: InventoryLabUsageComponentLine[];
+  },
+): Promise<InventoryLabUsageComponentLine[]> {
+  const neededByLot = new Map<string, { qty: number; unit: string; name: string }>();
+  for (const line of input.lines) {
+    if (!line.lotId || line.quantityValue === null || line.quantityValue <= 0) continue;
+    const current = neededByLot.get(line.lotId);
+    if (!current) {
+      neededByLot.set(line.lotId, {
+        qty: line.quantityValue,
+        unit: line.quantityUnit,
+        name: line.name,
+      });
+      continue;
+    }
+    const added = convertLabQty(line.quantityValue, line.quantityUnit, current.unit);
+    if (added === null) {
+      throw new AppError(
+        API_ERROR_CODES.VALIDATION_ERROR,
+        `Cannot combine ${line.name} with another use of the same vial.`,
+        400,
+      );
+    }
+    current.qty = Math.round((current.qty + added) * 10000) / 10000;
+  }
+
+  for (const [lotId, need] of neededByLot) {
+    const { data, error } = await supabase
+      .from('inventory_lots')
+      .select('id, remaining_qty, unit, lab_id, lot_code, status')
+      .eq('id', lotId)
+      .single();
+    if (error || !data) {
+      throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, `Stock is not available for ${need.name}.`, 400);
+    }
+    const lot = data as {
+      remaining_qty: number | string;
+      unit: string;
+      lab_id: string | null;
+      lot_code: string;
+      status: string;
+    };
+    const needInLotUnit = convertLabQty(need.qty, need.unit, lot.unit);
+    if (needInLotUnit === null) {
+      throw new AppError(
+        API_ERROR_CODES.VALIDATION_ERROR,
+        `${need.name} vial unit ${lot.unit} does not match ${need.unit}.`,
+        400,
+      );
+    }
+    const take = Math.round(needInLotUnit * 10000) / 10000;
+    if (Number(lot.remaining_qty) + 0.0001 < take) {
+      throw new AppError(
+        API_ERROR_CODES.VALIDATION_ERROR,
+        `${displayLabId(lot.lab_id, lot.lot_code)} does not have enough ${need.name}.`,
+        400,
+      );
+    }
+    const { error: rpcError } = await supabase.rpc('inventory_issue_lot', {
+      p_lot_id: lotId,
+      p_qty: take,
+      p_employee_id: input.employeeId,
+      p_notes: `Lab usage · ${input.activityName} · ${input.runLabel} · ${input.quantityMultiplier}X`,
+      p_created_by: null,
+      p_prep_session_id: null,
+    });
+    if (rpcError) {
+      throw new AppError(
+        API_ERROR_CODES.VALIDATION_ERROR,
+        rpcError.message || `Could not deduct ${need.name} from ${displayLabId(lot.lab_id, lot.lot_code)}.`,
+        400,
+      );
+    }
+  }
+
+  return input.lines.map((line) => ({
+    ...line,
+    qtyDeducted: line.lotId && line.quantityValue !== null && line.quantityValue > 0 ? line.quantityValue : null,
+  }));
+}

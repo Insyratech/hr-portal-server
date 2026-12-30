@@ -9,6 +9,7 @@ import { requirePermission } from '../../plugins/permissions';
 import { createInventoryAlertsService } from './alerts-service';
 import { createInventoryCentralQrsService } from './central-qrs-service';
 import { createInventoryLabRecipesService } from './lab-recipes-service';
+import { createInventoryLotDocumentsService } from './lot-documents-service';
 import { createInventoryLotsService, MAX_RECEIVE_QUANTITY } from './lots-service';
 import { createInventoryPlasticService } from './plastic-service';
 import { createInventoryPrepService } from './prep-service';
@@ -131,6 +132,31 @@ const lotReceiveBody = Type.Object({
   openedOn: Type.Optional(Type.Union([Type.String(), Type.Null()])),
   qtyChips: Type.Optional(Type.Array(Type.Number(), { maxItems: 15 })),
   notes: Type.Optional(Type.String()),
+  manufacturerLot: Type.String({ minLength: 1, maxLength: 64 }),
+  batchNumber: Type.Optional(Type.String({ maxLength: 64 })),
+  manufacturedOn: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  packedOn: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  molecularFormula: Type.Optional(Type.String({ maxLength: 120 })),
+  molecularWeight: Type.Optional(Type.String({ maxLength: 40 })),
+  purity: Type.Optional(Type.String({ maxLength: 40 })),
+  physicalState: Type.Optional(Type.String({ maxLength: 40 })),
+  packingBox: Type.Optional(Type.String({ maxLength: 80 })),
+  storageCondition: Type.Optional(Type.String({ maxLength: 160 })),
+  storageLocation: Type.Optional(Type.String({ maxLength: 160 })),
+  storageGuideline: Type.Optional(Type.String({ maxLength: 500 })),
+  kitComponents: Type.Optional(
+    Type.Array(
+      Type.Object({
+        name: Type.String({ minLength: 1, maxLength: 160 }),
+        mkuId: Type.Optional(Type.String({ maxLength: 64 })),
+        refId: Type.Optional(Type.String({ maxLength: 64 })),
+        catalogueId: Type.Optional(Type.String({ maxLength: 64 })),
+        lotNumber: Type.Optional(Type.String({ maxLength: 64 })),
+        batchNumber: Type.Optional(Type.String({ maxLength: 64 })),
+      }),
+      { maxItems: 40 },
+    ),
+  ),
 });
 
 const lotAdjustBody = Type.Object({
@@ -233,6 +259,7 @@ const publicPlasticIssueBatchBody = Type.Object({
 export async function registerInventoryRoutes(app: FastifyInstance): Promise<void> {
   const svc = () => createInventoryService(app.db!);
   const lots = () => createInventoryLotsService(app.db!);
+  const lotDocuments = () => createInventoryLotDocumentsService(app.db!);
   const preLots = () => createInventoryPreLotsService(app.db!);
   const prep = () => createInventoryPrepService(app.db!);
   const plastic = () => createInventoryPlasticService(app.db!);
@@ -612,6 +639,26 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
             openedOn?: string | null;
             qtyChips?: number[];
             notes?: string;
+            manufacturerLot?: string;
+            batchNumber?: string;
+            manufacturedOn?: string | null;
+            packedOn?: string | null;
+            molecularFormula?: string;
+            molecularWeight?: string;
+            purity?: string;
+            physicalState?: string;
+            packingBox?: string;
+            storageCondition?: string;
+            storageLocation?: string;
+            storageGuideline?: string;
+            kitComponents?: Array<{
+              name: string;
+              mkuId?: string;
+              refId?: string;
+              catalogueId?: string;
+              lotNumber?: string;
+              batchNumber?: string;
+            }>;
           },
           metaOf(request),
         ),
@@ -656,6 +703,95 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
       requireDb(app, request);
       const { id } = request.params as { id: string };
       return ok(await lots().listMovements(request.user!, id));
+    },
+  );
+
+  app.post(
+    '/api/v1/inventory/lots/:id/identity',
+    {
+      preHandler: [requirePermission(PERMISSIONS.INVENTORY_LOTS_MANAGE)],
+      schema: {
+        body: Type.Object({
+          manufacturerLot: Type.String({ minLength: 1, maxLength: 64 }),
+        }),
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(
+        await lots().updateLotIdentity(
+          request.user!,
+          id,
+          request.body as { manufacturerLot: string },
+          metaOf(request),
+        ),
+      );
+    },
+  );
+
+  app.post(
+    '/api/v1/inventory/lots/:id/kit-reactions',
+    {
+      preHandler: [requirePermission(PERMISSIONS.INVENTORY_LOTS_MANAGE)],
+      schema: {
+        body: Type.Object({
+          reactions: Type.Number({ exclusiveMinimum: 0 }),
+        }),
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(
+        await lots().recordKitReactions(
+          request.user!,
+          id,
+          request.body as { reactions: number },
+          metaOf(request),
+        ),
+      );
+    },
+  );
+
+  app.post(
+    '/api/v1/inventory/lots/documents',
+    {
+      preHandler: [requirePermission(PERMISSIONS.INVENTORY_LOTS_MANAGE)],
+      bodyLimit: 15_000_000,
+      schema: {
+        body: Type.Object({
+          lotIds: Type.Array(Type.String({ minLength: 1 }), { minItems: 1, maxItems: 100 }),
+          kind: Type.Union([Type.Literal('sds'), Type.Literal('coa'), Type.Literal('tds')]),
+          fileName: Type.String({ minLength: 1 }),
+          contentBase64: Type.String({ minLength: 8 }),
+        }),
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      return ok(
+        await lotDocuments().uploadDocument(
+          request.user!,
+          request.body as {
+            lotIds: string[];
+            kind: 'sds' | 'coa' | 'tds';
+            fileName: string;
+            contentBase64: string;
+          },
+          metaOf(request),
+        ),
+      );
+    },
+  );
+
+  app.get(
+    '/api/v1/inventory/lots/:id/documents/:kind/pdf',
+    { preHandler: [requirePermission(PERMISSIONS.INVENTORY_LOTS_MANAGE)] },
+    async (request) => {
+      requireDb(app, request);
+      const { id, kind } = request.params as { id: string; kind: string };
+      return ok(await lotDocuments().getDocumentPdf(request.user!, id, kind));
     },
   );
 
@@ -1605,6 +1741,18 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
     },
   );
 
+  app.get('/api/v1/inventory/public/scan/:token/kits', async (request) => {
+    requireDbOnly(app);
+    const { token } = request.params as { token: string };
+    return ok(await lab().listPublicKits(token));
+  });
+
+  app.get('/api/v1/inventory/public/scan/:token/pcr-stock', async (request) => {
+    requireDbOnly(app);
+    const { token } = request.params as { token: string };
+    return ok(await lab().listPublicPcrStock(token));
+  });
+
   app.get('/api/v1/inventory/public/scan/:token/lab-catalog', async (request) => {
     requireDbOnly(app);
     const { token } = request.params as { token: string };
@@ -1672,6 +1820,39 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
           masterMixVolumePerReaction: Type.Optional(Type.Union([Type.Number(), Type.Null()])),
           masterMixUnit: Type.Optional(Type.Union([Type.String(), Type.Null()])),
           pcrTestingTypeId: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+          masterMixCatalogItemId: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+          masterMixLotId: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+          nfwUsed: Type.Optional(Type.Union([Type.Boolean(), Type.Null()])),
+          nfwKind: Type.Optional(
+            Type.Union([Type.Literal('nfw'), Type.Literal('depc'), Type.Null()]),
+          ),
+          nfwLotId: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+          nfwVolumePerReaction: Type.Optional(Type.Union([Type.Number(), Type.Null()])),
+          nfwUnit: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+          primerUsed: Type.Optional(Type.Union([Type.Boolean(), Type.Null()])),
+          primers: Type.Optional(
+            Type.Union([
+              Type.Array(
+                Type.Object({
+                  lotId: Type.String({ minLength: 1 }),
+                  volumePerReaction: Type.Number(),
+                  unit: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+                }),
+                { maxItems: 12 },
+              ),
+              Type.Null(),
+            ]),
+          ),
+          dnaSource: Type.Optional(
+            Type.Union([Type.Literal('inventory'), Type.Literal('manual'), Type.Null()]),
+          ),
+          dnaLotId: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+          dnaSampleName: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+          dnaVolumePerReaction: Type.Optional(Type.Union([Type.Number(), Type.Null()])),
+          dnaUnit: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+          usingKit: Type.Optional(Type.Union([Type.Boolean(), Type.Null()])),
+          kitLotId: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+          kitReactions: Type.Optional(Type.Union([Type.Number(), Type.Null()])),
           mixtureComponents: Type.Optional(
             Type.Array(
               Type.Object({
@@ -1715,6 +1896,27 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
             masterMixVolumePerReaction?: number | null;
             masterMixUnit?: string | null;
             pcrTestingTypeId?: string | null;
+            masterMixCatalogItemId?: string | null;
+            masterMixLotId?: string | null;
+            nfwUsed?: boolean | null;
+            nfwKind?: 'nfw' | 'depc' | null;
+            nfwLotId?: string | null;
+            nfwVolumePerReaction?: number | null;
+            nfwUnit?: string | null;
+            primerUsed?: boolean | null;
+            primers?: Array<{
+              lotId: string;
+              volumePerReaction: number;
+              unit?: string | null;
+            }> | null;
+            dnaSource?: 'inventory' | 'manual' | null;
+            dnaLotId?: string | null;
+            dnaSampleName?: string | null;
+            dnaVolumePerReaction?: number | null;
+            dnaUnit?: string | null;
+            usingKit?: boolean | null;
+            kitLotId?: string | null;
+            kitReactions?: number | null;
             mixtureComponents?: Array<{
               name: string;
               quantityValue?: number | null;

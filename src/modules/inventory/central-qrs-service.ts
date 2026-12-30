@@ -45,7 +45,7 @@ type CentralQrRow = {
 const CENTRAL_SELECT = 'id, kind, name, qr_token, status, notes, created_at, updated_at';
 
 const LOT_LIST_SELECT =
-  `id, lot_code, received_qty, remaining_qty, unit, qty_chips, status, expiry_date, supplier_name, notes, inventory_catalog_items(${SEARCH_CATALOG_SELECT}), ${SEARCH_LOCATION_SELECT}`;
+  `id, lot_code, lab_id, manufacturer_lot, lot_seq, received_qty, remaining_qty, unit, qty_chips, status, expiry_date, supplier_name, notes, inventory_catalog_items(${SEARCH_CATALOG_SELECT}), ${SEARCH_LOCATION_SELECT}`;
 
 const PLASTIC_LIST_SELECT =
   `id, stock_code, manufacturer, size_label, attributes, boxes_on_hand, unit, qty_chips, status, supplier_name, notes, inventory_catalog_items(${SEARCH_CATALOG_SELECT}), ${SEARCH_LOCATION_SELECT}`;
@@ -410,6 +410,9 @@ export function createInventoryCentralQrsService(supabase: HrDataClient) {
         for (const row of (lotRows ?? []) as Array<{
           id: string;
           lot_code: string;
+          lab_id?: string | null;
+          manufacturer_lot?: string | null;
+          lot_seq?: number | null;
           received_qty: number | string;
           remaining_qty: number | string;
           unit: string;
@@ -424,7 +427,7 @@ export function createInventoryCentralQrsService(supabase: HrDataClient) {
           const category = one(catalog?.inventory_categories);
           lots.push({
             id: row.id,
-            lotCode: row.lot_code,
+            lotCode: (row.lab_id ?? '').trim() || row.lot_code,
             itemName: catalog?.name ?? '',
             categoryName: category?.name ?? '',
             catalogNumber: (catalog?.catalog_number ?? '').trim(),
@@ -436,6 +439,10 @@ export function createInventoryCentralQrsService(supabase: HrDataClient) {
               catalogSearchTerms(catalog),
               locationSearchTerms(row.inventory_locations),
               `${asNumber(row.received_qty)} ${row.unit}`,
+              row.lab_id,
+              row.lot_code,
+              row.manufacturer_lot,
+              row.lot_seq != null ? `vial ${row.lot_seq}` : null,
               row.supplier_name,
               row.notes,
             ),
