@@ -154,7 +154,14 @@ export function renderFormPdf(
   if (payload.kind === 'facility-roster') {
     return renderFacilityRoster(template, identity, payload);
   }
-  return renderWeeklyReport(template, identity, payload);
+  if (payload.kind === 'weekly') {
+    return renderWeeklyReport(template, identity, payload);
+  }
+  throw new AppError(
+    API_ERROR_CODES.INTERNAL_ERROR,
+    'This form PDF renderer is not available.',
+    500,
+  );
 }
 
 function renderDailyRoster(
@@ -187,13 +194,23 @@ function renderDailyRoster(
   const documentNoWidth = doc.getTextWidth(documentNo);
   const gapStart = left + titleWidth + 10;
   const gapEnd = logoLeft - 10;
-  doc.text(documentNo, gapStart + Math.max(0, (gapEnd - gapStart - documentNoWidth) / 2), margin + 22);
+  doc.text(
+    documentNo,
+    gapStart + Math.max(0, (gapEnd - gapStart - documentNoWidth) / 2),
+    margin + 22,
+  );
 
   useFont(doc, 'normal', BODY_SIZE);
   const metaY = margin + 48;
   const department = 'Department / site: IT';
   const metadata = referenceMetadataLayout(
-    doc, identity, department, template.isoStandard, left, right, 0.46,
+    doc,
+    identity,
+    department,
+    template.isoStandard,
+    left,
+    right,
+    0.46,
   );
   drawReferenceMetadata(doc, metadata, department, template.isoStandard, left, right, metaY);
 
@@ -228,7 +245,8 @@ function renderDailyRoster(
   ];
   const weights = [0.06, 0.12, 0.16, 0.15, 0.15, 0.18, 0.18];
   const widths = weights.map((weight) => contentWidth * weight);
-  widths[widths.length - 1] = contentWidth - widths.slice(0, -1).reduce((sum, width) => sum + width, 0);
+  widths[widths.length - 1] =
+    contentWidth - widths.slice(0, -1).reduce((sum, width) => sum + width, 0);
 
   const tableTop = dateTop + dateHeight + 8;
   const headerHeight = 36;
@@ -290,16 +308,20 @@ function renderFacilityRoster(
 
   const headers = ['S. No.', 'Audit Date', ...columns.map((column) => column.pdfHeader)];
   const weights = daily
-    ? [0.0453, 0.0856, 0.1108, 0.0982, 0.0907, 0.097, 0.0982, 0.0529, 0.0856, 0.0831, 0.0762, 0.0762]
+    ? [
+        0.0453, 0.0856, 0.1108, 0.0982, 0.0907, 0.097, 0.0982, 0.0529, 0.0856, 0.0831, 0.0762,
+        0.0762,
+      ]
     : qaQc
       ? [0.058, 0.09, 0.12, 0.072, 0.092, 0.06, 0.17, 0.1, 0.108, 0.13]
       : [0.045, 0.09, 0.11, 0.1, 0.1, 0.085, 0.16, 0.1, 0.11, 0.1];
   const widths = weights.map((weight) => contentWidth * weight);
-  widths[widths.length - 1] = contentWidth - widths.slice(0, -1).reduce((sum, width) => sum + width, 0);
+  widths[widths.length - 1] =
+    contentWidth - widths.slice(0, -1).reduce((sum, width) => sum + width, 0);
 
   useFont(doc, 'bold', BODY_SIZE);
-  const headerLines = headers.map((header, index) =>
-    doc.splitTextToSize(header, widths[index]! - 8) as string[],
+  const headerLines = headers.map(
+    (header, index) => doc.splitTextToSize(header, widths[index]! - 8) as string[],
   );
   const headerHeight = Math.max(...headerLines.map((lines) => lines.length)) * BODY_LINE + 14;
 
@@ -317,20 +339,29 @@ function renderFacilityRoster(
           'Audit status: C = Compliant | NC = Non-compliant | N/A = Not applicable | U = Not checked',
         ]
       : [
-        'Conduct one audit per week; use an additional sheet for a fifth week if applicable. Record status, findings, evidence, corrective actions and N/A justification.',
-        'Review scope: Reagents/materials – lot, expiry and storage; Equipment/conditions – calibration, maintenance and temperature logs; Testing/controls – sample traceability, control results and acceptance criteria; Records/CAPA – SOP compliance, QC records, deviations and action closure.',
-        'Audit status: C = Compliant | NC = Non-compliant | N/A = Not applicable | U = Not checked',
-      ];
+          'Conduct one audit per week; use an additional sheet for a fifth week if applicable. Record status, findings, evidence, corrective actions and N/A justification.',
+          'Review scope: Reagents/materials – lot, expiry and storage; Equipment/conditions – calibration, maintenance and temperature logs; Testing/controls – sample traceability, control results and acceptance criteria; Records/CAPA – SOP compliance, QC records, deviations and action closure.',
+          'Audit status: C = Compliant | NC = Non-compliant | N/A = Not applicable | U = Not checked',
+        ];
   const noteLines = notes.flatMap((note) => doc.splitTextToSize(note, contentWidth) as string[]);
   const approvalY = pageHeight - margin - 16;
   const notesTop = approvalY - 24 - noteLines.length * BODY_LINE;
   const tableBottom = notesTop - 10;
 
   const auditorSplit = left + contentWidth * 0.62;
-  const auditorLines = doc.splitTextToSize(payload.auditorName, right - auditorSplit - 72) as string[];
+  const auditorLines = doc.splitTextToSize(
+    payload.auditorName,
+    right - auditorSplit - 72,
+  ) as string[];
   const department = `Department / site: ${daily || qaQc ? template.departmentLabel : 'QC'}`;
   const metadata = referenceMetadataLayout(
-    doc, identity, department, template.isoStandard, left, right, 0.38,
+    doc,
+    identity,
+    department,
+    template.isoStandard,
+    left,
+    right,
+    0.38,
   );
   const dateTop = margin + 58 + metadata.extraHeight;
   const dateHeight = Math.max(28, auditorLines.length * BODY_LINE + 12);
@@ -400,7 +431,13 @@ function renderFacilityRoster(
     doc.text(documentNo, (gapStart + gapEnd) / 2, margin + 22, { align: 'center' });
 
     drawReferenceMetadata(
-      doc, metadata, department, template.isoStandard, left, right, margin + 48,
+      doc,
+      metadata,
+      department,
+      template.isoStandard,
+      left,
+      right,
+      margin + 48,
     );
 
     doc.setDrawColor(40);
@@ -695,7 +732,8 @@ function drawWeeklySummary(
     layout.contentWidth * 0.25,
     layout.contentWidth * 0.25,
   ];
-  summaryWidths[3] = layout.contentWidth - summaryWidths[0]! - summaryWidths[1]! - summaryWidths[2]!;
+  summaryWidths[3] =
+    layout.contentWidth - summaryWidths[0]! - summaryWidths[1]! - summaryWidths[2]!;
   useFont(doc, 'bold', HEADING_SIZE);
   doc.text('2. Audit summary', layout.left, cursor + 14);
   const summaryTop = cursor + 22;
@@ -704,7 +742,12 @@ function drawWeeklySummary(
     layout.left,
     summaryTop,
     summaryWidths,
-    ['Total checkpoints\nreviewed', 'No issue', 'Findings recorded', 'Corrective actions\ninitiated'],
+    [
+      'Total checkpoints\nreviewed',
+      'No issue',
+      'Findings recorded',
+      'Corrective actions\ninitiated',
+    ],
     36,
   );
   drawTableRow(
@@ -728,10 +771,7 @@ function weeklySignatureWidths(layout: WeeklyLayout): number[] {
   return widths;
 }
 
-function weeklySignatureRows(
-  template: QmsFormTemplate,
-  payload: WeeklyAuditPayload,
-): string[][] {
+function weeklySignatureRows(template: QmsFormTemplate, payload: WeeklyAuditPayload): string[][] {
   return [
     ['Prepared by', payload.preparedByName, '', ''],
     ['Verified by', template.verifiedBy ?? '', '', ''],
@@ -774,7 +814,14 @@ function drawWeeklySignatures(
 ): void {
   const widths = weeklySignatureWidths(layout);
   const headerHeight = 24;
-  drawTableHeader(doc, layout.left, top, widths, ['Role', 'Name & Designation', 'Signature', 'Date'], headerHeight);
+  drawTableHeader(
+    doc,
+    layout.left,
+    top,
+    widths,
+    ['Role', 'Name & Designation', 'Signature', 'Date'],
+    headerHeight,
+  );
   let rowY = top + headerHeight;
   weeklySignatureRows(template, payload).forEach((row) => {
     const height = weeklySignatureRowHeight(doc, widths, row);
@@ -811,12 +858,21 @@ function drawWeeklyHeader(
   doc.line(layout.left + WEEKLY_LOGO_WIDTH, top, layout.left + WEEKLY_LOGO_WIDTH, top + bandHeight);
   doc.line(layout.left, top + bandHeight, layout.right, top + bandHeight);
   doc.line(layout.left, top + bandHeight + metaHeight, layout.right, top + bandHeight + metaHeight);
-  doc.line(layout.left, top + bandHeight + metaHeight * 2, layout.right, top + bandHeight + metaHeight * 2);
+  doc.line(
+    layout.left,
+    top + bandHeight + metaHeight * 2,
+    layout.right,
+    top + bandHeight + metaHeight * 2,
+  );
   doc.line(split, top + bandHeight, split, top + WEEKLY_HEADER_HEIGHT);
   doc.addImage(logo(), 'PNG', layout.left + 8, top + 18, 102, 28);
 
   useFont(doc, 'bold', BODY_SIZE);
-  doc.text('Title: Weekly IT & Automation Audit Report', layout.left + WEEKLY_LOGO_WIDTH + 8, top + 22);
+  doc.text(
+    'Title: Weekly IT & Automation Audit Report',
+    layout.left + WEEKLY_LOGO_WIDTH + 8,
+    top + 22,
+  );
   useFont(doc, 'normal', BODY_SIZE);
   const confidential = doc.splitTextToSize(
     'This document contains confidential information and must not be copied or reproduced without prior consent.',

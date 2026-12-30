@@ -3,6 +3,13 @@ import { AppError } from '../../shared/errors/app-error';
 import { istCalendar } from '../../shared/ist-format';
 import { BMR_CODE } from './bmr';
 import {
+  isMemorandum,
+  MEMORANDUM_30M_CODE,
+  MEMORANDUM_INSYRA_CODE,
+  parseMemorandumPayload,
+  type MemorandumPayload,
+} from './memorandum';
+import {
   FACILITY_DAILY_CODE,
   FACILITY_WEEKLY_CODE,
   QA_QC_WEEKLY_CODE,
@@ -27,7 +34,8 @@ export const IT_WEEKLY_AUDIT_AREAS = [
   'Project documentation & SOPs',
 ] as const;
 
-export type QmsFormFieldKind = 'date' | 'text' | 'daily-rows' | 'weekly-checkpoints' | 'month' | 'roster-rows';
+export type QmsFormFieldKind =
+  'date' | 'text' | 'daily-rows' | 'weekly-checkpoints' | 'month' | 'roster-rows';
 
 export type QmsFormField = {
   name: string;
@@ -53,6 +61,44 @@ export type QmsFormTemplate = {
   /** First sequence to issue when a financial year has no counter yet. */
   sequenceStartByYear: Record<string, number>;
 };
+
+const MEMORANDUM_FIELDS: QmsFormField[] = [
+  { name: 'memoDate', label: 'Date', kind: 'date', required: true },
+  { name: 'employeeName', label: 'Employee name', kind: 'text', required: true },
+  { name: 'employeeId', label: 'Employee ID', kind: 'text', required: true },
+  { name: 'designation', label: 'Designation', kind: 'text', required: true },
+  { name: 'department', label: 'Department', kind: 'text', required: true },
+  { name: 'concernDate', label: 'Concern date', kind: 'date', required: true },
+  { name: 'subject', label: 'Subject', kind: 'text', required: true },
+  { name: 'introduction', label: 'Introduction', kind: 'text', required: true },
+  {
+    name: 'nonComplianceDetails',
+    label: 'Details of non-compliance',
+    kind: 'text',
+    required: true,
+  },
+  { name: 'correctiveAction', label: 'Corrective action', kind: 'text', required: true },
+  { name: 'disciplinaryAction', label: 'Disciplinary action', kind: 'text', required: false },
+];
+
+function memorandumTemplate(code: string, name: string): QmsFormTemplate {
+  return {
+    code,
+    departmentCode: 'HR',
+    departmentLabel: 'Human Resources (HR)',
+    name,
+    documentType: 'DOCUMENT',
+    version: '01',
+    idSegment: '',
+    formReference: null,
+    isoStandard: 'ISO 15189:2022',
+    requiresReferenceDocument: false,
+    approvedBy: '',
+    verifiedBy: null,
+    sequenceStartByYear: {},
+    fields: MEMORANDUM_FIELDS,
+  };
+}
 
 export const QMS_FORM_TEMPLATES: readonly QmsFormTemplate[] = [
   {
@@ -93,7 +139,12 @@ export const QMS_FORM_TEMPLATES: readonly QmsFormTemplate[] = [
     fields: [
       { name: 'auditDate', label: 'Audit date', kind: 'date', required: true },
       { name: 'weekLabel', label: 'Week label', kind: 'text', required: true },
-      { name: 'checkpoints', label: 'Audit checkpoints', kind: 'weekly-checkpoints', required: true },
+      {
+        name: 'checkpoints',
+        label: 'Audit checkpoints',
+        kind: 'weekly-checkpoints',
+        required: true,
+      },
     ],
   },
   {
@@ -172,6 +223,8 @@ export const QMS_FORM_TEMPLATES: readonly QmsFormTemplate[] = [
       { name: 'rows', label: 'Audit rows', kind: 'roster-rows', required: false },
     ],
   },
+  memorandumTemplate(MEMORANDUM_30M_CODE, 'Employee Memorandum – 30M Genomics'),
+  memorandumTemplate(MEMORANDUM_INSYRA_CODE, 'Employee Memorandum – Insyra'),
 ];
 
 export type DailyAuditRow = {
@@ -206,7 +259,8 @@ export type WeeklyAuditPayload = {
   checkpoints: WeeklyCheckpoint[];
 };
 
-export type QmsFormPayload = DailyAuditPayload | WeeklyAuditPayload | FacilityRosterPayload;
+export type QmsFormPayload =
+  DailyAuditPayload | WeeklyAuditPayload | FacilityRosterPayload | MemorandumPayload;
 
 export type WeeklyAuditSummary = {
   totalCheckpoints: number;
@@ -239,6 +293,7 @@ export function formatDocumentId(
   sequenceNo: number,
 ): string {
   const sequence = String(sequenceNo).padStart(3, '0');
+  if (!template.idSegment) return `${fileNumber}/${sequence}`;
   return `${fileNumber}/${template.idSegment}/${sequence}`;
 }
 
@@ -255,10 +310,17 @@ export function defaultWeekLabel(isoDate: string): string {
 }
 
 export function formatDisplayMonth(isoDate: string): string {
-  return parseIsoDate(isoDate).toLocaleString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  return parseIsoDate(isoDate).toLocaleString('en-GB', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
 }
 
 export function documentTitleFor(template: QmsFormTemplate, payload: QmsFormPayload): string {
+  if (payload.kind === 'memorandum') {
+    return `${template.name} -- ${payload.employeeName} -- ${payload.subject}`;
+  }
   if (payload.kind === 'facility-roster' && payload.schedule === 'weekly') {
     return `${template.name} -- ${formatDisplayMonth(payload.dateFrom)}`;
   }
@@ -274,7 +336,10 @@ export function weeklyAuditSummary(checkpoints: WeeklyCheckpoint[]): WeeklyAudit
     noIssue: checkpoints.filter((item) => item.status === 'C').length,
     findingsRecorded: checkpoints.filter((item) => item.status === 'NC').length,
     correctiveActionsInitiated: checkpoints.filter(
-      (item) => item.status === 'NC' && item.actionTaken.trim().length > 0 && item.actionTaken.trim() !== '-',
+      (item) =>
+        item.status === 'NC' &&
+        item.actionTaken.trim().length > 0 &&
+        item.actionTaken.trim() !== '-',
     ).length,
   };
 }
@@ -288,11 +353,19 @@ export function parseFormPayload(
     return parseFacilityRoster(template.code, raw);
   }
 
+  if (isMemorandum(template.code)) {
+    return parseMemorandumPayload(template.code, raw);
+  }
+
   if (template.code === 'IT_DAILY_AUDIT_ROSTER') {
     const dateFrom = requiredDate(raw.dateFrom, 'Date range from');
     const dateTo = requiredDate(raw.dateTo, 'Date range to');
     if (dateTo < dateFrom) {
-      throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Date range end must be on or after the start date.', 400);
+      throw new AppError(
+        API_ERROR_CODES.VALIDATION_ERROR,
+        'Date range end must be on or after the start date.',
+        400,
+      );
     }
     return {
       kind: 'daily',
@@ -399,7 +472,11 @@ function requiredText(value: unknown, label: string, max: number): string {
 function optionalText(value: unknown, max: number): string {
   const text = typeof value === 'string' ? value.trim() : '';
   if (text.length > max) {
-    throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'One of the form fields is too long.', 400);
+    throw new AppError(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      'One of the form fields is too long.',
+      400,
+    );
   }
   return text;
 }

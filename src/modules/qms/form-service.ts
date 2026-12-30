@@ -10,11 +10,10 @@ import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
 import { assertCanAccessQmsDepartment, assertHasQmsPortalAccess, type RequestMeta } from './access';
 import { BMR_CODE } from './bmr';
-import {
-  isFacilityRoster,
-  rosterColumnsFor,
-} from './facility-rosters';
+import { isFacilityRoster, rosterColumnsFor } from './facility-rosters';
 import { renderFormPdf } from './form-pdf';
+import { loadMemorandumLogo } from './memorandum';
+import { renderMemorandumPdf } from './memorandum-pdf';
 import {
   documentTitleFor,
   financialYearLabel,
@@ -131,7 +130,7 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
     financialYear: string,
     db?: PoolClient,
   ): Promise<string> {
-    const connection = db ?? await getPool(env);
+    const connection = db ?? (await getPool(env));
     await connection.query('select public.qms_seed_department_files($1::uuid, $2::text)', [
       departmentId,
       financialYear,
@@ -172,9 +171,10 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
       .select('full_name, designations(name)')
       .eq('id', actor.employeeId)
       .maybeSingle();
-    const row = data as
-      | { full_name?: string; designations?: { name: string } | { name: string }[] | null }
-      | null;
+    const row = data as {
+      full_name?: string;
+      designations?: { name: string } | { name: string }[] | null;
+    } | null;
     const designation = Array.isArray(row?.designations)
       ? (row?.designations[0]?.name ?? '')
       : (row?.designations?.name ?? '');
@@ -201,11 +201,7 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
           fileNumber = await fileNumberFor(template, department.id, financialYear);
         } catch (error) {
           // Keep existing forms available until the BMR migration is applied.
-          if (
-            template.code === BMR_CODE &&
-            error instanceof AppError &&
-            error.statusCode === 503
-          ) {
+          if (template.code === BMR_CODE && error instanceof AppError && error.statusCode === 503) {
             continue;
           }
           throw error;
@@ -272,7 +268,9 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
     async exportRegister(actor: RequestUser): Promise<Buffer> {
       const issues = await this.listIssues(actor);
       const access = await loadQmsPortalAccess(supabase, actor);
-      const departments = new Map(access.departments.map((department) => [department.id, department]));
+      const departments = new Map(
+        access.departments.map((department) => [department.id, department]),
+      );
       const sheet = XLSX.utils.json_to_sheet(
         issues.map((issue) => {
           const department = departments.get(issue.departmentId);
@@ -280,7 +278,9 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
             'File ID': issue.fileNumber,
             'Document ID': issue.documentId,
             'Document Title': issue.documentTitle,
-            Department: department ? department.parentName || department.name : issue.departmentLabel,
+            Department: department
+              ? department.parentName || department.name
+              : issue.departmentLabel,
             Subdepartment:
               department?.parentCode && ['M', 'QAQC', 'TEST'].includes(department.parentCode)
                 ? department.name
@@ -334,7 +334,11 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
             400,
           );
         }
-        if (referenceDocumentId !== undefined && referenceDocumentId !== null && referenceDocumentId !== '') {
+        if (
+          referenceDocumentId !== undefined &&
+          referenceDocumentId !== null &&
+          referenceDocumentId !== ''
+        ) {
           throw new AppError(
             API_ERROR_CODES.VALIDATION_ERROR,
             'Provide either a selected reference document or a manual reference.',
@@ -342,7 +346,11 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
           );
         }
         if (typeof raw.manualReference !== 'string' || !raw.manualReference.trim()) {
-          throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Enter a reference document or SOP.', 400);
+          throw new AppError(
+            API_ERROR_CODES.VALIDATION_ERROR,
+            'Enter a reference document or SOP.',
+            400,
+          );
         }
         if (/[\u0000-\u001f\u007f]/.test(raw.manualReference)) {
           throw new AppError(
@@ -367,7 +375,11 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
             400,
           );
         }
-      } else if (referenceDocumentId !== undefined && referenceDocumentId !== null && referenceDocumentId !== '') {
+      } else if (
+        referenceDocumentId !== undefined &&
+        referenceDocumentId !== null &&
+        referenceDocumentId !== ''
+      ) {
         throw new AppError(
           API_ERROR_CODES.VALIDATION_ERROR,
           'This form does not use a reference document.',
@@ -377,6 +389,10 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
 
       const person = await preparedBy(actor);
       const payload = parseFormPayload(template, raw, person);
+      const memorandumLogo =
+        payload.kind === 'memorandum'
+          ? await loadMemorandumLogo(supabase, payload.companyKey)
+          : null;
       const financialYear = financialYearLabel(new Date());
       const pool = await getPool(env);
       const client = await pool.connect();
@@ -421,16 +437,20 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
         );
         const sequenceNo = allocated.rows[0]?.issued_sequence;
         if (!sequenceNo) {
-          throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to allocate a document number.', 500);
+          throw new AppError(
+            API_ERROR_CODES.INTERNAL_ERROR,
+            'Failed to allocate a document number.',
+            500,
+          );
         }
         const fileNumber = await fileNumberFor(template, department.id, financialYear, client);
         const documentId = formatDocumentId(template, fileNumber, sequenceNo);
         const documentTitle = documentTitleFor(template, payload);
-        const pdf = renderFormPdf(
-          template,
-          { fileNumber, documentId, referenceDocument, manualReference },
-          payload,
-        );
+        const identity = { fileNumber, documentId, referenceDocument, manualReference };
+        const pdf =
+          payload.kind === 'memorandum' && memorandumLogo
+            ? renderMemorandumPdf(identity, payload, memorandumLogo)
+            : renderFormPdf(template, identity, payload);
         const inserted = await client.query<IssueRow>(
           `insert into public.qms_form_issues (
              template_code, department_id, financial_year, sequence_no, file_number, document_id,
@@ -468,7 +488,11 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
         );
         const row = inserted.rows[0];
         if (!row) {
-          throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to record the form download.', 500);
+          throw new AppError(
+            API_ERROR_CODES.INTERNAL_ERROR,
+            'Failed to record the form download.',
+            500,
+          );
         }
         await client.query('commit');
         const issue = mapIssue(row);
