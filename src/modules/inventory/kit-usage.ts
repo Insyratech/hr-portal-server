@@ -75,8 +75,42 @@ async function requireInsideLab(supabase: HrDataClient, token: string): Promise<
   return data.id as string;
 }
 
-export async function listPublicKits(supabase: HrDataClient, token: string): Promise<InventoryPublicKit[]> {
+export function workTypeAllowsKit(activityName: string, usageMode: string): boolean {
+  if (usageMode === 'pcr') return true;
+  return activityName.trim().toLowerCase() === 'dna extraction';
+}
+
+export function kitMatchesWorkType(kitName: string, activityName: string, usageMode: string): boolean {
+  if (!workTypeAllowsKit(activityName, usageMode)) return false;
+  const name = kitName.trim().toLowerCase();
+  if (usageMode === 'pcr') {
+    return /\bpcr\b/.test(name) && !/(extraction|qubit|assay)/.test(name);
+  }
+  return /(extraction|qiaamp|powerfecal)/.test(name) || (/\bdna kit\b/.test(name) && !/\bpcr\b/.test(name));
+}
+
+export async function listPublicKits(
+  supabase: HrDataClient,
+  token: string,
+  activityId: string,
+): Promise<InventoryPublicKit[]> {
   const centralQrId = await requireInsideLab(supabase, token);
+  const activityKey = activityId.trim();
+  if (!activityKey) return [];
+  const { data: activity, error: activityError } = await supabase
+    .from('inventory_lab_activities')
+    .select('id, name, usage_mode, status')
+    .eq('id', activityKey)
+    .maybeSingle();
+  if (activityError) {
+    throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load the work type.', 500);
+  }
+  if (!activity || activity.status !== 'active') {
+    throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Select an active work type.', 400);
+  }
+  const activityName = String(activity.name ?? '');
+  const usageMode = String(activity.usage_mode ?? '');
+  if (!workTypeAllowsKit(activityName, usageMode)) return [];
   const { data, error } = await supabase
     .from('inventory_lots')
     .select(
@@ -92,7 +126,12 @@ export async function listPublicKits(supabase: HrDataClient, token: string): Pro
 
   const kits = ((data ?? []) as KitLotRow[]).filter((row) => {
     const category = kitCategoryOf(row);
-    return isKitCategory(category.code, category.name) && row.unit.trim().toLowerCase() === KIT_REACTION_UNIT;
+    const catalogName = one(row.inventory_catalog_items)?.name ?? '';
+    return (
+      isKitCategory(category.code, category.name) &&
+      row.unit.trim().toLowerCase() === KIT_REACTION_UNIT &&
+      kitMatchesWorkType(catalogName, activityName, usageMode)
+    );
   });
   if (kits.length === 0) return [];
 
@@ -145,6 +184,7 @@ export async function deductKitUsage(
     centralQrId: string;
     employeeId: string;
     activityName: string;
+    usageMode: string;
     kitLotId: string;
     reactionsUsed: number;
   },
@@ -183,6 +223,14 @@ export async function deductKitUsage(
     throw new AppError(
       API_ERROR_CODES.VALIDATION_ERROR,
       'Record the reactions on this kit before using it.',
+      400,
+    );
+  }
+  const catalogForMatch = one(lot.inventory_catalog_items);
+  if (!kitMatchesWorkType(catalogForMatch?.name ?? '', input.activityName, input.usageMode)) {
+    throw new AppError(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      'Selected kit does not match this work type.',
       400,
     );
   }

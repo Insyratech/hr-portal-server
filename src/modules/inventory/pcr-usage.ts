@@ -87,7 +87,7 @@ export function isPrimerName(name: string): boolean {
 export function isDnaTemplateName(name: string): boolean {
   const value = name.trim().toLowerCase();
   if (
-    /(polymerase|ladder|marker|ligase|glycosylase|\bkit\b|primer|master\s*mix|binding buffer|elution|lysis|wash buffer|loading dye)/.test(
+    /(polymerase|ladder|marker|ligase|glycosylase|\bkit\b|primer|master\s*mix|binding buffer|elution|lysis|wash buffer|loading dye|\bstain\b|\bdye\b|\bbuffer\b|\bgel\b)/.test(
       value,
     )
   ) {
@@ -97,7 +97,7 @@ export function isDnaTemplateName(name: string): boolean {
 }
 
 export function isMasterMixStockName(name: string): boolean {
-  if (/\bbuffer\b/i.test(name)) return false;
+  if (/\bbuffer\b/i.test(name) || /\bkit\b/i.test(name) || /\bligase\b/i.test(name)) return false;
   return /(master\s*mix|polymerase|\btaq\b|phusion|klen)/i.test(name);
 }
 
@@ -251,6 +251,7 @@ export async function listPublicPcrStock(
     const role = roleForCatalogName(catalog.name, linkedMasterMixIds, catalog.id);
     if (!role) continue;
     const vials = vialsByItem.get(catalog.id) ?? [];
+    if (!vials.length) continue;
     items[role].push({
       id: catalog.id,
       name: catalog.name,

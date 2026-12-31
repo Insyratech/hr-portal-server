@@ -1752,7 +1752,8 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
   app.get('/api/v1/inventory/public/scan/:token/kits', async (request) => {
     requireDbOnly(app);
     const { token } = request.params as { token: string };
-    return ok(await lab().listPublicKits(token));
+    const query = request.query as { activityId?: string };
+    return ok(await lab().listPublicKits(token, query.activityId ?? ''));
   });
 
   app.get('/api/v1/inventory/public/scan/:token/pcr-stock', async (request) => {

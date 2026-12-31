@@ -12,6 +12,7 @@ import { convertLabQty, MANUAL_PROTOCOL_UNITS, normalizeManualUnit } from './lab
 import { allocateLabIds, displayLabId, MISSING_MANUFACTURER_LOT, nextLotSeq } from './lot-identity';
 import { findPcrTestingType, PCR_TESTING_TYPES } from './pcr-testing-templates';
 import { deductKitUsage, listPublicKits } from './kit-usage';
+import { loadInsideLabCatalogMatches, matchLabCatalogItem } from './lab-catalog-match';
 import { buildPcrUsageLines, deductPcrUsageLines, listPublicPcrStock } from './pcr-usage';
 import type {
   InventoryLabActivity,
@@ -1077,6 +1078,7 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
           centralQrId: centralRow.id,
           employeeId: input.employeeId,
           activityName: activity.name,
+          usageMode,
           kitLotId: input.kitLotId ?? '',
           reactionsUsed,
         });
@@ -1393,6 +1395,8 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
           })),
         );
       }
+      const catalogMatches =
+        usageMode === 'pcr' ? [] : await loadInsideLabCatalogMatches(supabase, centralRow.id);
       for (const line of usageMode === 'pcr' ? [] : lines) {
         const name = line.name.trim();
         if (!name) continue;
@@ -1406,7 +1410,9 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
 
         let lotId: string | null = null;
         let qtyDeducted: number | null = null;
-        const catalogItemId = line.catalogItemId || null;
+        const catalogItemId =
+          line.catalogItemId ||
+          matchLabCatalogItem(name, line.quantityUnit || '', catalogMatches);
 
         if (catalogItemId && qty !== null && qty > 0) {
           const requestUnit = normalizeManualUnit(line.quantityUnit || '');
@@ -1696,8 +1702,8 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
       return listPublicPcrStock(supabase, centralRow.id);
     },
 
-    async listPublicKits(centralQrToken: string): Promise<InventoryPublicKit[]> {
-      return listPublicKits(supabase, centralQrToken);
+    async listPublicKits(centralQrToken: string, activityId: string): Promise<InventoryPublicKit[]> {
+      return listPublicKits(supabase, centralQrToken, activityId);
     },
 
     /** Active catalog items for Manual protocol component picker (Inside lab QR only). */

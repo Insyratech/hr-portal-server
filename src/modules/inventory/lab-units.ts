@@ -1,7 +1,10 @@
 export const MANUAL_PROTOCOL_UNITS = new Set(['mg', 'g', 'ul', 'ml', 'l']);
 
 export function normalizeManualUnit(value: string): string {
-  return value.trim().toLowerCase().replace('µ', 'u').replace('μ', 'u');
+  const unit = value.trim().toLowerCase().replace('µ', 'u').replace('μ', 'u');
+  if (unit === 'gram' || unit === 'grams') return 'g';
+  if (unit === 'liter' || unit === 'litre' || unit === 'liters' || unit === 'litres') return 'l';
+  return unit;
 }
 
 const VOLUME_TO_UL: Record<string, number> = { ul: 1, ml: 1000, l: 1_000_000 };
