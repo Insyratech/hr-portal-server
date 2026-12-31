@@ -21,8 +21,8 @@ export function buildGelLines(input: {
   names: Partial<Record<GelComponentKey, string>>;
 }): GelComputedLine[] {
   const agaroseName = input.names.agarose?.trim() || 'Agarose';
-  const bufferName = input.names.buffer?.trim() || '1X TAE Buffer';
-  const stainName = input.names.stain?.trim() || 'EtBr';
+  const bufferName = input.names.buffer?.trim() || '1X TAE';
+  const stainName = input.names.stain?.trim() || 'Ethidium Bromide (10 mg/mL)';
   return [
     {
       componentKey: 'agarose',

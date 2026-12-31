@@ -79,6 +79,56 @@ function asFiniteNumber(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+type RecipeUsageLine = {
+  name: string;
+  quantityValue?: number | null;
+  quantityUnit?: string;
+  notes?: string;
+  catalogItemId?: string | null;
+};
+
+/** Scale recipe defaults to the prepared volume. Edited amounts stay as entered. */
+function scaleRecipeLinesForOutput(
+  recipe: InventoryLabRecipe,
+  outputQty: number | null | undefined,
+  submitted: RecipeUsageLine[],
+): RecipeUsageLine[] {
+  const source = submitted.length
+    ? submitted
+    : recipe.components.map((component) => ({
+        name: component.name,
+        quantityValue: component.quantityValue,
+        quantityUnit: component.quantityUnit,
+        notes: component.notes,
+        catalogItemId: component.catalogItemId,
+      }));
+  const recipeVolume = recipe.finalVolumeValue;
+  const prepared = asFiniteNumber(outputQty);
+  if (recipeVolume === null || recipeVolume <= 0 || prepared === null || prepared <= 0) {
+    return source;
+  }
+  const scale = prepared / recipeVolume;
+  if (Math.abs(scale - 1) < 0.0000001) return source;
+
+  return source.map((line, index) => {
+    const recipeLine =
+      recipe.components.find(
+        (component) => component.name.trim().toLowerCase() === line.name.trim().toLowerCase(),
+      ) ?? recipe.components[index];
+    const submittedQty = asFiniteNumber(line.quantityValue);
+    const recipeQty =
+      recipeLine?.quantityValue === null || recipeLine?.quantityValue === undefined
+        ? null
+        : Number(recipeLine.quantityValue);
+    if (submittedQty === null || recipeQty === null || !Number.isFinite(recipeQty)) return line;
+    if (Math.abs(submittedQty - recipeQty) > 0.0001) return line;
+    return {
+      ...line,
+      quantityValue: Math.round(recipeQty * scale * 10000) / 10000,
+    };
+  });
+}
+
 type GelComponentRow = {
   id: string;
   activity_id: string;
@@ -319,8 +369,8 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
       if (usageMode === 'gel') {
         const { error: gelSeedError } = await supabase.from('inventory_lab_gel_components').insert([
           { activity_id: row.id, component_key: 'agarose', name: 'Agarose', sort_order: 10 },
-          { activity_id: row.id, component_key: 'buffer', name: '1X TAE Buffer', sort_order: 20 },
-          { activity_id: row.id, component_key: 'stain', name: 'EtBr', sort_order: 30 },
+          { activity_id: row.id, component_key: 'buffer', name: '1X TAE', sort_order: 20 },
+          { activity_id: row.id, component_key: 'stain', name: 'Ethidium Bromide (10 mg/mL)', sort_order: 30 },
         ]);
         if (gelSeedError) {
           throw new AppError(
@@ -1136,13 +1186,7 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
       let gelPercent: number | null = null;
       let gelVolumeMl: number | null = null;
       let quantityMultiplier = 1;
-      let lines: Array<{
-        name: string;
-        quantityValue?: number | null;
-        quantityUnit?: string;
-        notes?: string;
-        catalogItemId?: string | null;
-      }> = input.components ?? [];
+      let lines: RecipeUsageLine[] = input.components ?? [];
 
       if (usageMode === 'gel') {
         const percent = asFiniteNumber(input.gelPercent);
@@ -1371,6 +1415,8 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
               catalogItemId: component.catalogItemId,
             };
           });
+        } else if (usageMode === 'recipe' && recipe) {
+          lines = scaleRecipeLinesForOutput(recipe, input.outputQty, input.components ?? []);
         }
       }
 

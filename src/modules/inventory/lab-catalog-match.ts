@@ -10,20 +10,68 @@ export type LabCatalogMatchCandidate = {
 };
 
 const COMPONENT_ALIASES: Record<string, string> = {
-  etbr: 'ethidium bromide',
+  etbr: 'ethidium bromide 10 mg ml',
+  'ethidium bromide powder': 'ethidium bromide',
+  '1x tae buffer': '1x tae',
   'wash buffer 2': 'wash buffer ii',
+  nfw: 'nuclease free water',
+  'nfw nuclease free water': 'nuclease free water',
+  'autoclaved milli q water': 'milli q water',
+  'sonicated milli q water': 'milli q water',
+  '10x tbe buffer': '10x tbe',
+  '2m tris hcl ph 8': '2m tris hcl buffer ph 8',
+  'disodium edta dihydrate': 'edta disodium salt dihydrate',
+  'glacial acetic acid': 'acetic acid glacial',
+  bisacrylamide: 'n n methylene bisacrylamide',
+  sds: 'sodium lauryl sulphate',
+  'sds powder': 'sodium lauryl sulphate',
+  'tris hcl': 'tris hydrochloride',
+  'potassium dihydrogen phosphate': 'potassium dihydrogen orthophosphate',
+  'guanidine thiocyanate': 'guanidine thiocyanate',
+  'guanidine isothiocyanate': 'guanidine thiocyanate',
+  'sodium acetate anhydrous': 'sodium acetate',
+  'sodium carbonate anhydrous': 'sodium carbonate anhydrous',
+  'sodium hydroxide naoh': 'sodium hydroxide pellets',
+  'concentrated depc': 'depc',
+  'tween 20': 'polysorbate 20',
+  'disodium hydrogen phosphate': 'sodium phosphate dibasic anhydrous',
+  'bis tris free base': 'bis tris buffer',
+  'potassium chloride kcl': 'potassium chloride',
 };
 
+const TRAILING_QUALIFIERS = /\s+(buffer|solution|powder|pellets)$/;
+
 export function normalizeLabComponentName(name: string): string {
-  return name.trim().toLowerCase().replace(/\s+/g, ' ');
+  return name
+    .normalize('NFKC')
+    .trim()
+    .toLowerCase()
+    .replace(/[µμ]/g, 'u')
+    .replace(/sulfate/g, 'sulphate')
+    .replace(/persulfate/g, 'persulphate')
+    .replace(/[^a-z0-9%+]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/(\d)\s+(m|mm|um|ul|ml|l|x)\b/g, '$1$2')
+    .trim();
 }
 
-function catalogNameMatches(catalogName: string, componentName: string): boolean {
-  const catalog = normalizeLabComponentName(catalogName);
-  const component = normalizeLabComponentName(componentName);
-  const target = COMPONENT_ALIASES[component] ?? component;
-  if (!catalog || !target) return false;
-  return catalog === target || catalog.startsWith(`${target} `) || catalog.startsWith(`${target}-`);
+function uniqueNames(values: string[]): string[] {
+  return [...new Set(values.filter(Boolean))];
+}
+
+function componentKeys(componentName: string): string[] {
+  const full = normalizeLabComponentName(componentName);
+  const withoutParens = normalizeLabComponentName(componentName.replace(/\([^)]*\)/g, ' '));
+  const parenTexts = [...componentName.matchAll(/\(([^)]*)\)/g)]
+    .map((match) => normalizeLabComponentName(match[1] ?? ''))
+    .filter((value) => value.includes(' ') && /[a-z]/.test(value));
+  const base = uniqueNames([full, withoutParens, ...parenTexts]);
+  const aliased = base.map((key) => COMPONENT_ALIASES[key] ?? key);
+  const stripped = aliased
+    .map((key) => key.replace(TRAILING_QUALIFIERS, '').trim())
+    .filter((key, index) => key && key !== aliased[index]);
+  const strippedAliased = stripped.map((key) => COMPONENT_ALIASES[key] ?? key);
+  return uniqueNames([...base, ...aliased, ...stripped, ...strippedAliased]);
 }
 
 function unitConverts(requestUnit: string, lotUnits: string[]): boolean {
@@ -32,16 +80,53 @@ function unitConverts(requestUnit: string, lotUnits: string[]): boolean {
   return lotUnits.some((unit) => convertLabQty(1, from, unit) !== null);
 }
 
+function uniqueConvertibleId(
+  candidates: LabCatalogMatchCandidate[],
+  requestUnit: string,
+): string | null {
+  const convertible = candidates.filter((candidate) => unitConverts(requestUnit, candidate.lotUnits));
+  const ids = [...new Set(convertible.map((candidate) => candidate.id))];
+  if (ids.length !== 1) return null;
+  return ids[0] ?? null;
+}
+
+function catalogMatchesKey(catalogName: string, key: string): 'exact' | 'prefix' | null {
+  const catalog = normalizeLabComponentName(catalogName);
+  if (!catalog || !key) return null;
+  if (catalog === key) return 'exact';
+  if (catalog.startsWith(`${key} `)) return 'prefix';
+  return null;
+}
+
 /** Pick one Inside lab catalog item for an unlinked recipe line. Null when none or several fit. */
 export function matchLabCatalogItem(
   componentName: string,
   requestUnit: string,
   candidates: LabCatalogMatchCandidate[],
 ): string | null {
-  const named = candidates.filter((candidate) => catalogNameMatches(candidate.name, componentName));
-  const convertible = named.filter((candidate) => unitConverts(requestUnit, candidate.lotUnits));
-  if (convertible.length !== 1) return null;
-  return convertible[0]?.id ?? null;
+  const keys = componentKeys(componentName);
+  if (!keys.length) return null;
+
+  const exact: LabCatalogMatchCandidate[] = [];
+  const prefix: LabCatalogMatchCandidate[] = [];
+  for (const candidate of candidates) {
+    let kind: 'exact' | 'prefix' | null = null;
+    for (const key of keys) {
+      const matched = catalogMatchesKey(candidate.name, key);
+      if (matched === 'exact') {
+        kind = 'exact';
+        break;
+      }
+      if (matched === 'prefix') kind = 'prefix';
+    }
+    if (kind === 'exact') exact.push(candidate);
+    else if (kind === 'prefix') prefix.push(candidate);
+  }
+
+  const exactId = uniqueConvertibleId(exact, requestUnit);
+  if (exactId) return exactId;
+  if (exact.some((candidate) => unitConverts(requestUnit, candidate.lotUnits))) return null;
+  return uniqueConvertibleId(prefix, requestUnit);
 }
 
 export async function loadInsideLabCatalogMatches(
