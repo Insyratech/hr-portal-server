@@ -376,7 +376,8 @@ export function createInventoryCentralQrsService(supabase: HrDataClient) {
           kind: 'central_lab',
           name: central.name,
           centralKind: 'inside_lab',
-          message: 'Choose your work type and recipe, adjust components if needed, then submit.',
+          message:
+            'Choose your work type and recipe, then submit. Submit records the run and deducts Inside lab stock. If stock cannot be deducted, the run is not recorded.',
           activities,
           employees: await loadActiveEmployees(supabase),
         };

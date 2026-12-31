@@ -536,7 +536,7 @@ export async function deductPcrUsageLines(
     if (Number(lot.remaining_qty) + 0.0001 < take) {
       throw new AppError(
         API_ERROR_CODES.VALIDATION_ERROR,
-        `${displayLabId(lot.lab_id, lot.lot_code)} does not have enough ${need.name}.`,
+        `${displayLabId(lot.lab_id, lot.lot_code)} does not have enough ${need.name}. Need ${take} ${lot.unit}, vial has ${lot.remaining_qty} ${lot.unit}.`,
         400,
       );
     }

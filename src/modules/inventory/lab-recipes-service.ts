@@ -87,6 +87,15 @@ type RecipeUsageLine = {
   catalogItemId?: string | null;
 };
 
+function usageNotRecorded(message: string): never {
+  throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, `${message} Usage was not recorded.`, 400);
+}
+
+function formatLabQty(qty: number, unit: string): string {
+  const rounded = Math.round(qty * 10000) / 10000;
+  return unit.trim() ? `${rounded} ${unit.trim()}` : String(rounded);
+}
+
 /** Scale recipe defaults to the prepared volume. Edited amounts stay as entered. */
 function scaleRecipeLinesForOutput(
   recipe: InventoryLabRecipe,
@@ -1431,18 +1440,48 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
 
       const usageLines: InventoryLabUsageComponentLine[] = [];
       if (usageMode === 'pcr') {
-        usageLines.push(
-          ...(await deductPcrUsageLines(supabase, {
-            employeeId: input.employeeId,
-            activityName: activity.name,
-            runLabel,
-            quantityMultiplier,
-            lines: lines as InventoryLabUsageComponentLine[],
-          })),
-        );
+        try {
+          usageLines.push(
+            ...(await deductPcrUsageLines(supabase, {
+              employeeId: input.employeeId,
+              activityName: activity.name,
+              runLabel,
+              quantityMultiplier,
+              lines: lines as InventoryLabUsageComponentLine[],
+            })),
+          );
+        } catch (cause) {
+          if (cause instanceof AppError) {
+            usageNotRecorded(cause.message.replace(/\s*Usage was not recorded\.$/, ''));
+          }
+          throw cause;
+        }
       }
       const catalogMatches =
         usageMode === 'pcr' ? [] : await loadInsideLabCatalogMatches(supabase, centralRow.id);
+      type DeductionLot = {
+        id: string;
+        remaining_qty: number | string;
+        unit: string;
+        lot_code: string;
+      };
+      type DeductionPlan = {
+        name: string;
+        qty: number;
+        unit: string;
+        catalogItemId: string;
+        lots: DeductionLot[];
+        compareUnit: string;
+      };
+      const deductionPlans: DeductionPlan[] = [];
+      const pendingLines: Array<{
+        name: string;
+        quantityValue: number | null;
+        quantityUnit: string;
+        notes: string;
+        catalogItemId: string | null;
+      }> = [];
+
       for (const line of usageMode === 'pcr' ? [] : lines) {
         const name = line.name.trim();
         if (!name) continue;
@@ -1451,17 +1490,27 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
             ? null
             : Number(line.quantityValue);
         if (qty !== null && (!Number.isFinite(qty) || qty < 0)) {
-          throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, `Invalid quantity for ${name}.`, 400);
+          usageNotRecorded(`Invalid quantity for ${name}.`);
         }
 
-        let lotId: string | null = null;
-        let qtyDeducted: number | null = null;
+        const quantityUnit = (line.quantityUnit ?? '').trim();
         const catalogItemId =
-          line.catalogItemId ||
-          matchLabCatalogItem(name, line.quantityUnit || '', catalogMatches);
+          line.catalogItemId || matchLabCatalogItem(name, quantityUnit, catalogMatches);
 
-        if (catalogItemId && qty !== null && qty > 0) {
-          const requestUnit = normalizeManualUnit(line.quantityUnit || '');
+        if (qty !== null && qty === 0) {
+          usageNotRecorded(`Cannot deduct ${name}. Enter a quantity greater than 0.`);
+        }
+
+        if (qty !== null && qty > 0) {
+          if (!catalogItemId) {
+            usageNotRecorded(
+              `Cannot deduct ${name}. No Inside lab stock item matches this component.`,
+            );
+          }
+          const requestUnit = normalizeManualUnit(quantityUnit);
+          if (!requestUnit) {
+            usageNotRecorded(`Cannot deduct ${name}. Enter a unit such as mL, µL, g, or mg.`);
+          }
           const { data: lotRows, error: lotError } = await supabase
             .from('inventory_lots')
             .select('id, remaining_qty, unit, status, lot_code')
@@ -1473,95 +1522,102 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
           if (lotError) {
             throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to find stock for deduction.', 500);
           }
-          const lots = (lotRows ?? []) as Array<{
-            id: string;
-            remaining_qty: number | string;
-            unit: string;
-            lot_code: string;
-          }>;
+          const lots = (lotRows ?? []) as DeductionLot[];
           if (lots.length === 0) {
-            throw new AppError(
-              API_ERROR_CODES.VALIDATION_ERROR,
-              `Stock is not available for ${name}.`,
-              400,
-            );
+            usageNotRecorded(`Cannot deduct ${name}. No Inside lab stock is available.`);
           }
-          const compareUnit = requestUnit || normalizeManualUnit(lots[0]?.unit || '');
           let availableInRequestUnit = 0;
           for (const lot of lots) {
-            const lotUnit = normalizeManualUnit(lot.unit || compareUnit);
-            const converted = convertLabQty(Number(lot.remaining_qty), lotUnit, compareUnit);
+            const lotUnit = normalizeManualUnit(lot.unit || requestUnit);
+            const converted = convertLabQty(Number(lot.remaining_qty), lotUnit, requestUnit);
             if (converted === null) {
-              throw new AppError(
-                API_ERROR_CODES.VALIDATION_ERROR,
-                `Stock is not available for ${name}. Lot unit ${lot.unit} does not match ${line.quantityUnit || 'the entered unit'}.`,
-                400,
+              usageNotRecorded(
+                `Cannot deduct ${name}. Lot unit ${lot.unit} does not match ${quantityUnit}.`,
               );
             }
             availableInRequestUnit += converted;
           }
           availableInRequestUnit = Math.round(availableInRequestUnit * 10000) / 10000;
           if (availableInRequestUnit + 0.0001 < qty) {
-            throw new AppError(
-              API_ERROR_CODES.VALIDATION_ERROR,
-              `Stock is not available for ${name}.`,
-              400,
+            usageNotRecorded(
+              `Cannot deduct ${name}. Need ${formatLabQty(qty, quantityUnit)}, Inside lab has ${formatLabQty(availableInRequestUnit, quantityUnit)}.`,
             );
           }
-          let remainingToIssue = qty;
-          for (const lot of lots) {
-            if (remainingToIssue <= 0) break;
-            const lotUnit = normalizeManualUnit(lot.unit || compareUnit);
-            const needInLotUnit = convertLabQty(remainingToIssue, compareUnit, lotUnit);
-            if (needInLotUnit === null) {
-              throw new AppError(
-                API_ERROR_CODES.VALIDATION_ERROR,
-                `Stock is not available for ${name}. Lot unit ${lot.unit} does not match ${line.quantityUnit || 'the entered unit'}.`,
-                400,
-              );
-            }
-            const available = Number(lot.remaining_qty);
-            const take = Math.min(available, needInLotUnit);
-            if (take <= 0) continue;
-            const { error: rpcError } = await supabase.rpc('inventory_issue_lot', {
-              p_lot_id: lot.id,
-              p_qty: take,
-              p_employee_id: input.employeeId,
-              p_notes: scalesWithNx(usageMode)
-                ? `Lab usage · ${activity.name} · ${runLabel} · ${quantityMultiplier}X`
-                : `Lab usage · ${activity.name} · ${runLabel}`,
-              p_created_by: null,
-              p_prep_session_id: null,
-            });
-            if (rpcError) {
-              throw new AppError(
-                API_ERROR_CODES.VALIDATION_ERROR,
-                rpcError.message || `Could not deduct ${name} from ${lot.lot_code}.`,
-                400,
-              );
-            }
-            if (!lotId) lotId = lot.id;
-            const takenInRequestUnit = convertLabQty(take, lotUnit, compareUnit) ?? take;
-            remainingToIssue = Math.round((remainingToIssue - takenInRequestUnit) * 10000) / 10000;
-          }
-          if (remainingToIssue > 0.0001) {
-            throw new AppError(
-              API_ERROR_CODES.VALIDATION_ERROR,
-              `Stock is not available for ${name}.`,
-              400,
-            );
-          }
-          qtyDeducted = qty;
+          deductionPlans.push({
+            name,
+            qty,
+            unit: quantityUnit,
+            catalogItemId,
+            lots,
+            compareUnit: requestUnit,
+          });
         }
 
-        usageLines.push({
+        pendingLines.push({
           name,
           quantityValue: qty,
-          quantityUnit: (line.quantityUnit ?? '').trim(),
+          quantityUnit,
           notes: (line.notes ?? '').trim(),
           catalogItemId,
+        });
+      }
+
+      const deductedPlans: Array<{ lotId: string; qtyDeducted: number }> = [];
+      for (const plan of deductionPlans) {
+        let remainingToIssue = plan.qty;
+        let lotId: string | null = null;
+        for (const lot of plan.lots) {
+          if (remainingToIssue <= 0) break;
+          const lotUnit = normalizeManualUnit(lot.unit || plan.compareUnit);
+          const needInLotUnit = convertLabQty(remainingToIssue, plan.compareUnit, lotUnit);
+          if (needInLotUnit === null) {
+            usageNotRecorded(
+              `Cannot deduct ${plan.name}. Lot unit ${lot.unit} does not match ${plan.unit}.`,
+            );
+          }
+          const available = Number(lot.remaining_qty);
+          const take = Math.min(available, needInLotUnit);
+          if (take <= 0) continue;
+          const { error: rpcError } = await supabase.rpc('inventory_issue_lot', {
+            p_lot_id: lot.id,
+            p_qty: take,
+            p_employee_id: input.employeeId,
+            p_notes: scalesWithNx(usageMode)
+              ? `Lab usage · ${activity.name} · ${runLabel} · ${quantityMultiplier}X`
+              : `Lab usage · ${activity.name} · ${runLabel}`,
+            p_created_by: null,
+            p_prep_session_id: null,
+          });
+          if (rpcError) {
+            usageNotRecorded(rpcError.message || `Could not deduct ${plan.name} from ${lot.lot_code}.`);
+          }
+          if (!lotId) lotId = lot.id;
+          const takenInRequestUnit = convertLabQty(take, lotUnit, plan.compareUnit) ?? take;
+          remainingToIssue = Math.round((remainingToIssue - takenInRequestUnit) * 10000) / 10000;
+        }
+        if (remainingToIssue > 0.0001 || !lotId) {
+          usageNotRecorded(`Cannot deduct ${plan.name}. Inside lab stock changed before the deduction finished.`);
+        }
+        deductedPlans.push({
           lotId,
-          qtyDeducted,
+          qtyDeducted: plan.qty,
+        });
+      }
+
+      let deductedIndex = 0;
+      for (const line of pendingLines) {
+        const deducted =
+          line.catalogItemId && line.quantityValue !== null && line.quantityValue > 0
+            ? deductedPlans[deductedIndex++]
+            : undefined;
+        usageLines.push({
+          name: line.name,
+          quantityValue: line.quantityValue,
+          quantityUnit: line.quantityUnit,
+          notes: line.notes,
+          catalogItemId: line.catalogItemId,
+          lotId: deducted?.lotId ?? null,
+          qtyDeducted: deducted?.qtyDeducted ?? null,
         });
       }
 
