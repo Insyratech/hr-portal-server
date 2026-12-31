@@ -67,6 +67,33 @@ export function parsePolicyRules(raw: unknown): PolicyRules {
     employmentTypes: asStringArray(eligibility.employment_types ?? source.employment_types),
     departmentIds: asStringArray(eligibility.department_ids ?? source.department_ids),
     designationIds: asStringArray(eligibility.designation_ids ?? source.designation_ids),
+    sandwich: asBoolean(source.sandwich, false),
+    maxPeoplePerDay:
+      source.max_people_per_day === null || source.max_people_per_day === undefined
+        ? null
+        : asNumber(source.max_people_per_day, 0) || null,
+    allocationCadence:
+      source.allocation_cadence === 'quarterly' || source.allocation_cadence === 'monthly'
+        ? source.allocation_cadence
+        : 'annual',
+    quarterlyAmounts: Array.isArray(source.quarterly_amounts)
+      ? source.quarterly_amounts.filter((item): item is number => typeof item === 'number' && Number.isFinite(item))
+      : null,
+    monthlyAllocation:
+      source.monthly_allocation === null || source.monthly_allocation === undefined
+        ? null
+        : asNumber(source.monthly_allocation, 0),
+    maxDaysPerMonth:
+      source.max_days_per_month === null || source.max_days_per_month === undefined
+        ? null
+        : asNumber(source.max_days_per_month, 0) || null,
+    attachmentAfterDays:
+      source.attachment_after_days === null || source.attachment_after_days === undefined
+        ? null
+        : asNumber(source.attachment_after_days, 0) || null,
+    oneBlockPerYear: asBoolean(source.one_block_per_year, false),
+    lapseUnused: asBoolean(source.lapse_unused, false),
+    eligibleGender: typeof source.eligible_gender === 'string' ? source.eligible_gender : null,
   };
 }
 
@@ -86,6 +113,16 @@ export function serializePolicyRules(rules: PolicyRules): Record<string, unknown
     maximum_consecutive_days: rules.maximumConsecutiveDays,
     annual_allocation: rules.annualAllocation,
     carry_forward: rules.carryForward,
+    sandwich: rules.sandwich,
+    max_people_per_day: rules.maxPeoplePerDay,
+    allocation_cadence: rules.allocationCadence,
+    quarterly_amounts: rules.quarterlyAmounts,
+    monthly_allocation: rules.monthlyAllocation,
+    max_days_per_month: rules.maxDaysPerMonth,
+    attachment_after_days: rules.attachmentAfterDays,
+    one_block_per_year: rules.oneBlockPerYear,
+    lapse_unused: rules.lapseUnused,
+    eligible_gender: rules.eligibleGender,
     eligibility: {
       minimum_service_days: rules.minimumServiceDays,
       employment_types: rules.employmentTypes,

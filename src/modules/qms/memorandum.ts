@@ -102,6 +102,7 @@ export function memorandumCompanyKey(code: string): MemorandumCompanyKey {
 }
 
 export function formatMemorandumDate(isoDate: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return '';
   const [year, month, day] = isoDate.split('-').map(Number);
   const monthLabel = new Date(Date.UTC(year!, month! - 1, day!)).toLocaleString('en-GB', {
     month: 'short',

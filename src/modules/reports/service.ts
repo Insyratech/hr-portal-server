@@ -91,7 +91,7 @@ export function createReportService(supabase: HrDataClient) {
           .select(
             'leave_type_id, used, allocated, available, employees (id, full_name, employee_code, department_id, company_id, departments (name)), leave_types (name, code)',
           )
-          .eq('period', period),
+          .like('period', `${String(period).slice(0, 4)}%`),
         supabase
           .from('leave_applications')
           .select(

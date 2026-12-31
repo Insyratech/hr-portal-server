@@ -2,24 +2,338 @@ import type { HrDataClient } from '../db/hr-client';
 import { todayInIst } from '../shared/ist-format';
 import { currentPeriod, loadActivePolicy } from '../modules/leave/support';
 import { computeCarryForward, previousPeriod } from './leave-allocation-helpers';
+import {
+  currentMonthPeriod,
+  currentQuarterPeriod,
+  previousMonthPeriod,
+  previousQuarterPeriod,
+  quarterlyCredit,
+  calendarQuarter,
+} from '../modules/leave/leave-period';
+import { serviceDays } from '../modules/leave/day-count';
 
 export type AnnualAllocationResult = {
   period: string;
   created: number;
   skippedExisting: number;
   carriedForwardTotal: number;
+  expired?: number;
 };
+
+type EmployeeRow = {
+  id: string;
+  joining_date: string | null;
+  gender?: string | null;
+  status: string;
+};
+
+async function loadActiveEmployees(supabase: HrDataClient): Promise<EmployeeRow[]> {
+  const withGender = await supabase
+    .from('employees')
+    .select('id, joining_date, gender, status')
+    .eq('status', 'active');
+  if (!withGender.error) {
+    return (withGender.data ?? []) as EmployeeRow[];
+  }
+  const fallback = await supabase.from('employees').select('id, joining_date, status').eq('status', 'active');
+  if (fallback.error) {
+    throw new Error(`Failed to load employees: ${fallback.error.message}`);
+  }
+  return (fallback.data ?? []) as EmployeeRow[];
+}
+
+async function leaveTypeIdByCode(supabase: HrDataClient, code: string): Promise<string | null> {
+  const { data } = await supabase.from('leave_types').select('id').eq('code', code).maybeSingle();
+  return (data?.id as string | undefined) ?? null;
+}
+
+async function expireAllocation(
+  supabase: HrDataClient,
+  allocation: { id: string; employee_id: string; leave_type_id: string; available: number },
+  quantity = Number(allocation.available),
+  transactionType: 'PERIOD_EXPIRED' | 'COMP_EXPIRED' = 'PERIOD_EXPIRED',
+): Promise<number> {
+  const expireQty = Number(quantity);
+  if (!(expireQty > 0)) return 0;
+  const { error } = await supabase.from('leave_ledger').insert({
+    employee_id: allocation.employee_id,
+    leave_type_id: allocation.leave_type_id,
+    allocation_id: allocation.id,
+    transaction_type: transactionType,
+    quantity: -expireQty,
+    reference_type: 'period_lapse',
+  });
+  if (error) {
+    throw new Error(`Failed to expire leave balance: ${error.message}`);
+  }
+  await supabase.rpc('recompute_leave_allocation', { p_allocation_id: allocation.id });
+  return expireQty;
+}
+
+async function createAllocation(input: {
+  supabase: HrDataClient;
+  employeeId: string;
+  leaveTypeId: string;
+  period: string;
+  allocated: number;
+  carriedForward?: number;
+}): Promise<'created' | 'skipped'> {
+  const { data: existing } = await input.supabase
+    .from('leave_allocations')
+    .select('id')
+    .eq('employee_id', input.employeeId)
+    .eq('leave_type_id', input.leaveTypeId)
+    .eq('period', input.period)
+    .maybeSingle();
+  if (existing) return 'skipped';
+
+  const carry = input.carriedForward ?? 0;
+  const { data: allocation, error } = await input.supabase
+    .from('leave_allocations')
+    .insert({
+      employee_id: input.employeeId,
+      leave_type_id: input.leaveTypeId,
+      period: input.period,
+      allocated: input.allocated,
+      carried_forward: carry,
+      available: input.allocated + carry,
+    })
+    .select('id')
+    .single();
+  if (error) {
+    if (error.code === '23505') return 'skipped';
+    throw new Error(`Failed to create allocation: ${error.message}`);
+  }
+
+  const ledgerRows: Record<string, unknown>[] = [];
+  if (input.allocated > 0) {
+    ledgerRows.push({
+      employee_id: input.employeeId,
+      leave_type_id: input.leaveTypeId,
+      allocation_id: allocation.id,
+      transaction_type: 'ALLOCATION',
+      quantity: input.allocated,
+      reference_type: 'period',
+    });
+  }
+  if (carry > 0) {
+    ledgerRows.push({
+      employee_id: input.employeeId,
+      leave_type_id: input.leaveTypeId,
+      allocation_id: allocation.id,
+      transaction_type: 'ADMIN_ADJUSTMENT',
+      quantity: carry,
+      reference_type: 'carry_forward',
+    });
+  }
+  if (ledgerRows.length > 0) {
+    const { error: ledgerError } = await input.supabase.from('leave_ledger').insert(ledgerRows);
+    if (ledgerError) {
+      throw new Error(`Failed to write allocation ledger: ${ledgerError.message}`);
+    }
+  }
+  await input.supabase.rpc('recompute_leave_allocation', { p_allocation_id: allocation.id });
+  return 'created';
+}
+
+async function expirePeriodForType(
+  supabase: HrDataClient,
+  leaveTypeId: string,
+  period: string,
+): Promise<number> {
+  const { data } = await supabase
+    .from('leave_allocations')
+    .select('id, employee_id, leave_type_id, available')
+    .eq('leave_type_id', leaveTypeId)
+    .eq('period', period);
+  let expired = 0;
+  for (const row of data ?? []) {
+    expired += await expireAllocation(supabase, {
+      id: row.id as string,
+      employee_id: row.employee_id as string,
+      leave_type_id: row.leave_type_id as string,
+      available: Number(row.available),
+    });
+  }
+  return expired;
+}
+
+/**
+ * 2027 calendar: quarterly CL/SL, monthly ML, yearly EL/VC/UL.
+ * Safe to re-run. Does not touch 2026 history rows.
+ */
+export async function runLeaveCalendarJobs(
+  supabase: HrDataClient,
+  asOf = todayInIst(),
+): Promise<AnnualAllocationResult> {
+  const employees = await loadActiveEmployees(supabase);
+  let created = 0;
+  let skippedExisting = 0;
+  let carriedForwardTotal = 0;
+  let expired = 0;
+
+  const clId = await leaveTypeIdByCode(supabase, 'CL');
+  const slId = await leaveTypeIdByCode(supabase, 'SL');
+  const mlId = await leaveTypeIdByCode(supabase, 'ML');
+  const elId = await leaveTypeIdByCode(supabase, 'EL');
+  const vcId = await leaveTypeIdByCode(supabase, 'VC');
+  const ulId = await leaveTypeIdByCode(supabase, 'UL');
+  const compId = await leaveTypeIdByCode(supabase, 'COMP');
+
+  if (asOf >= '2027-02-01') {
+    const previousMonth = previousMonthPeriod(asOf.slice(0, 7));
+    if (mlId && previousMonth >= '2027-01') {
+      expired += await expirePeriodForType(supabase, mlId, previousMonth);
+    }
+    if (compId) {
+      const monthStart = `${asOf.slice(0, 7)}-01T00:00:00+05:30`;
+      const year = asOf.slice(0, 4);
+      const { data: compRows } = await supabase
+        .from('leave_allocations')
+        .select('id, employee_id, leave_type_id, available, period')
+        .eq('leave_type_id', compId)
+        .eq('period', year);
+      for (const row of compRows ?? []) {
+        const { data: earnedRows } = await supabase
+          .from('leave_ledger')
+          .select('quantity')
+          .eq('allocation_id', row.id)
+          .eq('transaction_type', 'COMP_EARNED')
+          .gte('created_at', monthStart);
+        const earnedThisMonth = (earnedRows ?? []).reduce((sum, item) => sum + Number(item.quantity ?? 0), 0);
+        const expireQty = Math.max(0, Number(row.available) - earnedThisMonth);
+        expired += await expireAllocation(
+          supabase,
+          {
+            id: row.id as string,
+            employee_id: row.employee_id as string,
+            leave_type_id: row.leave_type_id as string,
+            available: Number(row.available),
+          },
+          expireQty,
+          'COMP_EXPIRED',
+        );
+      }
+    }
+  }
+
+  if (asOf >= '2027-04-01' && clId && slId) {
+    const previousQuarter = previousQuarterPeriod(currentQuarterPeriod(new Date(`${asOf}T00:00:00+05:30`)));
+    if (previousQuarter >= '2027-Q1') {
+      expired += await expirePeriodForType(supabase, clId, previousQuarter);
+      expired += await expirePeriodForType(supabase, slId, previousQuarter);
+    }
+  }
+
+  if (asOf >= '2027-01-01') {
+    const quarter = currentQuarterPeriod(new Date(`${asOf}T00:00:00+05:30`));
+    const credit = quarterlyCredit(calendarQuarter(asOf));
+    for (const employee of employees) {
+      for (const typeId of [clId, slId]) {
+        if (!typeId) continue;
+        const result = await createAllocation({
+          supabase,
+          employeeId: employee.id,
+          leaveTypeId: typeId,
+          period: quarter,
+          allocated: credit,
+        });
+        if (result === 'created') created += 1;
+        else skippedExisting += 1;
+      }
+    }
+  }
+
+  if (asOf >= '2027-01-01') {
+    const month = currentMonthPeriod(new Date(`${asOf}T00:00:00+05:30`));
+    if (mlId) {
+      for (const employee of employees) {
+        if (String(employee.gender ?? '').toLowerCase() !== 'female') continue;
+        const result = await createAllocation({
+          supabase,
+          employeeId: employee.id,
+          leaveTypeId: mlId,
+          period: month,
+          allocated: 1,
+        });
+        if (result === 'created') created += 1;
+        else skippedExisting += 1;
+      }
+    }
+  }
+
+  if (asOf >= '2027-01-01') {
+    const year = asOf.slice(0, 4);
+    const priorYear = String(Number(year) - 1);
+    for (const employee of employees) {
+      const joined = employee.joining_date ?? '';
+      const eligibleYear = joined ? serviceDays(joined, new Date(`${asOf}T00:00:00+05:30`)) >= 365 : false;
+      if (elId && eligibleYear) {
+        let carry = 0;
+        const { data: prev } = await supabase
+          .from('leave_allocations')
+          .select('available')
+          .eq('employee_id', employee.id)
+          .eq('leave_type_id', elId)
+          .eq('period', priorYear)
+          .maybeSingle();
+        if (prev) carry = computeCarryForward(Number(prev.available), 12);
+        const result = await createAllocation({
+          supabase,
+          employeeId: employee.id,
+          leaveTypeId: elId,
+          period: year,
+          allocated: 12,
+          carriedForward: carry,
+        });
+        if (result === 'created') {
+          created += 1;
+          carriedForwardTotal += carry;
+        } else skippedExisting += 1;
+      }
+      if (vcId && eligibleYear) {
+        const result = await createAllocation({
+          supabase,
+          employeeId: employee.id,
+          leaveTypeId: vcId,
+          period: year,
+          allocated: 6,
+        });
+        if (result === 'created') created += 1;
+        else skippedExisting += 1;
+      }
+      if (ulId) {
+        const result = await createAllocation({
+          supabase,
+          employeeId: employee.id,
+          leaveTypeId: ulId,
+          period: year,
+          allocated: 12,
+        });
+        if (result === 'created') created += 1;
+        else skippedExisting += 1;
+      }
+    }
+  }
+
+  return { period: asOf, created, skippedExisting, carriedForwardTotal, expired };
+}
 
 /**
  * Creates leave_allocations for the given calendar period from published policy annual_allocation.
  * Unique (employee, leave_type, period) prevents double-allocation on re-run.
  * Carry-forward from the previous period is applied as ADMIN_ADJUSTMENT up to policy.carryForward;
  * excess available balance expires.
+ * From 2027 this delegates to the quarterly / monthly calendar so a full-year CL/SL credit cannot be written.
  */
 export async function runAnnualLeaveAllocation(
   supabase: HrDataClient,
   period = currentPeriod(),
 ): Promise<AnnualAllocationResult> {
+  if (Number(period) >= 2027) {
+    return runLeaveCalendarJobs(supabase, `${period}-01-01`);
+  }
+
   const { data: employees, error: empError } = await supabase
     .from('employees')
     .select('id')
@@ -50,7 +364,7 @@ export async function runAnnualLeaveAllocation(
       }
       let rules;
       try {
-        ({ rules } = await loadActivePolicy(supabase, leaveTypeId));
+        ({ rules } = await loadActivePolicy(supabase, leaveTypeId, `${period}-12-31`));
       } catch {
         continue;
       }
@@ -162,7 +476,6 @@ export async function runDailyReminders(supabase: HrDataClient, now = new Date()
   const dayStart = `${today}T00:00:00.000Z`;
   const dayEnd = `${today}T23:59:59.999Z`;
 
-  // Stage-aware leave approval reminders run at 8:00 pm IST in leave-approval-reminders.ts.
   const leaveReminders = 0;
   let policyReminders = 0;
 

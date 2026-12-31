@@ -3,8 +3,21 @@ import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { PERMISSIONS } from '../../shared/constants/permissions';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
-import { ledgerAvailable, currentPeriod } from './balance';
+import { ledgerAvailable } from './balance';
+import { todayInIst } from '../../shared/ist-format';
 import { validateApplication } from './policy-engine';
+import {
+  allocationPeriodForType,
+  currentBalancePeriodForType,
+  currentMonthPeriod,
+  datesCrossMonths,
+  datesCrossQuarters,
+  monthPeriod,
+  usesNewLeavePolicy,
+  yearPeriod,
+} from './leave-period';
+import { dailyCapReached, monthlyLeaveUsed, vacationAlreadyTaken } from './apply-guards';
+import type { HalfDaySlot } from './types';
 import { loadShiftForLeaveDate } from './shift-for-leave';
 import type { LeaveDuration, LeaveTypeFlags } from './types';
 import {
@@ -59,6 +72,7 @@ type ApplicationRow = {
   start_date: string;
   end_date: string;
   duration: LeaveDuration;
+  half_day_slot?: string | null;
   quantity: number;
   reason: string | null;
   handover: string | null;
@@ -97,6 +111,7 @@ export function mapApplication(row: ApplicationRow) {
     startDate: row.start_date,
     endDate: row.end_date,
     duration: row.duration,
+    halfDaySlot: row.half_day_slot === 'first' || row.half_day_slot === 'second' ? row.half_day_slot : null,
     quantity: Number(row.quantity),
     reason: row.reason,
     handover: row.handover,
@@ -125,6 +140,7 @@ export function mapApplication(row: ApplicationRow) {
  * as long as the schema has them — otherwise project-lead approve cannot authorize.
  */
 const APPLICATION_SELECT_ATTEMPTS = [
+  'id, employee_id, leave_type_id, policy_version_id, start_date, end_date, duration, half_day_slot, quantity, reason, reviewer_comment, handover, handover_employee_id, project_id, attachment_url, status, created_at, leave_types (name, code), projects (name, code, lead_employee_id), leave_approvals (approver_role, status)',
   'id, employee_id, leave_type_id, policy_version_id, start_date, end_date, duration, quantity, reason, reviewer_comment, handover, handover_employee_id, project_id, attachment_url, status, created_at, leave_types (name, code), projects (name, code, lead_employee_id), leave_approvals (approver_role, status)',
   'id, employee_id, leave_type_id, policy_version_id, start_date, end_date, duration, quantity, reason, handover, handover_employee_id, project_id, attachment_url, status, created_at, leave_types (name, code), projects (name, code, lead_employee_id), leave_approvals (approver_role, status)',
   'id, employee_id, leave_type_id, policy_version_id, start_date, end_date, duration, quantity, reason, handover, project_id, attachment_url, status, created_at, leave_types (name, code), projects (name, code, lead_employee_id), leave_approvals (approver_role, status)',
@@ -228,12 +244,92 @@ type LeaveWriteInput = {
   startDate: string;
   endDate: string;
   duration: LeaveDuration;
+  halfDaySlot?: HalfDaySlot | null;
   reason?: string;
   handover?: string;
   handoverEmployeeId?: string;
   attachmentUrl?: string;
   projectId?: string;
 };
+
+async function persistHalfDaySlot(
+  supabase: HrDataClient,
+  applicationId: string,
+  slot: HalfDaySlot | null,
+): Promise<void> {
+  const { error } = await supabase.from('leave_applications').update({ half_day_slot: slot }).eq('id', applicationId);
+  if (error && !/half_day_slot/i.test(error.message ?? '')) {
+    throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, error.message || 'Failed to save half-day slot.', 500);
+  }
+}
+
+function assertLeavePeriodBounds(code: string, startDate: string, endDate: string): void {
+  if (!usesNewLeavePolicy(startDate)) return;
+  const normalized = code.trim().toUpperCase();
+  if ((normalized === 'CL' || normalized === 'SL') && datesCrossQuarters(startDate, endDate)) {
+    throw new AppError(
+      API_ERROR_CODES.LEAVE_PERIOD_MISMATCH,
+      'Casual Leave and Sick Leave must stay inside one quarter. Apply separately for each quarter.',
+      400,
+    );
+  }
+  if (normalized === 'ML' && datesCrossMonths(startDate, endDate)) {
+    throw new AppError(
+      API_ERROR_CODES.LEAVE_PERIOD_MISMATCH,
+      'Menstrual Leave must stay inside one calendar month.',
+      400,
+    );
+  }
+  if (normalized === 'COMP') {
+    if (datesCrossMonths(startDate, endDate) || monthPeriod(startDate) !== currentMonthPeriod()) {
+      throw new AppError(
+        API_ERROR_CODES.LEAVE_PERIOD_MISMATCH,
+        'Compensatory leave must be taken in the same calendar month.',
+        400,
+      );
+    }
+  }
+}
+
+async function loadLeaveEmployee(supabase: HrDataClient, employeeId: string) {
+  const withGender = await supabase
+    .from('employees')
+    .select('id, full_name, joining_date, employment_type, department_id, designation_id, status, user_id, gender')
+    .eq('id', employeeId)
+    .maybeSingle();
+  if (!withGender.error) {
+    return withGender;
+  }
+  if (!/gender/i.test(withGender.error.message ?? '')) {
+    return withGender;
+  }
+  return supabase
+    .from('employees')
+    .select('id, full_name, joining_date, employment_type, department_id, designation_id, status, user_id')
+    .eq('id', employeeId)
+    .maybeSingle();
+}
+
+async function assertApprovedDailyCap(
+  supabase: HrDataClient,
+  application: { id: string; employeeId: string; startDate: string; endDate: string },
+): Promise<void> {
+  if (!usesNewLeavePolicy(application.startDate)) return;
+  const capReached = await dailyCapReached({
+    supabase,
+    employeeId: application.employeeId,
+    startDate: application.startDate,
+    endDate: application.endDate,
+    excludeApplicationId: application.id,
+  });
+  if (capReached) {
+    throw new AppError(
+      API_ERROR_CODES.LEAVE_DAILY_CAP,
+      'Only 2 people can be on approved leave on the same day.',
+      400,
+    );
+  }
+}
 
 async function persistReviewerComment(
   supabase: HrDataClient,
@@ -338,8 +434,7 @@ export function createLeaveApplicationService(supabase: HrDataClient) {
       const { data: allocations, error } = await supabase
         .from('leave_allocations')
         .select('id, leave_type_id, period, allocated, carried_forward, adjusted, used, available, leave_types (code, name)')
-        .eq('employee_id', actor.employeeId)
-        .eq('period', currentPeriod());
+        .eq('employee_id', actor.employeeId);
       if (error) {
         throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load leave balances.', 500);
       }
@@ -373,11 +468,16 @@ export function createLeaveApplicationService(supabase: HrDataClient) {
           used: Number(row.used),
           adjusted: Number(row.adjusted ?? 0),
           earned,
-          expired,
+          expired:
+            expired +
+            (ledger ?? []).reduce(
+              (sum, item) => sum + (item.transaction_type === 'PERIOD_EXPIRED' ? -Number(item.quantity) : 0),
+              0,
+            ),
           available: computed,
         });
       }
-      return items;
+      return items.filter((item) => item.period === currentBalancePeriodForType(item.code));
     },
 
     async listApplications(actor: RequestUser, status?: string) {
@@ -560,6 +660,7 @@ export function createLeaveApplicationService(supabase: HrDataClient) {
         startDate: string;
         endDate: string;
         duration: LeaveDuration;
+        halfDaySlot?: HalfDaySlot | null;
         reason?: string;
         handover?: string;
         handoverEmployeeId?: string;
@@ -572,11 +673,7 @@ export function createLeaveApplicationService(supabase: HrDataClient) {
         throw new AppError(API_ERROR_CODES.FORBIDDEN, 'You cannot apply for leave.', 403);
       }
 
-      const { data: employee, error: employeeError } = await supabase
-        .from('employees')
-        .select('id, full_name, joining_date, employment_type, department_id, designation_id, status, user_id')
-        .eq('id', actor.employeeId)
-        .maybeSingle();
+      const { data: employee, error: employeeError } = await loadLeaveEmployee(supabase, actor.employeeId);
       if (employeeError || !employee) {
         throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Employee not found.', 404);
       }
@@ -591,13 +688,16 @@ export function createLeaveApplicationService(supabase: HrDataClient) {
       }
 
       const flags = leaveTypeFlagsFromRow(leaveType as Record<string, unknown>);
+      const leaveCode = String((leaveType as { code?: string }).code ?? '');
+      const newPolicy = usesNewLeavePolicy(input.startDate);
+      assertLeavePeriodBounds(leaveCode, input.startDate, input.endDate);
 
-      const policy = await loadActivePolicy(supabase, input.leaveTypeId);
+      const policy = await loadActivePolicy(supabase, input.leaveTypeId, input.startDate);
       const workingDays = await loadWorkingDays(supabase);
       const holidayDates = await loadHolidayDates(supabase);
       const workWeeks = await listWorkWeekRows(supabase, actor.employeeId);
       const weekPatternForDate = (isoDate: string) => patternOnDate(workWeeks, actor.employeeId, isoDate);
-      const period = currentPeriod();
+      const period = allocationPeriodForType(leaveCode, input.startDate);
 
       const { data: allocation } = await supabase
         .from('leave_allocations')
@@ -606,8 +706,8 @@ export function createLeaveApplicationService(supabase: HrDataClient) {
         .eq('leave_type_id', input.leaveTypeId)
         .eq('period', period)
         .maybeSingle();
-      const isComp = String((leaveType as { code?: string }).code ?? '').toUpperCase() === 'COMP';
-      if (!allocation) {
+      const isComp = leaveCode.toUpperCase() === 'COMP';
+      if (!allocation && (newPolicy || isComp)) {
         throw new AppError(
           API_ERROR_CODES.NOT_ELIGIBLE,
           isComp
@@ -626,11 +726,39 @@ export function createLeaveApplicationService(supabase: HrDataClient) {
         .gte('end_date', input.startDate);
 
       const shift = await loadShiftForLeaveDate(supabase, actor.employeeId, input.startDate);
+      const monthlyUsed =
+        newPolicy && policy.rules.maxDaysPerMonth !== null
+          ? await monthlyLeaveUsed({
+              supabase,
+              employeeId: actor.employeeId,
+              leaveTypeId: input.leaveTypeId,
+              startDate: input.startDate,
+            })
+          : 0;
+      const alreadyTookVacation =
+        newPolicy && policy.rules.oneBlockPerYear
+          ? await vacationAlreadyTaken({
+              supabase,
+              employeeId: actor.employeeId,
+              leaveTypeId: input.leaveTypeId,
+              year: yearPeriod(input.startDate),
+            })
+          : false;
+      const capReached = newPolicy
+        ? await dailyCapReached({
+            supabase,
+            employeeId: actor.employeeId,
+            startDate: input.startDate,
+            endDate: input.endDate,
+            cap: policy.rules.maxPeoplePerDay ?? 2,
+          })
+        : false;
       const result = validateApplication(flags, policy.rules, {
         startDate: input.startDate,
         endDate: input.endDate,
         duration: input.duration,
-        leaveTypeCode: String((leaveType as { code?: string }).code ?? ''),
+        halfDaySlot: input.halfDaySlot,
+        leaveTypeCode: leaveCode,
         reason: input.reason,
         handover: input.handover,
         handoverEmployeeId: input.handoverEmployeeId,
@@ -647,6 +775,12 @@ export function createLeaveApplicationService(supabase: HrDataClient) {
         holidayDates,
         weekPatternForDate,
         shift,
+        sandwich: newPolicy && policy.rules.sandwich,
+        monthlyUsed,
+        vacationAlreadyTaken: alreadyTookVacation,
+        gender: (employee as { gender?: string | null }).gender ?? null,
+        dailyCapReached: capReached,
+        requireHalfDaySlot: newPolicy,
       });
 
       if (!result.valid) {
@@ -720,6 +854,7 @@ export function createLeaveApplicationService(supabase: HrDataClient) {
       if (handoverPerson) {
         await persistHandoverEmployeeId(supabase, createdId, handoverPerson.id);
       }
+      await persistHalfDaySlot(supabase, createdId, input.duration === 'half' ? input.halfDaySlot ?? null : null);
 
       const combineLeadWithHandover = Boolean(
         projectStep.withProjectLead &&
@@ -800,18 +935,25 @@ export function createLeaveApplicationService(supabase: HrDataClient) {
       if (existing.employeeId !== actor.employeeId) {
         throw new AppError(API_ERROR_CODES.FORBIDDEN, 'You can only edit your own leave request.', 403);
       }
-      if (existing.status !== 'PENDING') {
-        throw new AppError(API_ERROR_CODES.CONFLICT, 'Only a pending leave request can be edited.', 409);
+      const todayIso = todayInIst();
+      const extendingApproved =
+        existing.status === 'APPROVED' &&
+        usesNewLeavePolicy(existing.startDate.slice(0, 10)) &&
+        input.startDate === existing.startDate.slice(0, 10) &&
+        input.endDate > existing.endDate.slice(0, 10) &&
+        todayIso <= existing.endDate.slice(0, 10);
+      if (existing.status !== 'PENDING' && !extendingApproved) {
+        throw new AppError(
+          API_ERROR_CODES.CONFLICT,
+          'Only a pending leave request can be edited. An approved leave can be extended before it ends.',
+          409,
+        );
       }
       if (!actor.permissions.includes(PERMISSIONS.LEAVE_APPLY) && !canApprove(actor)) {
         throw new AppError(API_ERROR_CODES.FORBIDDEN, 'You cannot edit this leave request.', 403);
       }
 
-      const { data: employee, error: employeeError } = await supabase
-        .from('employees')
-        .select('id, full_name, joining_date, employment_type, department_id, designation_id, status, user_id')
-        .eq('id', actor.employeeId)
-        .maybeSingle();
+      const { data: employee, error: employeeError } = await loadLeaveEmployee(supabase, actor.employeeId);
       if (employeeError || !employee) {
         throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Employee not found.', 404);
       }
@@ -826,13 +968,16 @@ export function createLeaveApplicationService(supabase: HrDataClient) {
       }
 
       const flags = leaveTypeFlagsFromRow(leaveType as Record<string, unknown>);
+      const leaveCode = String((leaveType as { code?: string }).code ?? '');
+      const newPolicy = usesNewLeavePolicy(input.startDate);
+      assertLeavePeriodBounds(leaveCode, input.startDate, input.endDate);
 
-      const policy = await loadActivePolicy(supabase, input.leaveTypeId);
+      const policy = await loadActivePolicy(supabase, input.leaveTypeId, input.startDate);
       const workingDays = await loadWorkingDays(supabase);
       const holidayDates = await loadHolidayDates(supabase);
       const workWeeks = await listWorkWeekRows(supabase, actor.employeeId);
       const weekPatternForDate = (isoDate: string) => patternOnDate(workWeeks, actor.employeeId, isoDate);
-      const period = currentPeriod();
+      const period = allocationPeriodForType(leaveCode, input.startDate);
 
       const { data: allocation } = await supabase
         .from('leave_allocations')
@@ -841,8 +986,8 @@ export function createLeaveApplicationService(supabase: HrDataClient) {
         .eq('leave_type_id', input.leaveTypeId)
         .eq('period', period)
         .maybeSingle();
-      const isCompUpdate = String((leaveType as { code?: string }).code ?? '').toUpperCase() === 'COMP';
-      if (!allocation) {
+      const isCompUpdate = leaveCode.toUpperCase() === 'COMP';
+      if (!allocation && (newPolicy || isCompUpdate)) {
         throw new AppError(
           API_ERROR_CODES.NOT_ELIGIBLE,
           isCompUpdate
@@ -867,11 +1012,42 @@ export function createLeaveApplicationService(supabase: HrDataClient) {
 
       const startUnchanged = input.startDate === existing.startDate.slice(0, 10);
       const shift = await loadShiftForLeaveDate(supabase, actor.employeeId, input.startDate);
+      const monthlyUsed =
+        newPolicy && policy.rules.maxDaysPerMonth !== null
+          ? await monthlyLeaveUsed({
+              supabase,
+              employeeId: actor.employeeId,
+              leaveTypeId: input.leaveTypeId,
+              startDate: input.startDate,
+              excludeApplicationId: id,
+            })
+          : 0;
+      const alreadyTookVacation =
+        newPolicy && policy.rules.oneBlockPerYear
+          ? await vacationAlreadyTaken({
+              supabase,
+              employeeId: actor.employeeId,
+              leaveTypeId: input.leaveTypeId,
+              year: yearPeriod(input.startDate),
+              excludeApplicationId: id,
+            })
+          : false;
+      const capReached = newPolicy
+        ? await dailyCapReached({
+            supabase,
+            employeeId: actor.employeeId,
+            startDate: input.startDate,
+            endDate: input.endDate,
+            excludeApplicationId: id,
+            cap: policy.rules.maxPeoplePerDay ?? 2,
+          })
+        : false;
       const result = validateApplication(flags, policy.rules, {
         startDate: input.startDate,
         endDate: input.endDate,
         duration: input.duration,
-        leaveTypeCode: String((leaveType as { code?: string }).code ?? ''),
+        halfDaySlot: input.halfDaySlot,
+        leaveTypeCode: leaveCode,
         reason: input.reason,
         handover: input.handover,
         handoverEmployeeId: input.handoverEmployeeId,
@@ -890,6 +1066,12 @@ export function createLeaveApplicationService(supabase: HrDataClient) {
         shift,
         enforceAdvanceBookingWindow: !startUnchanged,
         enforceNoticePeriod: !startUnchanged,
+        sandwich: newPolicy && policy.rules.sandwich,
+        monthlyUsed,
+        vacationAlreadyTaken: alreadyTookVacation,
+        gender: (employee as { gender?: string | null }).gender ?? null,
+        dailyCapReached: capReached,
+        requireHalfDaySlot: newPolicy,
       });
 
       if (!result.valid) {
@@ -973,7 +1155,7 @@ export function createLeaveApplicationService(supabase: HrDataClient) {
           reason: input.reason ?? null,
           handover: handoverPerson?.full_name ?? input.handover ?? null,
           attachment_url: input.attachmentUrl ?? null,
-          status: stillPending ? 'PENDING' : 'APPROVED',
+          status: extendingApproved || stillPending ? 'PENDING' : 'APPROVED',
         })
         .eq('id', id);
       if (updateError) {
@@ -982,21 +1164,31 @@ export function createLeaveApplicationService(supabase: HrDataClient) {
       await persistHandoverEmployeeId(supabase, id, handoverPerson?.id ?? null);
       await persistReviewerComment(supabase, id, null);
       await persistLeaveProjectId(supabase, id, projectStep.project?.id ?? null);
+      await persistHalfDaySlot(supabase, id, input.duration === 'half' ? input.halfDaySlot ?? null : null);
 
       if (sameType && allocation) {
-        await supabase
-          .from('leave_ledger')
-          .update({ quantity: -result.quantity })
-          .eq('reference_id', id)
-          .eq('transaction_type', 'LEAVE_PENDING');
+        if (extendingApproved) {
+          await supabase
+            .from('leave_ledger')
+            .update({ quantity: -result.quantity, transaction_type: 'LEAVE_PENDING' })
+            .eq('reference_id', id)
+            .eq('transaction_type', 'LEAVE_APPROVED');
+        } else {
+          await supabase
+            .from('leave_ledger')
+            .update({ quantity: -result.quantity })
+            .eq('reference_id', id)
+            .eq('transaction_type', 'LEAVE_PENDING');
+        }
         await supabase.rpc('recompute_leave_allocation', { p_allocation_id: allocation.id });
       } else {
+        const oldPeriod = allocationPeriodForType(existing.leaveTypeCode ?? '', existing.startDate.slice(0, 10));
         const { data: oldAlloc } = await supabase
           .from('leave_allocations')
           .select('id')
           .eq('employee_id', actor.employeeId)
           .eq('leave_type_id', existing.leaveTypeId)
-          .eq('period', period)
+          .eq('period', oldPeriod)
           .maybeSingle();
         await supabase.from('leave_ledger').delete().eq('reference_id', id).eq('transaction_type', 'LEAVE_PENDING');
         if (oldAlloc?.id) {
@@ -1016,7 +1208,7 @@ export function createLeaveApplicationService(supabase: HrDataClient) {
         }
       }
 
-      if (stillPending) {
+      if (extendingApproved || stillPending) {
         await resetLeaveApprovals(supabase, id, {
           withHandover: workflow.withHandover,
           withProjectLead: workflow.withProjectLead,
@@ -1148,6 +1340,9 @@ export function createLeaveApplicationService(supabase: HrDataClient) {
           'This leave does not require HR approval.',
           400,
         );
+      }
+      if (action === 'approve') {
+        await assertApprovedDailyCap(supabase, existing);
       }
 
       const { error } = await supabase.rpc('finalise_leave_application', {
@@ -1287,6 +1482,7 @@ export function createLeaveApplicationService(supabase: HrDataClient) {
       const fullyApproved = leadDone && !existing.hasHrManagerStep;
 
       if (fullyApproved) {
+        await assertApprovedDailyCap(supabase, existing);
         await finaliseLeaveApprove(supabase, id, actor.employeeId, 'Approved after handover');
         await syncEmployeeWorkDays(supabase, existing.employeeId, existing.startDate, existing.endDate);
         await notifyStaff(supabase, await loadStaffById(supabase, existing.employeeId), {
@@ -1417,6 +1613,7 @@ export function createLeaveApplicationService(supabase: HrDataClient) {
           handoverAcceptedBy: existing.handoverEmployeeName ?? undefined,
         });
       } else {
+        await assertApprovedDailyCap(supabase, existing);
         await finaliseLeaveApprove(supabase, id, actor.employeeId, 'Approved by project lead');
         await syncEmployeeWorkDays(supabase, existing.employeeId, existing.startDate, existing.endDate);
         await notifyStaff(supabase, await loadStaffById(supabase, existing.employeeId), {

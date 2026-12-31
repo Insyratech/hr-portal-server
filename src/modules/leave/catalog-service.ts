@@ -10,6 +10,8 @@ import { writeAuditLog } from '../audit/write-audit-log';
 import { listActiveStaff, loadStaffById, notifyStaff } from '../notifications/notify-staff';
 import { portalUrl } from '../notifications/mail';
 import { currentPeriod } from './balance';
+import { allocationPeriodForType } from './leave-period';
+import { todayInIst } from '../../shared/ist-format';
 import { parsePolicyRules, serializePolicyRules } from './parse-rules';
 import type { PolicyRules } from './types';
 import { canManagePolicies, canManageTypes } from './support';
@@ -116,12 +118,19 @@ export function createLeaveCatalogService(supabase: HrDataClient) {
     },
 
     async listPolicies() {
-      const { data, error } = await supabase
+      const withEffective = await supabase
+        .from('leave_policies')
+        .select('id, name, leave_type_id, leave_types (name, code), leave_policy_versions (id, version_number, status, published_at, effective_from, leave_policy_rules (rules))')
+        .order('name');
+      if (!withEffective.error) {
+        return (withEffective.data ?? []).map(mapPolicy);
+      }
+      const fallback = await supabase
         .from('leave_policies')
         .select('id, name, leave_type_id, leave_types (name, code), leave_policy_versions (id, version_number, status, published_at, leave_policy_rules (rules))')
         .order('name');
-      if (error) throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load leave policies.', 500);
-      return (data ?? []).map(mapPolicy);
+      if (fallback.error) throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load leave policies.', 500);
+      return (fallback.data ?? []).map(mapPolicy);
     },
 
     async createPolicy(actor: RequestUser, input: { name: string; leaveTypeId: string; rules: PolicyRules }, meta: RequestMeta) {
@@ -197,11 +206,20 @@ export function createLeaveCatalogService(supabase: HrDataClient) {
         .limit(1)
         .maybeSingle();
       if (!draft) throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'No draft version to publish.', 400);
-      const { error } = await supabase
+      const publishedAt = new Date().toISOString();
+      const withEffective = await supabase
         .from('leave_policy_versions')
-        .update({ status: 'published', published_at: new Date().toISOString() })
+        .update({ status: 'published', published_at: publishedAt, effective_from: todayInIst() })
         .eq('id', draft.id);
-      if (error) throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to publish policy version.', 500);
+      if (withEffective.error && /effective_from/i.test(withEffective.error.message ?? '')) {
+        const fallback = await supabase
+          .from('leave_policy_versions')
+          .update({ status: 'published', published_at: publishedAt })
+          .eq('id', draft.id);
+        if (fallback.error) throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to publish policy version.', 500);
+      } else if (withEffective.error) {
+        throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to publish policy version.', 500);
+      }
       await writeAuditLog(supabase, {
         actorId: actor.employeeId,
         action: 'leave_policy.publish',
@@ -389,7 +407,11 @@ export function createLeaveCatalogService(supabase: HrDataClient) {
         throw new AppError(API_ERROR_CODES.FORBIDDEN, 'You cannot manage leave allocations.', 403);
       }
       await assertCanStaffDirectoryTarget(supabase, actor, input.employeeId);
-      const period = input.period ?? currentPeriod();
+      let period = input.period ?? currentPeriod();
+      if (!input.period) {
+        const { data: leaveType } = await supabase.from('leave_types').select('code').eq('id', input.leaveTypeId).maybeSingle();
+        period = allocationPeriodForType(String(leaveType?.code ?? ''), todayInIst());
+      }
       const { data, error } = await supabase
         .from('leave_allocations')
         .insert({
@@ -675,10 +697,20 @@ function mapPolicy(row: Record<string, unknown>) {
       versionNumber: version.version_number as number,
       status: version.status as string,
       publishedAt: (version.published_at as string | null) ?? null,
+      effectiveFrom: version.effective_from ? String(version.effective_from).slice(0, 10) : null,
       rules: parsePolicyRules(raw),
     };
   });
-  const published = [...versions].filter((item) => item.status === 'published').sort((a, b) => b.versionNumber - a.versionNumber)[0] ?? null;
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const published =
+    [...versions]
+      .filter((item) => item.status === 'published' && (item.effectiveFrom ?? '2026-01-01') <= today)
+      .sort((a, b) => {
+        const aFrom = a.effectiveFrom ?? '2026-01-01';
+        const bFrom = b.effectiveFrom ?? '2026-01-01';
+        if (aFrom !== bFrom) return aFrom < bFrom ? 1 : -1;
+        return b.versionNumber - a.versionNumber;
+      })[0] ?? null;
   const typeRow = Array.isArray(type) ? type[0] : type;
   return {
     id: row.id as string,

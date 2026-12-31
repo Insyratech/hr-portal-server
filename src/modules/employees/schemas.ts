@@ -40,6 +40,9 @@ export const employeeBody = Type.Object({
     Type.Literal('contract'),
     Type.Literal('intern'),
   ]),
+  gender: Type.Optional(
+    Type.Union([Type.Literal('female'), Type.Literal('male'), Type.Literal('other'), Type.Null()]),
+  ),
   managerId: Type.Optional(Type.String({ minLength: 1 })),
   status: Type.Optional(Type.Union([Type.Literal('active'), Type.Literal('inactive')])),
   roleId: Type.Optional(Type.String({ minLength: 1 })),
@@ -78,6 +81,9 @@ export const employeePatchBody = Type.Object({
       Type.Literal('contract'),
       Type.Literal('intern'),
     ]),
+  ),
+  gender: Type.Optional(
+    Type.Union([Type.Literal('female'), Type.Literal('male'), Type.Literal('other'), Type.Null()]),
   ),
   managerId: Type.Optional(Type.Union([Type.String(), Type.Null()])),
   status: Type.Optional(Type.Union([Type.Literal('active'), Type.Literal('inactive')])),

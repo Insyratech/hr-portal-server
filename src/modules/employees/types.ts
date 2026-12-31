@@ -18,6 +18,7 @@ export type EmployeeRecord = {
   companyId: string | null;
   joiningDate: string;
   employmentType: EmploymentType;
+  gender?: 'female' | 'male' | 'other' | null;
   managerId: string | null;
   status: EmployeeStatus;
   deletedAt: string | null;
@@ -88,6 +89,7 @@ export type CreateEmployeeInput = {
   companyId?: string;
   joiningDate: string;
   employmentType: EmploymentType;
+  gender?: 'female' | 'male' | 'other' | null;
   managerId?: string;
   status?: EmployeeStatus;
   roleId?: string;
@@ -114,6 +116,7 @@ export type UpdateEmployeeInput = {
   companyId?: string | null;
   joiningDate?: string;
   employmentType?: EmploymentType;
+  gender?: 'female' | 'male' | 'other' | null;
   managerId?: string | null;
   status?: EmployeeStatus;
 };

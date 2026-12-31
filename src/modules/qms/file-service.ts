@@ -24,6 +24,7 @@ export type QmsFile = {
   documentCount: number;
   lastDocumentAt: string | null;
   createdAt: string;
+  fileKey: string | null;
 };
 
 export type QmsFileDocument = {
@@ -34,6 +35,8 @@ export type QmsFileDocument = {
   controlStatus: string;
   createdAt: string;
   registeredDocumentId: string | null;
+  registeredVersionId: string | null;
+  issueId: string | null;
 };
 
 type FileRow = {
@@ -47,6 +50,7 @@ type FileRow = {
   document_count: number;
   last_document_at: string | null;
   created_at: string;
+  file_key: string | null;
 };
 
 type DocumentRow = {
@@ -56,11 +60,14 @@ type DocumentRow = {
   control_status: string;
   created_at: string;
   registered_document_id: string | null;
+  registered_version_id: string | null;
+  issue_id: string | null;
 };
 
 const FILE_SELECT = `
   select f.id, f.department_id, d.name as department_name, f.file_number, f.file_name,
-         f.file_type, f.financial_year, f.document_count, f.last_document_at, f.created_at
+         f.file_type, f.financial_year, f.document_count, f.last_document_at, f.created_at,
+         f.file_key
     from public.qms_files f
     join public.qms_departments d on d.id = f.department_id`;
 
@@ -76,6 +83,7 @@ function mapFile(row: FileRow): QmsFile {
     documentCount: Number(row.document_count),
     lastDocumentAt: row.last_document_at,
     createdAt: row.created_at,
+    fileKey: row.file_key,
   };
 }
 
@@ -187,7 +195,9 @@ export function createQmsFileService(supabase: HrDataClient, env: Env) {
                   coalesce(i.document_type, upper(t.code)) as document_type,
                   coalesce(i.control_status, d.lifecycle_status) as control_status,
                   coalesce(i.downloaded_at, d.created_at) as created_at,
-                  d.id as registered_document_id
+                  d.id as registered_document_id,
+                  d.current_version_id as registered_version_id,
+                  i.id as issue_id
              from (select * from public.qms_form_issues where qms_file_id = $1) i
              full outer join (select * from public.qms_documents where qms_file_id = $1) d
                on upper(d.document_code) = upper(i.document_id)
@@ -196,13 +206,15 @@ export function createQmsFileService(supabase: HrDataClient, env: Env) {
           [id],
         );
         return result.rows.map((row) => ({
-          id: row.document_id,
+          id: row.issue_id ?? row.registered_document_id ?? row.document_id,
           documentId: row.document_id,
           documentTitle: row.document_title,
           documentType: row.document_type,
           controlStatus: row.control_status,
           createdAt: row.created_at,
           registeredDocumentId: row.registered_document_id,
+          registeredVersionId: row.registered_version_id,
+          issueId: row.issue_id,
         }));
       });
     },

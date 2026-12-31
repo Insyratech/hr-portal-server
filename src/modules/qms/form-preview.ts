@@ -1,0 +1,375 @@
+import type { HrDataClient } from '../../db/hr-client';
+import { API_ERROR_CODES } from '../../shared/constants/error-codes';
+import { AppError } from '../../shared/errors/app-error';
+import { BMR_CODE, type BmrInitialData, type BmrQcData } from './bmr';
+import { renderBmrPdf } from './bmr-pdf';
+import {
+  FACILITY_DAILY_CODE,
+  isFacilityRoster,
+  rosterColumnsFor,
+  type FacilityRosterPayload,
+} from './facility-rosters';
+import { renderFormPdf, type IssuedFormIdentity } from './form-pdf';
+import {
+  IT_WEEKLY_AUDIT_AREAS,
+  type DailyAuditPayload,
+  type QmsFormPayload,
+  type QmsFormTemplate,
+  type WeeklyAuditPayload,
+} from './form-templates';
+import {
+  isMemorandum,
+  loadMemorandumLogo,
+  memorandumCompanyKey,
+  type MemorandumPayload,
+} from './memorandum';
+import { renderMemorandumPdf } from './memorandum-pdf';
+
+export type PreviewPdf = {
+  pdf: Buffer;
+  fileName: string;
+  documentId: string;
+  fileNumber: string;
+  documentTitle: string;
+};
+
+const EMPTY_PERSON = { name: '', employeeNumber: '', role: '', date: '' };
+
+function emptyDailyPayload(): DailyAuditPayload {
+  return {
+    kind: 'daily',
+    dateFrom: '',
+    dateTo: '',
+    auditorName: '',
+    rows: Array.from({ length: 7 }, () => ({
+      auditDate: '',
+      supabaseLogs: '',
+      renderLogs: '',
+      vercelLogs: '',
+      checkedBy: '',
+      verifiedBy: '',
+    })),
+  };
+}
+
+function emptyWeeklyPayload(): WeeklyAuditPayload {
+  return {
+    kind: 'weekly',
+    auditDate: '',
+    weekLabel: '',
+    preparedByName: '',
+    preparedByDesignation: '',
+    checkpoints: IT_WEEKLY_AUDIT_AREAS.map((area) => ({
+      area,
+      status: '' as WeeklyAuditPayload['checkpoints'][number]['status'],
+      actionTaken: '',
+    })),
+  };
+}
+
+function emptyFacilityPayload(code: string): FacilityRosterPayload {
+  const columns = rosterColumnsFor(code);
+  const rowCount = code === FACILITY_DAILY_CODE ? 6 : 4;
+  return {
+    kind: 'facility-roster',
+    schedule: code === FACILITY_DAILY_CODE ? 'daily' : 'weekly',
+    dateFrom: '',
+    dateTo: '',
+    auditorName: '',
+    rows: Array.from({ length: rowCount }, () => ({
+      auditDate: '',
+      values: Object.fromEntries(columns.map((column) => [column.key, ''])),
+    })),
+  };
+}
+
+function emptyMemorandumPayload(code: string): MemorandumPayload {
+  return {
+    kind: 'memorandum',
+    companyKey: memorandumCompanyKey(code),
+    memoDate: '',
+    employeeName: '',
+    employeeId: '',
+    designation: '',
+    department: '',
+    concernDate: '',
+    subject: '',
+    introduction: '',
+    nonComplianceDetails: '',
+    correctiveAction: '',
+    disciplinaryAction: '',
+  };
+}
+
+function emptyBmrInitial(): BmrInitialData {
+  return {
+    reagentName: '',
+    documentReference: '',
+    batchId: '',
+    preparationDate: '',
+    startTime: '',
+    materials: [
+      { material: '', reagent: '', lotNumber: '', manufacturer: '', expiryDate: '' },
+    ],
+    calculations: [
+      {
+        calculation: '',
+        reagent: '',
+        theoreticalAmount: '',
+        actualAmount: '',
+        units: '',
+      },
+    ],
+  };
+}
+
+function emptyBmrQc(): BmrQcData {
+  return {
+    endTime: '',
+    measurementTemperature: '',
+    appearance: '' as BmrQcData['appearance'],
+    sterilized: '' as BmrQcData['sterilized'],
+    autoclaveId: '',
+    postAutoclavePh: '',
+    preparedVolume: '',
+    storage: '',
+    labelApplied: '' as BmrQcData['labelApplied'],
+    labelVerifiedBy: '',
+    operator: EMPTY_PERSON,
+    secondPerson: EMPTY_PERSON,
+    reviewer: EMPTY_PERSON,
+    deviation: '' as BmrQcData['deviation'],
+    ncrNumber: '',
+  };
+}
+
+export function blankFormPayload(template: QmsFormTemplate): QmsFormPayload | null {
+  if (template.code === 'IT_DAILY_AUDIT_ROSTER') return emptyDailyPayload();
+  if (template.code === 'IT_WEEKLY_AUDIT_REPORT') return emptyWeeklyPayload();
+  if (isFacilityRoster(template.code)) return emptyFacilityPayload(template.code);
+  if (isMemorandum(template.code)) return emptyMemorandumPayload(template.code);
+  return null;
+}
+
+export async function renderFormTemplatePreview(
+  supabase: HrDataClient,
+  template: QmsFormTemplate,
+  identity: IssuedFormIdentity,
+): Promise<Buffer> {
+  if (template.code === BMR_CODE) {
+    return renderBmrPdf(template, {
+      documentId: identity.documentId,
+      fileNumber: identity.fileNumber,
+      version: template.version,
+      completedAt: '',
+      preparedByName: '',
+      preparedByDesignation: '',
+      initial: emptyBmrInitial(),
+      qc: emptyBmrQc(),
+    });
+  }
+
+  const payload = blankFormPayload(template);
+  if (!payload) {
+    throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'This form template is not available.', 400);
+  }
+  if (payload.kind === 'memorandum') {
+    const logo = await loadMemorandumLogo(supabase, payload.companyKey);
+    return renderMemorandumPdf(identity, payload, logo);
+  }
+  return renderFormPdf(template, identity, payload);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function asString(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+export function restoreIssuedFormPayload(
+  template: QmsFormTemplate,
+  raw: unknown,
+): {
+  payload: QmsFormPayload;
+  referenceDocument?: IssuedFormIdentity['referenceDocument'];
+  manualReference?: string;
+} {
+  if (!isRecord(raw) || typeof raw.kind !== 'string') {
+    throw new AppError(
+      API_ERROR_CODES.CONFLICT,
+      'This issued copy cannot be previewed because the saved form data is missing.',
+      409,
+    );
+  }
+
+  const referenceDocument = isRecord(raw.referenceDocument)
+    ? {
+        documentId: asString(raw.referenceDocument.documentId),
+        revisionNumber:
+          typeof raw.referenceDocument.revisionNumber === 'number'
+            ? raw.referenceDocument.revisionNumber
+            : null,
+      }
+    : undefined;
+  const manualReference =
+    typeof raw.manualReference === 'string' ? raw.manualReference : undefined;
+  const extras = {
+    ...(referenceDocument?.documentId ? { referenceDocument } : {}),
+    ...(manualReference !== undefined ? { manualReference } : {}),
+  };
+
+  if (raw.kind === 'daily' && template.code === 'IT_DAILY_AUDIT_ROSTER') {
+    return {
+      payload: {
+        kind: 'daily',
+        dateFrom: asString(raw.dateFrom),
+        dateTo: asString(raw.dateTo),
+        auditorName: asString(raw.auditorName),
+        rows: Array.isArray(raw.rows)
+          ? raw.rows.filter(isRecord).map((row) => ({
+              auditDate: asString(row.auditDate),
+              supabaseLogs: asString(row.supabaseLogs),
+              renderLogs: asString(row.renderLogs),
+              vercelLogs: asString(row.vercelLogs),
+              checkedBy: asString(row.checkedBy),
+              verifiedBy: asString(row.verifiedBy),
+            }))
+          : emptyDailyPayload().rows,
+      },
+      ...extras,
+    };
+  }
+
+  if (raw.kind === 'weekly' && template.code === 'IT_WEEKLY_AUDIT_REPORT') {
+    const checkpoints = Array.isArray(raw.checkpoints)
+      ? raw.checkpoints.filter(isRecord).map((checkpoint, index) => ({
+          area: asString(checkpoint.area) || IT_WEEKLY_AUDIT_AREAS[index] || '',
+          status: (asString(checkpoint.status) || '') as WeeklyAuditPayload['checkpoints'][number]['status'],
+          actionTaken: asString(checkpoint.actionTaken),
+        }))
+      : emptyWeeklyPayload().checkpoints;
+    return {
+      payload: {
+        kind: 'weekly',
+        auditDate: asString(raw.auditDate),
+        weekLabel: asString(raw.weekLabel),
+        preparedByName: asString(raw.preparedByName),
+        preparedByDesignation: asString(raw.preparedByDesignation),
+        checkpoints,
+      },
+      ...extras,
+    };
+  }
+
+  if (raw.kind === 'facility-roster' && isFacilityRoster(template.code)) {
+    return {
+      payload: {
+        kind: 'facility-roster',
+        schedule: raw.schedule === 'daily' ? 'daily' : 'weekly',
+        dateFrom: asString(raw.dateFrom),
+        dateTo: asString(raw.dateTo),
+        auditorName: asString(raw.auditorName),
+        rows: Array.isArray(raw.rows)
+          ? raw.rows.filter(isRecord).map((row) => ({
+              auditDate: asString(row.auditDate),
+              values: isRecord(row.values)
+                ? Object.fromEntries(
+                    Object.entries(row.values).map(([key, value]) => [key, asString(value)]),
+                  )
+                : {},
+            }))
+          : [],
+      },
+      ...extras,
+    };
+  }
+
+  if (raw.kind === 'memorandum' && isMemorandum(template.code)) {
+    return {
+      payload: {
+        kind: 'memorandum',
+        companyKey: memorandumCompanyKey(template.code),
+        memoDate: asString(raw.memoDate),
+        employeeName: asString(raw.employeeName),
+        employeeId: asString(raw.employeeId),
+        designation: asString(raw.designation),
+        department: asString(raw.department),
+        concernDate: asString(raw.concernDate),
+        subject: asString(raw.subject),
+        introduction: asString(raw.introduction),
+        nonComplianceDetails: asString(raw.nonComplianceDetails),
+        correctiveAction: asString(raw.correctiveAction),
+        disciplinaryAction:
+          raw.disciplinaryAction === 'WITH_LOP' || raw.disciplinaryAction === 'WITHOUT_LOP'
+            ? raw.disciplinaryAction
+            : '',
+      },
+      ...extras,
+    };
+  }
+
+  throw new AppError(
+    API_ERROR_CODES.CONFLICT,
+    'This issued copy cannot be previewed because the saved form data is incomplete.',
+    409,
+  );
+}
+
+export function restoreBmrPayload(raw: unknown): { initial: BmrInitialData; qc: BmrQcData } {
+  if (!isRecord(raw) || raw.kind !== 'bmr' || !isRecord(raw.initial) || !isRecord(raw.qc)) {
+    throw new AppError(
+      API_ERROR_CODES.CONFLICT,
+      'This BMR copy cannot be previewed because the saved record is missing.',
+      409,
+    );
+  }
+  return {
+    initial: raw.initial as BmrInitialData,
+    qc: raw.qc as BmrQcData,
+  };
+}
+
+export async function renderIssuedFormPdf(
+  supabase: HrDataClient,
+  template: QmsFormTemplate,
+  identity: IssuedFormIdentity,
+  rawPayload: unknown,
+  meta: {
+    version: string;
+    completedAt: string;
+    preparedByName: string;
+    preparedByDesignation: string;
+  },
+): Promise<Buffer> {
+  if (template.code === BMR_CODE) {
+    const stored = restoreBmrPayload(rawPayload);
+    return renderBmrPdf(template, {
+      documentId: identity.documentId,
+      fileNumber: identity.fileNumber,
+      version: meta.version,
+      completedAt: meta.completedAt,
+      preparedByName: meta.preparedByName,
+      preparedByDesignation: meta.preparedByDesignation,
+      initial: stored.initial,
+      qc: stored.qc,
+    });
+  }
+
+  const restored = restoreIssuedFormPayload(template, rawPayload);
+  const issuedIdentity: IssuedFormIdentity = {
+    ...identity,
+    ...(restored.referenceDocument ? { referenceDocument: restored.referenceDocument } : {}),
+    ...(restored.manualReference !== undefined ? { manualReference: restored.manualReference } : {}),
+  };
+  if (restored.payload.kind === 'memorandum') {
+    const logo = await loadMemorandumLogo(supabase, restored.payload.companyKey);
+    return renderMemorandumPdf(issuedIdentity, restored.payload, logo);
+  }
+  return renderFormPdf(template, issuedIdentity, restored.payload);
+}
+
+export function previewFileName(documentId: string, fallback: string): string {
+  return `${(documentId || fallback).replaceAll('/', '-')}.pdf`;
+}

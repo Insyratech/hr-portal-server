@@ -6,6 +6,7 @@ import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
 import { portalUrl, sendPortalMail } from '../notifications/mail';
+import { todayInIst } from '../../shared/ist-format';
 import { ledgerAvailable, currentPeriod } from './balance';
 import { parsePolicyRules } from './parse-rules';
 import type { PolicyRules } from './types';
@@ -17,6 +18,9 @@ export function mapRpcError(error: { message?: string } | null): never {
   }
   if (message.includes('INSUFFICIENT_LEAVE_BALANCE')) {
     throw new AppError(API_ERROR_CODES.INSUFFICIENT_LEAVE_BALANCE, 'Insufficient leave balance.', 400);
+  }
+  if (message.includes('ALLOCATION_MISSING')) {
+    throw new AppError(API_ERROR_CODES.NOT_ELIGIBLE, 'This leave type is not allocated to you.', 403);
   }
   if (message.includes('NOT_FOUND')) {
     throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Leave application not found.', 404);
@@ -166,6 +170,7 @@ export async function loadHolidayDates(supabase: HrDataClient): Promise<string[]
 export async function loadActivePolicy(
   supabase: HrDataClient,
   leaveTypeId: string,
+  asOfDate?: string,
 ): Promise<{ policyId: string; versionId: string; rules: PolicyRules }> {
   const { data: policy, error: policyError } = await supabase
     .from('leave_policies')
@@ -176,16 +181,44 @@ export async function loadActivePolicy(
     throw new AppError(API_ERROR_CODES.NOT_FOUND, 'No leave policy is configured for this type.', 404);
   }
 
-  const { data: version, error: versionError } = await supabase
+  const asOf = (asOfDate ?? todayInIst()).slice(0, 10);
+  const withEffective = await supabase
     .from('leave_policy_versions')
-    .select('id, leave_policy_rules ( rules )')
+    .select('id, version_number, effective_from, leave_policy_rules ( rules )')
     .eq('policy_id', policy.id)
     .eq('status', 'published')
-    .order('version_number', { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .order('version_number', { ascending: false });
 
-  if (versionError || !version) {
+  let versions = withEffective.data;
+  if (withEffective.error && /effective_from/i.test(withEffective.error.message ?? '')) {
+    const fallback = await supabase
+      .from('leave_policy_versions')
+      .select('id, version_number, leave_policy_rules ( rules )')
+      .eq('policy_id', policy.id)
+      .eq('status', 'published')
+      .order('version_number', { ascending: false });
+    if (fallback.error) {
+      throw new AppError(API_ERROR_CODES.NOT_FOUND, 'No published policy version exists for this type.', 404);
+    }
+    versions = fallback.data;
+  } else if (withEffective.error) {
+    throw new AppError(API_ERROR_CODES.NOT_FOUND, 'No published policy version exists for this type.', 404);
+  }
+
+  const version = [...(versions ?? [])]
+    .filter((row) => {
+      const effectiveFrom =
+        'effective_from' in row && row.effective_from ? String(row.effective_from).slice(0, 10) : '2026-01-01';
+      return effectiveFrom <= asOf;
+    })
+    .sort((a, b) => {
+      const aFrom = 'effective_from' in a && a.effective_from ? String(a.effective_from).slice(0, 10) : '2026-01-01';
+      const bFrom = 'effective_from' in b && b.effective_from ? String(b.effective_from).slice(0, 10) : '2026-01-01';
+      if (aFrom !== bFrom) return aFrom < bFrom ? 1 : -1;
+      return Number(b.version_number) - Number(a.version_number);
+    })[0];
+
+  if (!version) {
     throw new AppError(API_ERROR_CODES.NOT_FOUND, 'No published policy version exists for this type.', 404);
   }
 

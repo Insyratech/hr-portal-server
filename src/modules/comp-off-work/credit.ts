@@ -33,7 +33,7 @@ export async function loadCompLeaveType(supabase: HrDataClient): Promise<CompLea
 export async function loadCompEarnCap(supabase: HrDataClient): Promise<number> {
   const type = await loadCompLeaveType(supabase);
   try {
-    const policy = await loadActivePolicy(supabase, type.id);
+    const policy = await loadActivePolicy(supabase, type.id, undefined);
     return Math.max(0, Number(policy.rules.annualAllocation) || 0);
   } catch {
     return 0;

@@ -33,21 +33,25 @@ const BOTTOM = 841.89 - 58;
 class LayoutOverflow extends Error {}
 
 function indiaDate(value: string): string {
+  const date = new Date(value);
+  if (!value || Number.isNaN(date.getTime())) return '';
   return new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Kolkata',
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
-  }).format(new Date(value));
+  }).format(date);
 }
 
 function preparationDate(value: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return '';
   const date = new Date(`${value}T00:00:00.000Z`);
   const month = date.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' });
   return `${value.slice(8, 10)}-${month}-${value.slice(0, 4)}`;
 }
 
 function displayTime(value: string): string {
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return '';
   const [hour, minute] = value.split(':').map(Number) as [number, number];
   return `${String(hour % 12 || 12).padStart(2, '0')}:${String(minute).padStart(2, '0')} ${hour >= 12 ? 'PM' : 'AM'}`;
 }
@@ -271,7 +275,10 @@ function render(template: QmsFormTemplate, data: BmrPdfData, size: number): jsPD
     [1.45, 4.55],
     [
       section('QC RESULTS'),
-      [label('Measurement Temperature'), value(`${qc.measurementTemperature} °C`)],
+      [
+        label('Measurement Temperature'),
+        value(qc.measurementTemperature ? `${qc.measurementTemperature} °C` : ''),
+      ],
       [
         label('Appearance'),
         {
@@ -288,9 +295,16 @@ function render(template: QmsFormTemplate, data: BmrPdfData, size: number): jsPD
       [label('Autoclave ID'), value(qc.autoclaveId || 'N/A')],
       [
         label('Post-Autoclave pH'),
-        value(`${qc.postAutoclavePh} (Specification: 8.0 ± 0.05 at 25°C)`),
+        value(
+          qc.postAutoclavePh
+            ? `${qc.postAutoclavePh} (Specification: 8.0 ± 0.05 at 25°C)`
+            : '',
+        ),
       ],
-      [label('Prepared Volume'), value(`${qc.preparedVolume} mL (Specification: 1000 mL ± 2 mL)`)],
+      [
+        label('Prepared Volume'),
+        value(qc.preparedVolume ? `${qc.preparedVolume} mL (Specification: 1000 mL ± 2 mL)` : ''),
+      ],
       [label('Storage'), value(qc.storage)],
       [label('Label Applied'), { checks: yesNo(qc.labelApplied) }],
       [label('Label Verified By'), value(qc.labelVerifiedBy || 'N/A')],

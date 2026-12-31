@@ -1,6 +1,8 @@
 import type { WeekPattern } from './day-count';
 
 export type NoticeUnit = 'hours' | 'days';
+export type AllocationCadence = 'annual' | 'quarterly' | 'monthly';
+export type HalfDaySlot = 'first' | 'second';
 
 export type PolicyRules = {
   noticePeriod: { value: number; unit: NoticeUnit };
@@ -19,6 +21,16 @@ export type PolicyRules = {
   employmentTypes: string[] | null;
   departmentIds: string[] | null;
   designationIds: string[] | null;
+  sandwich: boolean;
+  maxPeoplePerDay: number | null;
+  allocationCadence: AllocationCadence;
+  quarterlyAmounts: number[] | null;
+  monthlyAllocation: number | null;
+  maxDaysPerMonth: number | null;
+  attachmentAfterDays: number | null;
+  oneBlockPerYear: boolean;
+  lapseUnused: boolean;
+  eligibleGender: string | null;
 };
 
 export type LeaveTypeFlags = {
@@ -49,6 +61,7 @@ export type ApplicationInput = {
   startDate: string;
   endDate: string;
   duration: LeaveDuration;
+  halfDaySlot?: HalfDaySlot | null;
   /** Leave type code (SL, CL, …). Half-day SL skips the pre-shift notice rule. */
   leaveTypeCode?: string;
   reason?: string;
@@ -63,6 +76,13 @@ export type ApplicationInput = {
   employeeStatus: 'active' | 'inactive';
   available: number;
   overlapping: boolean;
+  sandwich?: boolean;
+  monthlyUsed?: number;
+  vacationAlreadyTaken?: boolean;
+  gender?: string | null;
+  dailyCapReached?: boolean;
+  /** 2027 policy: half-day leave must name the first or second half of the shift. */
+  requireHalfDaySlot?: boolean;
   workingDays: string[];
   holidayDates: string[];
   weekPatternForDate?: (isoDate: string) => WeekPattern | null;

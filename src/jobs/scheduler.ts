@@ -10,6 +10,8 @@ import {
   runWorkEveningReminders,
 } from '../modules/work/work-jobs';
 import { runLeaveApprovalReminders } from './leave-approval-reminders';
+import { runLeaveCalendarJobs } from './leave-jobs';
+import { todayInIst } from '../shared/ist-format';
 
 /**
  * How often the in-process runner ticks. Every job self-gates on the IST hour and claims each
@@ -75,6 +77,14 @@ export function startWorkJobScheduler(app: FastifyInstance, env: Env): void {
     } catch (error) {
       // A scheduler tick must never take the API down.
       app.log.error({ err: error }, 'Work reminder jobs failed');
+    }
+    try {
+      const today = todayInIst();
+      if (today >= '2027-01-01') {
+        await runLeaveCalendarJobs(supabase, today);
+      }
+    } catch (error) {
+      app.log.error({ err: error }, 'Leave calendar jobs failed');
     }
     try {
       const leave = await runLeaveApprovalReminders(supabase);

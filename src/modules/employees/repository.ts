@@ -17,6 +17,7 @@ type EmployeeRow = {
   company_id: string | null;
   joining_date: string;
   employment_type: EmployeeRecord['employmentType'];
+  gender?: string | null;
   manager_id: string | null;
   status: EmployeeStatus;
   deleted_at: string | null;
@@ -76,6 +77,7 @@ function mapEmployee(row: EmployeeRow): EmployeeRecord {
     companyId: row.company_id,
     joiningDate: row.joining_date,
     employmentType: row.employment_type,
+    gender: row.gender === 'female' || row.gender === 'male' || row.gender === 'other' ? row.gender : null,
     managerId: row.manager_id,
     status: row.status,
     deletedAt: row.deleted_at ?? null,
@@ -90,6 +92,16 @@ function mapEmployee(row: EmployeeRow): EmployeeRecord {
 
 const EMPLOYEE_SELECT = `
   id, user_id, employee_code, full_name, email, phone, notification_email, date_of_birth,
+  department_id, designation_id, company_id, joining_date, employment_type, gender, manager_id, status,
+  deleted_at, created_at, updated_at,
+  departments (name),
+  designations (name),
+  companies (name),
+  employee_roles (roles (code))
+`;
+
+const EMPLOYEE_SELECT_WITHOUT_GENDER = `
+  id, user_id, employee_code, full_name, email, phone, notification_email, date_of_birth,
   department_id, designation_id, company_id, joining_date, employment_type, manager_id, status,
   deleted_at, created_at, updated_at,
   departments (name),
@@ -97,6 +109,10 @@ const EMPLOYEE_SELECT = `
   companies (name),
   employee_roles (roles (code))
 `;
+
+function missingGenderColumn(message: string | undefined): boolean {
+  return Boolean(message && /gender/i.test(message));
+}
 
 export function createEmployeeRepository(supabase: HrDataClient) {
   return {
@@ -112,7 +128,20 @@ export function createEmployeeRepository(supabase: HrDataClient) {
         request = request.or(`full_name.ilike.${value},employee_code.ilike.${value},email.ilike.${value}`);
       }
 
-      const { data, error } = await request;
+      const first = await request;
+      let data = first.data;
+      let error = first.error;
+      if (error && missingGenderColumn(error.message)) {
+        let fallback = supabase.from('employees').select(EMPLOYEE_SELECT_WITHOUT_GENDER).is('deleted_at', null).order('full_name');
+        if (filters.status) fallback = fallback.eq('status', filters.status);
+        if (filters.query) {
+          const value = `%${filters.query}%`;
+          fallback = fallback.or(`full_name.ilike.${value},employee_code.ilike.${value},email.ilike.${value}`);
+        }
+        const retried = await fallback;
+        data = retried.data;
+        error = retried.error;
+      }
       if (error) {
         throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to list employees.', 500);
       }
@@ -121,47 +150,65 @@ export function createEmployeeRepository(supabase: HrDataClient) {
     },
 
     async findById(id: string): Promise<EmployeeRecord | null> {
-      const { data, error } = await supabase
-        .from('employees')
-        .select(EMPLOYEE_SELECT)
-        .eq('id', id)
-        .maybeSingle();
+      const first = await supabase.from('employees').select(EMPLOYEE_SELECT).eq('id', id).maybeSingle();
+      const loaded =
+        first.error && missingGenderColumn(first.error.message)
+          ? await supabase.from('employees').select(EMPLOYEE_SELECT_WITHOUT_GENDER).eq('id', id).maybeSingle()
+          : first;
 
-      if (error) {
+      if (loaded.error) {
         throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load employee.', 500);
       }
 
-      return data ? mapEmployee(data as EmployeeRow) : null;
+      return loaded.data ? mapEmployee(loaded.data as EmployeeRow) : null;
     },
 
     async findByEmail(email: string): Promise<EmployeeRecord | null> {
-      const { data, error } = await supabase
+      const first = await supabase
         .from('employees')
         .select(EMPLOYEE_SELECT)
         .eq('email', email)
         .is('deleted_at', null)
         .maybeSingle();
+      const loaded =
+        first.error && missingGenderColumn(first.error.message)
+          ? await supabase
+              .from('employees')
+              .select(EMPLOYEE_SELECT_WITHOUT_GENDER)
+              .eq('email', email)
+              .is('deleted_at', null)
+              .maybeSingle()
+          : first;
 
-      if (error) {
+      if (loaded.error) {
         throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load employee.', 500);
       }
 
-      return data ? mapEmployee(data as EmployeeRow) : null;
+      return loaded.data ? mapEmployee(loaded.data as EmployeeRow) : null;
     },
 
     async findByCode(employeeCode: string): Promise<EmployeeRecord | null> {
-      const { data, error } = await supabase
+      const first = await supabase
         .from('employees')
         .select(EMPLOYEE_SELECT)
         .eq('employee_code', employeeCode)
         .is('deleted_at', null)
         .maybeSingle();
+      const loaded =
+        first.error && missingGenderColumn(first.error.message)
+          ? await supabase
+              .from('employees')
+              .select(EMPLOYEE_SELECT_WITHOUT_GENDER)
+              .eq('employee_code', employeeCode)
+              .is('deleted_at', null)
+              .maybeSingle()
+          : first;
 
-      if (error) {
+      if (loaded.error) {
         throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load employee.', 500);
       }
 
-      return data ? mapEmployee(data as EmployeeRow) : null;
+      return loaded.data ? mapEmployee(loaded.data as EmployeeRow) : null;
     },
 
     async insert(row: {
@@ -176,28 +223,50 @@ export function createEmployeeRepository(supabase: HrDataClient) {
       companyId: string | null;
       joiningDate: string;
       employmentType: string;
+      gender?: string | null;
       managerId: string | null;
       status: EmployeeStatus;
     }): Promise<string> {
-      const { data, error } = await supabase
-        .from('employees')
-        .insert({
-          user_id: row.userId,
-          employee_code: row.employeeCode,
-          full_name: row.fullName,
-          email: row.email,
-          phone: row.phone,
-          date_of_birth: row.dateOfBirth,
-          department_id: row.departmentId,
-          designation_id: row.designationId,
-          company_id: row.companyId,
-          joining_date: row.joiningDate,
-          employment_type: row.employmentType,
-          manager_id: row.managerId,
-          status: row.status,
-        })
-        .select('id')
-        .single();
+      const payload = {
+        user_id: row.userId,
+        employee_code: row.employeeCode,
+        full_name: row.fullName,
+        email: row.email,
+        phone: row.phone,
+        date_of_birth: row.dateOfBirth,
+        department_id: row.departmentId,
+        designation_id: row.designationId,
+        company_id: row.companyId,
+        joining_date: row.joiningDate,
+        employment_type: row.employmentType,
+        gender: row.gender ?? null,
+        manager_id: row.managerId,
+        status: row.status,
+      };
+      const first = await supabase.from('employees').insert(payload).select('id').single();
+      const inserted =
+        first.error && missingGenderColumn(first.error.message)
+          ? await supabase
+              .from('employees')
+              .insert({
+                user_id: payload.user_id,
+                employee_code: payload.employee_code,
+                full_name: payload.full_name,
+                email: payload.email,
+                phone: payload.phone,
+                date_of_birth: payload.date_of_birth,
+                department_id: payload.department_id,
+                designation_id: payload.designation_id,
+                company_id: payload.company_id,
+                joining_date: payload.joining_date,
+                employment_type: payload.employment_type,
+                manager_id: payload.manager_id,
+                status: payload.status,
+              })
+              .select('id')
+              .single()
+          : first;
+      const { data, error } = inserted;
 
       if (error || !data) {
         throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, error?.message ?? 'Failed to create employee.', 500);
@@ -210,7 +279,13 @@ export function createEmployeeRepository(supabase: HrDataClient) {
       id: string,
       patch: Record<string, unknown>,
     ): Promise<void> {
-      const { error } = await supabase.from('employees').update(patch).eq('id', id);
+      const first = await supabase.from('employees').update(patch).eq('id', id);
+      let error = first.error;
+      if (error && missingGenderColumn(error.message) && 'gender' in patch) {
+        const { gender: _gender, ...withoutGender } = patch;
+        const retried = await supabase.from('employees').update(withoutGender).eq('id', id);
+        error = retried.error;
+      }
       if (error) {
         if (error.code === '22P02' || error.code === '23503') {
           throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'One of the saved fields is not valid.', 400);

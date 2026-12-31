@@ -16,6 +16,7 @@ const applicationBody = Type.Object({
   startDate: Type.String({ minLength: 10 }),
   endDate: Type.String({ minLength: 10 }),
   duration: Type.Union([Type.Literal('full'), Type.Literal('half')]),
+  halfDaySlot: Type.Optional(Type.Union([Type.Literal('first'), Type.Literal('second')])),
   reason: Type.Optional(Type.String()),
   handover: Type.Optional(Type.String()),
   handoverEmployeeId: Type.Optional(Type.String()),
@@ -59,6 +60,7 @@ export async function registerLeaveRoutes(app: FastifyInstance): Promise<void> {
         startDate: string;
         endDate: string;
         duration: LeaveDuration;
+        halfDaySlot?: 'first' | 'second';
         reason?: string;
         handover?: string;
         handoverEmployeeId?: string;
@@ -81,6 +83,7 @@ export async function registerLeaveRoutes(app: FastifyInstance): Promise<void> {
         startDate: string;
         endDate: string;
         duration: LeaveDuration;
+        halfDaySlot?: 'first' | 'second';
         reason?: string;
         handover?: string;
         handoverEmployeeId?: string;

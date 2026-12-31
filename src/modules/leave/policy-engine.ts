@@ -47,7 +47,7 @@ export function validateApplication(
   const requiresApproval = requiresPlApproval || requiresHrApproval;
   const requiresHandover = flags.requiresHandover || rules.requiresHandover;
   const requiresAttachment = flags.requiresAttachment || rules.requiresAttachment;
-  const allowHalfDay = flags.allowHalfDay && rules.allowHalfDay;
+  const allowHalfDay = input.requireHalfDaySlot ? rules.allowHalfDay : flags.allowHalfDay && rules.allowHalfDay;
 
   if (!flags.active) {
     add(violations, API_ERROR_CODES.VALIDATION_ERROR, 'This leave type is not active.');
@@ -71,6 +71,15 @@ export function validateApplication(
     add(violations, API_ERROR_CODES.VALIDATION_ERROR, 'Half-day leave is not allowed for this type.');
   }
 
+  if (
+    input.requireHalfDaySlot &&
+    input.duration === 'half' &&
+    input.halfDaySlot !== 'first' &&
+    input.halfDaySlot !== 'second'
+  ) {
+    add(violations, API_ERROR_CODES.HALF_DAY_SLOT_REQUIRED, 'Specify whether this is the first half or the second half of the shift.');
+  }
+
   if (input.startDate !== input.endDate && !flags.allowMultipleDays) {
     add(violations, API_ERROR_CODES.VALIDATION_ERROR, 'Multiple-day leave is not allowed for this type.');
   }
@@ -90,6 +99,7 @@ export function validateApplication(
     workingDays: input.workingDays,
     holidayDates: input.holidayDates,
     weekPatternForDate: input.weekPatternForDate,
+    sandwich: Boolean(input.sandwich ?? rules.sandwich),
   });
 
   if (quantity <= 0) {
@@ -147,8 +157,38 @@ export function validateApplication(
     add(violations, API_ERROR_CODES.HANDOVER_REQUIRED, 'Handover is required for this leave.');
   }
 
-  if (requiresAttachment && !input.attachmentUrl?.trim()) {
+  const needsAttachment =
+    requiresAttachment || (rules.attachmentAfterDays !== null && quantity >= rules.attachmentAfterDays);
+  if (needsAttachment && !input.attachmentUrl?.trim()) {
     add(violations, API_ERROR_CODES.ATTACHMENT_REQUIRED, 'An attachment is required for this leave.');
+  }
+
+  if (rules.eligibleGender && String(input.gender ?? '').toLowerCase() !== rules.eligibleGender.toLowerCase()) {
+    add(violations, API_ERROR_CODES.NOT_ELIGIBLE, 'You are not eligible for this leave type.');
+  }
+
+  if (rules.maxDaysPerMonth !== null && (input.monthlyUsed ?? 0) + quantity > rules.maxDaysPerMonth) {
+    add(
+      violations,
+      API_ERROR_CODES.LEAVE_MONTHLY_CAP,
+      `This leave type allows at most ${rules.maxDaysPerMonth} day(s) in a calendar month.`,
+    );
+  }
+
+  if (rules.oneBlockPerYear && input.vacationAlreadyTaken) {
+    add(
+      violations,
+      API_ERROR_CODES.VACATION_ALREADY_TAKEN,
+      'Vacation leave must be taken as one continuous period in the year.',
+    );
+  }
+
+  if (input.dailyCapReached) {
+    add(
+      violations,
+      API_ERROR_CODES.LEAVE_DAILY_CAP,
+      'Only 2 people can be on approved leave on the same day.',
+    );
   }
 
   return {

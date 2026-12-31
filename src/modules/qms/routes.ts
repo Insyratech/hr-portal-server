@@ -24,6 +24,8 @@ import { createQmsCompletedAuditService } from './completed-audit-service';
 import { createQmsUploadedDocumentService } from './uploaded-document-service';
 import { createQmsFileService } from './file-service';
 import { createQmsFormService } from './form-service';
+import { createQmsPolicyService } from './policy-service';
+import { createQmsViewService } from './view-service';
 import { createQmsBmrService } from './bmr-service';
 import { createQmsWorkflowService } from './workflow-service';
 
@@ -109,6 +111,7 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
   const storageSvc = () => createQmsStorageService(app.db!, driver());
   const workflowSvc = () => createQmsWorkflowService(app.db!, driver());
   const formSvc = () => createQmsFormService(app.db!, env);
+  const policySvc = () => createQmsPolicyService(app.db!, env);
   const fileSvc = () => createQmsFileService(app.db!, env);
   const completedAuditSvc = () => createQmsCompletedAuditService(app.db!, env, driver());
   const uploadedDocumentSvc = () => createQmsUploadedDocumentService(app.db!, env, driver());
@@ -378,6 +381,19 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
   );
 
   app.get(
+    '/api/v1/qms/files/:id/view',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: Type.Object({ id: Type.String({ format: 'uuid' }) }) },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await createQmsViewService(app.db!, env).resolveFileView(request.user!, id));
+    },
+  );
+
+  app.get(
     '/api/v1/qms/files/:id/documents',
     {
       preHandler: [requireAuth()],
@@ -535,6 +551,46 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
   );
 
   app.get(
+    '/api/v1/qms/forms/issues/:id/preview',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: Type.Object({ id: Type.String({ format: 'uuid' }) }) },
+    },
+    async (request, reply) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      const preview = await createQmsViewService(app.db!, env).previewIssue(request.user!, id);
+      return reply
+        .header('Content-Type', 'application/pdf')
+        .header('Content-Disposition', `inline; filename="${preview.fileName}"`)
+        .header('X-Qms-Document-Id', preview.documentId)
+        .header('X-Qms-File-Number', preview.fileNumber)
+        .header('X-Qms-Document-Title', encodeURIComponent(preview.documentTitle))
+        .send(preview.pdf);
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/forms/:code/preview',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: Type.Object({ code: Type.String({ minLength: 1, maxLength: 80 }) }) },
+    },
+    async (request, reply) => {
+      requireDb(app, request);
+      const { code } = request.params as { code: string };
+      const preview = await formSvc().previewTemplate(request.user!, code);
+      return reply
+        .header('Content-Type', 'application/pdf')
+        .header('Content-Disposition', `inline; filename="${preview.fileName}"`)
+        .header('X-Qms-Document-Id', preview.documentId)
+        .header('X-Qms-File-Number', preview.fileNumber)
+        .header('X-Qms-Document-Title', encodeURIComponent(preview.documentTitle))
+        .send(preview.pdf);
+    },
+  );
+
+  app.get(
     '/api/v1/qms/forms/:code',
     {
       preHandler: [requireAuth()],
@@ -565,6 +621,74 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
         (request.body ?? {}) as Record<string, unknown>,
         metaOf(request),
       );
+      return reply
+        .header('Content-Type', 'application/pdf')
+        .header('Content-Disposition', `attachment; filename="${issued.fileName}"`)
+        .header('X-Qms-Document-Id', issued.issue.documentId)
+        .header('X-Qms-File-Number', issued.issue.fileNumber)
+        .header('X-Qms-Document-Title', encodeURIComponent(issued.issue.documentTitle))
+        .send(issued.pdf);
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/controlled-documents',
+    {
+      preHandler: [requireAuth()],
+      schema: {
+        querystring: Type.Object({ departmentId: Type.String({ format: 'uuid' }) }),
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { departmentId } = request.query as { departmentId: string };
+      return ok(await policySvc().listDocuments(request.user!, departmentId));
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/controlled-documents/:code/preview',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: Type.Object({ code: Type.String({ minLength: 1, maxLength: 80 }) }) },
+    },
+    async (request, reply) => {
+      requireDb(app, request);
+      const { code } = request.params as { code: string };
+      const preview = await policySvc().previewDocument(request.user!, code);
+      return reply
+        .header('Content-Type', 'application/pdf')
+        .header('Content-Disposition', `inline; filename="${preview.fileName}"`)
+        .header('X-Qms-Document-Id', preview.documentId)
+        .header('X-Qms-File-Number', preview.fileNumber)
+        .header('X-Qms-Document-Title', encodeURIComponent(preview.documentTitle))
+        .send(preview.pdf);
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/controlled-documents/:code',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: Type.Object({ code: Type.String({ minLength: 1, maxLength: 80 }) }) },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { code } = request.params as { code: string };
+      return ok(await policySvc().getDocument(request.user!, code));
+    },
+  );
+
+  app.post(
+    '/api/v1/qms/controlled-documents/:code/issue',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: Type.Object({ code: Type.String({ minLength: 1, maxLength: 80 }) }) },
+    },
+    async (request, reply) => {
+      requireDb(app, request);
+      const { code } = request.params as { code: string };
+      const issued = await policySvc().issueDocument(request.user!, code, metaOf(request));
       return reply
         .header('Content-Type', 'application/pdf')
         .header('Content-Disposition', `attachment; filename="${issued.fileName}"`)

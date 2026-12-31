@@ -298,6 +298,7 @@ export function formatDocumentId(
 }
 
 export function formatDisplayDate(isoDate: string): string {
+  if (!ISO_DATE.test(isoDate)) return '';
   const [year, month, day] = isoDate.split('-');
   return `${day}/${month}/${year}`;
 }
@@ -310,6 +311,7 @@ export function defaultWeekLabel(isoDate: string): string {
 }
 
 export function formatDisplayMonth(isoDate: string): string {
+  if (!ISO_DATE.test(isoDate)) return '';
   return parseIsoDate(isoDate).toLocaleString('en-GB', {
     month: 'long',
     year: 'numeric',

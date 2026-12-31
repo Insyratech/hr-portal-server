@@ -10,6 +10,7 @@ import { assertCanAccessQmsDepartment, assertHasQmsPortalAccess, type RequestMet
 import { BMR_CODE } from './bmr';
 import { isFacilityRoster, rosterColumnsFor } from './facility-rosters';
 import { renderFormPdf } from './form-pdf';
+import { previewFileName, renderFormTemplatePreview, type PreviewPdf } from './form-preview';
 import { buildRegisterWorkbook, type RegisterExportScope } from './form-register-export';
 import { loadMemorandumLogo, MEMORANDUM_30M_CODE, MEMORANDUM_INSYRA_CODE } from './memorandum';
 import { renderMemorandumPdf } from './memorandum-pdf';
@@ -253,6 +254,23 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
         return { ...match, referenceDocuments: result.rows.map(mapReferenceDocument) };
       }
       return match;
+    },
+
+    async previewTemplate(actor: RequestUser, code: string): Promise<PreviewPdf> {
+      const template = findFormTemplate(code);
+      if (!template) {
+        throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Form template not found.', 404);
+      }
+      const view = await this.getTemplate(actor, code);
+      const identity = { fileNumber: view.fileNumber, documentId: view.nextDocumentId };
+      const pdf = await renderFormTemplatePreview(supabase, template, identity);
+      return {
+        pdf,
+        fileName: previewFileName(view.nextDocumentId, template.code),
+        documentId: view.nextDocumentId,
+        fileNumber: view.fileNumber,
+        documentTitle: template.name,
+      };
     },
 
     async listMemorandumEmployees(actor: RequestUser): Promise<QmsMemorandumEmployee[]> {

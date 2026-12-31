@@ -33,6 +33,16 @@ const casual: PolicyRules = {
   employmentTypes: null,
   departmentIds: null,
   designationIds: null,
+  sandwich: false,
+  maxPeoplePerDay: null,
+  allocationCadence: 'annual',
+  quarterlyAmounts: null,
+  monthlyAllocation: null,
+  maxDaysPerMonth: null,
+  attachmentAfterDays: null,
+  oneBlockPerYear: false,
+  lapseUnused: false,
+  eligibleGender: null,
 };
 
 const earned: PolicyRules = {
@@ -107,6 +117,34 @@ describe('day-count', () => {
         workingDays: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'],
         holidayDates: [],
         weekPatternForDate: () => 'SECOND_FOURTH_SATURDAY',
+      }),
+    ).toBe(1);
+  });
+
+  it('counts a sandwiched Sunday when the request covers both sides', () => {
+    expect(
+      countLeaveQuantity({
+        startDate: '2027-01-02',
+        endDate: '2027-01-04',
+        duration: 'full',
+        workingDays: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'],
+        holidayDates: [],
+        weekPatternForDate: () => 'SUNDAY_OFF',
+        sandwich: true,
+      }),
+    ).toBe(3);
+  });
+
+  it('does not sandwich a Sunday that is only at the edge of the request', () => {
+    expect(
+      countLeaveQuantity({
+        startDate: '2027-01-02',
+        endDate: '2027-01-03',
+        duration: 'full',
+        workingDays: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'],
+        holidayDates: [],
+        weekPatternForDate: () => 'SUNDAY_OFF',
+        sandwich: true,
       }),
     ).toBe(1);
   });
@@ -323,6 +361,37 @@ describe('validateApplication', () => {
     expect(result.violations.some((item) => item.code === API_ERROR_CODES.LEAVE_TOO_FAR_IN_ADVANCE)).toBe(false);
   });
 
+  it('counts sandwich days toward quantity when the 2027 rule is on', () => {
+    const result = validateApplication(
+      flags,
+      { ...casual, sandwich: true, maximumConsecutiveDays: 4, noticePeriod: { value: 0, unit: 'hours' } },
+      baseInput({
+        startDate: '2027-01-02',
+        endDate: '2027-01-04',
+        now: new Date('2026-12-20T00:00:00.000Z'),
+        workingDays: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'],
+        weekPatternForDate: () => 'SUNDAY_OFF',
+        holidayDates: [],
+        sandwich: true,
+      }),
+    );
+    expect(result.quantity).toBe(3);
+  });
+
+  it('requires a medical attachment for sick leave of two or more days', () => {
+    const result = validateApplication(
+      { ...flags, requiresAttachment: false, requiresHandover: false },
+      { ...casual, attachmentAfterDays: 2, requiresHandover: false, noticePeriod: { value: 0, unit: 'hours' } },
+      baseInput({
+        startDate: '2026-08-24',
+        endDate: '2026-08-25',
+        handover: undefined,
+        now: new Date('2026-08-20T00:00:00.000Z'),
+      }),
+    );
+    expect(result.violations.some((item) => item.code === API_ERROR_CODES.ATTACHMENT_REQUIRED)).toBe(true);
+  });
+
   it('skips advance booking window when enforceAdvanceBookingWindow is false', () => {
     const now = new Date('2026-10-03T00:00:00.000Z');
     const result = validateApplication(
@@ -336,6 +405,18 @@ describe('validateApplication', () => {
       }),
     );
     expect(result.violations.some((item) => item.code === API_ERROR_CODES.LEAVE_TOO_FAR_IN_ADVANCE)).toBe(false);
+  });
+
+  it('requires first or second half when the 2027 half-day slot is on', () => {
+    const result = validateApplication(
+      flags,
+      casual,
+      baseInput({
+        duration: 'half',
+        requireHalfDaySlot: true,
+      }),
+    );
+    expect(result.violations.some((item) => item.code === API_ERROR_CODES.HALF_DAY_SLOT_REQUIRED)).toBe(true);
   });
 
   it('accepts a valid casual leave request', () => {

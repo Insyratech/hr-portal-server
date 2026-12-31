@@ -209,6 +209,7 @@ export function createEmployeeService(
           companyId: null,
           joiningDate,
           employmentType: input.employmentType,
+          gender: input.gender ?? null,
           managerId: emptyToNull(input.managerId) ?? null,
           status: input.status ?? 'active',
         });
@@ -323,6 +324,7 @@ export function createEmployeeService(
       if (input.designationId !== undefined) patch.designation_id = emptyToNull(input.designationId);
       if (input.joiningDate !== undefined) patch.joining_date = toDateColumn(input.joiningDate, 'Joining date', true);
       if (input.employmentType !== undefined) patch.employment_type = input.employmentType;
+      if (input.gender !== undefined) patch.gender = input.gender;
       if (input.managerId !== undefined) patch.manager_id = emptyToNull(input.managerId);
       if (input.status !== undefined) patch.status = input.status;
 

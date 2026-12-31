@@ -14,7 +14,7 @@ import {
 } from '../modules/work/work-jobs';
 import { runWorkRetentionPurge } from '../modules/work/retention-purge';
 import { runWorkReminderJobs } from './scheduler';
-import { runAnnualLeaveAllocation, runDailyReminders } from './leave-jobs';
+import { runAnnualLeaveAllocation, runDailyReminders, runLeaveCalendarJobs } from './leave-jobs';
 import { runLeaveApprovalReminders } from './leave-approval-reminders';
 import { createInventoryAlertsService } from '../modules/inventory/alerts-service';
 
@@ -84,6 +84,13 @@ export async function registerJobRoutes(app: FastifyInstance, env: Env): Promise
     const body = (request.body ?? {}) as { period?: string };
     const period = body.period && /^\d{4}$/.test(body.period) ? body.period : undefined;
     return ok(await runAnnualLeaveAllocation(supabase, period));
+  });
+
+  app.post('/api/v1/jobs/leave/calendar', { preHandler: [cronAuth] }, async (request) => {
+    const supabase = requireDb(app.db);
+    const body = (request.body ?? {}) as { date?: string };
+    const date = body.date && /^\d{4}-\d{2}-\d{2}$/.test(body.date) ? body.date : undefined;
+    return ok(await runLeaveCalendarJobs(supabase, date));
   });
 
   app.post('/api/v1/jobs/leave/carry-forward', { preHandler: [cronAuth] }, async (request) => {
