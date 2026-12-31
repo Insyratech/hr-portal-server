@@ -144,6 +144,9 @@ const lotReceiveBody = Type.Object({
   storageCondition: Type.Optional(Type.String({ maxLength: 160 })),
   storageLocation: Type.Optional(Type.String({ maxLength: 160 })),
   storageGuideline: Type.Optional(Type.String({ maxLength: 500 })),
+  sdsUrl: Type.Optional(Type.String({ maxLength: 1000 })),
+  coaUrl: Type.Optional(Type.String({ maxLength: 1000 })),
+  tdsUrl: Type.Optional(Type.String({ maxLength: 1000 })),
   kitComponents: Type.Optional(
     Type.Array(
       Type.Object({
@@ -651,6 +654,9 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
             storageCondition?: string;
             storageLocation?: string;
             storageGuideline?: string;
+            sdsUrl?: string;
+            coaUrl?: string;
+            tdsUrl?: string;
             kitComponents?: Array<{
               name: string;
               mkuId?: string;

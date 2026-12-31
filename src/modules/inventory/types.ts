@@ -477,6 +477,9 @@ export type InventoryLot = {
   storageCondition: string;
   storageLocation: string;
   storageGuideline: string;
+  sdsUrl: string;
+  coaUrl: string;
+  tdsUrl: string;
   /** Present on receive when quantity creates more than one lot. */
   receivedLotIds?: string[];
   kitComponents?: InventoryKitComponent[];

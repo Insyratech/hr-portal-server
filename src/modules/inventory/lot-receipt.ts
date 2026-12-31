@@ -25,6 +25,9 @@ export type LotReceiptDetailsInput = {
   storageCondition?: string | null;
   storageLocation?: string | null;
   storageGuideline?: string | null;
+  sdsUrl?: string | null;
+  coaUrl?: string | null;
+  tdsUrl?: string | null;
 };
 
 export type NormalizedLotReceiptDetails = {
@@ -39,6 +42,9 @@ export type NormalizedLotReceiptDetails = {
   storage_condition: string;
   storage_location: string;
   storage_guideline: string;
+  sds_url: string;
+  coa_url: string;
+  tds_url: string;
 };
 
 export type NormalizedKitComponent = {
@@ -55,6 +61,18 @@ function trimmed(value: string | null | undefined, max: number, label: string): 
   const text = (value ?? '').trim();
   if (text.length > max) {
     throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, `${label} is too long.`, 400);
+  }
+  return text;
+}
+
+function optionalHttpUrl(value: string | null | undefined, label: string): string {
+  const text = (value ?? '').trim();
+  if (!text) return '';
+  if (text.length > 1000) {
+    throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, `${label} is too long.`, 400);
+  }
+  if (!/^https?:\/\//i.test(text)) {
+    throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, `${label} must start with http:// or https://.`, 400);
   }
   return text;
 }
@@ -91,6 +109,9 @@ export function normalizeLotReceiptDetails(input: LotReceiptDetailsInput): Norma
     storage_condition: trimmed(input.storageCondition, 160, 'Storage condition'),
     storage_location: trimmed(input.storageLocation, 160, 'Storage location'),
     storage_guideline: trimmed(input.storageGuideline, 500, 'Storage guideline'),
+    sds_url: optionalHttpUrl(input.sdsUrl, 'SDS link'),
+    coa_url: optionalHttpUrl(input.coaUrl, 'COA link'),
+    tds_url: optionalHttpUrl(input.tdsUrl, 'TDS link'),
   };
 }
 

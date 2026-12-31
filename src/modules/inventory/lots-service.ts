@@ -77,6 +77,9 @@ type LotRow = {
   storage_condition?: string | null;
   storage_location?: string | null;
   storage_guideline?: string | null;
+  sds_url?: string | null;
+  coa_url?: string | null;
+  tds_url?: string | null;
   qty_chips: unknown;
   status: InventoryLotStatus;
   notes: string;
@@ -240,6 +243,9 @@ function mapLot(row: LotRow): InventoryLot {
     storageCondition: (row.storage_condition ?? '').trim(),
     storageLocation: (row.storage_location ?? '').trim(),
     storageGuideline: (row.storage_guideline ?? '').trim(),
+    sdsUrl: (row.sds_url ?? '').trim(),
+    coaUrl: (row.coa_url ?? '').trim(),
+    tdsUrl: (row.tds_url ?? '').trim(),
   };
 }
 
