@@ -1,0 +1,126 @@
+import { describe, expect, it } from 'vitest';
+import {
+  emptyPhase1,
+  emptyPhase2,
+  emptyPhase3,
+  parseAssayQcPhase1,
+  parseAssayQcPhase2,
+  parseAssayQcPhase3,
+} from './assay-qc';
+
+const lot = {
+  lotId: '11111111-1111-4111-8111-111111111111',
+  name: 'Master mix',
+  brandName: 'Qiagen',
+  catalogNumber: 'R8220',
+  labId: 'LAB-000101',
+  manufacturerLot: 'R8220',
+  batchNo: 'A1/001',
+  expiryDate: '2027-01-31',
+};
+
+const instrument = {
+  instrumentId: '22222222-2222-4222-8222-222222222222',
+  description: 'Thermocycler',
+  make: 'Rocgene',
+  idNo: '30MG/PCR/WB5/EQP/13/RGPCR',
+  calibrationDue: '',
+};
+
+describe('Assay Specific QC parsers', () => {
+  it('accepts a complete phase 1 worksheet', () => {
+    const parsed = parseAssayQcPhase1(
+      {
+        ...emptyPhase1('Amogh'),
+        assay: '1',
+        targetCount: 8,
+        applicableSop: 'SOP/PGx/QC/001',
+        qcDate: '2026-12-07',
+        qcTime: '10:30',
+        reviewer: 'Shivam',
+        patientLabId: '30MOD1727',
+        originalTestDate: '2026-12-02',
+        genotypingBatch: '30MGB26195',
+        originalResults: 'Attached',
+        sampleType: 'Retained DNA',
+        storageCondition: '4 °C',
+        eligibilityVerified: 'Yes',
+        instruments: [instrument],
+        masterMix: lot,
+        primers: { ...lot, name: 'Primers', labId: 'LAB-000102' },
+        checklist: {
+          sopAvailable: { answer: 'Yes', remarks: '' },
+          sampleIdentity: { answer: 'Yes', remarks: '' },
+          reagentsExpiry: { answer: 'Yes', remarks: '' },
+          instrumentCalibration: { answer: 'Yes', remarks: '' },
+          controlsIncluded: { answer: 'Yes', remarks: '' },
+          testingPerSop: { answer: 'Yes', remarks: '' },
+          rawDataSaved: { answer: 'Yes', remarks: '' },
+        },
+        runControls: {
+          positive: { expected: 'NA', observed: 'NA', acceptable: 'N/A' },
+          negative: { expected: 'No Bands', observed: 'No Bands', acceptable: 'Yes' },
+          assaySpecific: { expected: '8 Targets', observed: '8 Targets', acceptable: 'Yes' },
+          other: { expected: '', observed: '', acceptable: 'N/A' },
+        },
+      },
+      true,
+    );
+    expect(parsed.assay).toBe('1');
+    expect(parsed.targetCount).toBe(8);
+    expect(parsed.instruments[0]?.idNo).toBe(instrument.idNo);
+  });
+
+  it('requires a result row for every target in phase 2', () => {
+    expect(() => parseAssayQcPhase2(emptyPhase2(2), 3, true)).toThrow(
+      'Enter QC results for all 3 targets.',
+    );
+    const parsed = parseAssayQcPhase2(
+      {
+        rows: [
+          {
+            target: '1',
+            originalResult: 'Hetero',
+            qcResult: 'Hetero',
+            concordant: 'Yes',
+            rawDataReference: 'Attached',
+          },
+        ],
+        deviation: '',
+      },
+      1,
+      true,
+    );
+    expect(parsed.rows).toHaveLength(1);
+  });
+
+  it('requires sample, lot, plasticware, and instrument details in phase 3', () => {
+    expect(() => parseAssayQcPhase3(emptyPhase3(), true)).toThrow('Enter at least one sample detail.');
+    const parsed = parseAssayQcPhase3(
+      {
+        ...emptyPhase3(),
+        samples: [{ sampleNo: '1', sample: '30MOD1727', sampleType: 'DNA', date: '2026-12-07', remarks: '' }],
+        protocolDuration: '2 hr',
+        startTime: '09:00',
+        endTime: '11:00',
+        protocolNotes: 'Standard reaction conditions as per assay SOP.',
+        materials: [lot],
+        plastics: [
+          {
+            stockId: '33333333-3333-4333-8333-333333333333',
+            name: 'PCR tubes',
+            brandName: 'Tarsons',
+            catalogNumber: '500010',
+            stockCode: 'PLS-001',
+            manufacturer: 'Tarsons',
+            sizeLabel: '0.2 ml',
+          },
+        ],
+        instruments: [instrument],
+      },
+      true,
+    );
+    expect(parsed.materials[0]?.labId).toBe('LAB-000101');
+    expect(parsed.plastics[0]?.stockCode).toBe('PLS-001');
+  });
+});

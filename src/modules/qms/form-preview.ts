@@ -1,6 +1,8 @@
 import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
+import { ASSAY_QC_CODE } from './assay-qc';
+import { emptyAssayQcPdfData, renderAssayQcPdf } from './assay-qc-pdf';
 import { BMR_CODE, type BmrInitialData, type BmrQcData } from './bmr';
 import { renderBmrPdf } from './bmr-pdf';
 import {
@@ -167,6 +169,9 @@ export async function renderFormTemplatePreview(
       initial: emptyBmrInitial(),
       qc: emptyBmrQc(),
     });
+  }
+  if (template.code === ASSAY_QC_CODE) {
+    return renderAssayQcPdf(template, emptyAssayQcPdfData(identity, template.version));
   }
 
   const payload = blankFormPayload(template);
@@ -355,6 +360,13 @@ export async function renderIssuedFormPdf(
       initial: stored.initial,
       qc: stored.qc,
     });
+  }
+  if (template.code === ASSAY_QC_CODE) {
+    throw new AppError(
+      API_ERROR_CODES.CONFLICT,
+      'Open the issued Assay Specific QC record to preview the completed copy.',
+      409,
+    );
   }
 
   const restored = restoreIssuedFormPayload(template, rawPayload);

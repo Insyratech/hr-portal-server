@@ -1,6 +1,7 @@
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import { istCalendar } from '../../shared/ist-format';
+import { ASSAY_QC_CODE } from './assay-qc';
 import { BMR_CODE } from './bmr';
 import {
   isMemorandum,
@@ -195,6 +196,22 @@ export const QMS_FORM_TEMPLATES: readonly QmsFormTemplate[] = [
     documentType: 'FORM',
     version: '01',
     idSegment: 'BMR',
+    formReference: null,
+    isoStandard: 'ISO 15189:2022',
+    requiresReferenceDocument: false,
+    approvedBy: '',
+    verifiedBy: null,
+    sequenceStartByYear: {},
+    fields: [],
+  },
+  {
+    code: ASSAY_QC_CODE,
+    departmentCode: 'TESTING',
+    departmentLabel: 'Testing and Reporting',
+    name: 'Assay Specific QC worksheet',
+    documentType: 'FORM',
+    version: '01',
+    idSegment: 'AQC',
     formReference: null,
     isoStandard: 'ISO 15189:2022',
     requiresReferenceDocument: false,

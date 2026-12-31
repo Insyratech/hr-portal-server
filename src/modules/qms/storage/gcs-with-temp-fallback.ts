@@ -5,6 +5,7 @@ import type {
   CreateDownloadUrlInput,
   CreateUploadUrlInput,
   QmsStorageDriver,
+  ReadObjectInput,
 } from './types';
 
 /**
@@ -43,6 +44,23 @@ export function createGcsWithTempFallbackDriver(
             'Stored object not found in GCS or temp storage. Upload a new file (create a new submission or re-upload while status is Uploaded).',
             404,
           );
+        }
+      }
+    },
+
+    async readObject(input: ReadObjectInput) {
+      try {
+        return await gcs.readObject(input);
+      } catch (cause) {
+        const missingInGcs =
+          cause instanceof AppError &&
+          cause.code === API_ERROR_CODES.NOT_FOUND &&
+          cause.statusCode === 404;
+        if (!missingInGcs) throw cause;
+        try {
+          return await temp.readObject(input);
+        } catch {
+          throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Stored object not found.', 404);
         }
       }
     },

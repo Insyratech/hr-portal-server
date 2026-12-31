@@ -15,6 +15,7 @@ import type {
   CreateUploadUrlInput,
   CreateUploadUrlResult,
   QmsStorageDriver,
+  ReadObjectInput,
 } from './types';
 
 const DEFAULT_TTL_SECONDS = 10 * 60;
@@ -117,6 +118,14 @@ export function createStubStorageDriver(supabase: HrDataClient): QmsStorageDrive
         downloadUrl: data.signedUrl,
         expiresAt: new Date(Date.now() + ttl * 1000).toISOString(),
       };
+    },
+
+    async readObject(input: ReadObjectInput): Promise<Buffer> {
+      const { data, error } = await supabase.storage.from(QMS_TEMP_BUCKET).download(input.objectKey);
+      if (error || !data) {
+        throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Stored object not found.', 404);
+      }
+      return Buffer.from(await data.arrayBuffer());
     },
   };
 }

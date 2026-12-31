@@ -237,6 +237,7 @@ export function createQmsBmrService(supabase: HrDataClient, env: Env) {
                  union all select document_code from public.qms_completed_audits
                  union all select document_code from public.qms_uploaded_documents
                  union all select document_id from public.qms_bmr_records
+                 union all select document_id from public.qms_assay_qc_records
                ) used where upper(code) = upper($1) limit 1`,
               [documentId],
             );

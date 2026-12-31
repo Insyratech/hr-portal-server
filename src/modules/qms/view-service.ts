@@ -5,6 +5,8 @@ import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
 import { assertCanAccessQmsDepartment } from './access';
+import { ASSAY_QC_CODE } from './assay-qc';
+import { createQmsAssayQcService } from './assay-qc-service';
 import { BMR_CODE } from './bmr';
 import {
   previewFileName,
@@ -15,6 +17,7 @@ import { financialYearLabel, findFormTemplate } from './form-templates';
 import { findPolicyDocument, policyDocumentId, PURCHASE_POLICY_CODE } from './policy-documents';
 import { renderPolicyPdf } from './policy-pdf';
 import { loadQmsPortalAccess } from './portal-access';
+import { createQmsStorageDriver } from './storage';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -28,6 +31,7 @@ const FILE_KEY_TEMPLATES: Record<string, { kind: 'form' | 'policy'; code: string
   'NAME:qc weekly audit plan': [{ kind: 'form', code: 'FACILITY_WEEKLY_AUDIT_ROSTER' }],
   'NAME:qa qc weekly audit roster': [{ kind: 'form', code: 'QA_QC_WEEKLY_AUDIT_ROSTER' }],
   'NAME:reagent preparation sheet': [{ kind: 'form', code: BMR_CODE }],
+  'NAME:assay specific qc worksheet': [{ kind: 'form', code: ASSAY_QC_CODE }],
   'NAME:employee memorandum': [{ kind: 'form', code: 'HR_MEMORANDUM_30M' }],
   'NAME:employee memorandum insyra': [{ kind: 'form', code: 'HR_MEMORANDUM_INSYRA' }],
   'NAME:employee leave policy': [{ kind: 'policy', code: 'EMPLOYEE_LEAVE_POLICY' }],
@@ -139,6 +143,25 @@ export function createQmsViewService(supabase: HrDataClient, env: Env) {
       let preparedByName = issue.downloaded_by_name;
       let preparedByDesignation = '';
       let completedAt = issue.downloaded_at;
+      if (template.code === ASSAY_QC_CODE) {
+        const assayQc = await pool.query<{
+          created_by_name: string;
+          completed_at: string | Date | null;
+        }>(
+          `select created_by_name, completed_at
+             from public.qms_assay_qc_records
+            where form_issue_id = $1::uuid`,
+          [issue.id],
+        );
+        const record = assayQc.rows[0];
+        if (record) {
+          preparedByName = record.created_by_name;
+          completedAt = record.completed_at
+            ? new Date(record.completed_at).toISOString()
+            : issue.downloaded_at;
+        }
+      }
+
       if (template.code === BMR_CODE) {
         const bmr = await pool.query<{
           created_by_name: string;
@@ -160,18 +183,33 @@ export function createQmsViewService(supabase: HrDataClient, env: Env) {
         }
       }
 
-      const pdf = await renderIssuedFormPdf(
-        supabase,
-        template,
-        { fileNumber: issue.file_number, documentId: issue.document_id },
-        issue.form_payload,
-        {
-          version: issue.version,
-          completedAt,
-          preparedByName,
-          preparedByDesignation,
-        },
-      );
+      const pdf =
+        template.code === ASSAY_QC_CODE
+          ? await createQmsAssayQcService(
+              supabase,
+              env,
+              createQmsStorageDriver(env, supabase),
+            ).renderIssued(
+              issue.form_payload,
+              { fileNumber: issue.file_number, documentId: issue.document_id },
+              {
+                version: issue.version,
+                completedAt,
+                preparedByName,
+              },
+            )
+          : await renderIssuedFormPdf(
+              supabase,
+              template,
+              { fileNumber: issue.file_number, documentId: issue.document_id },
+              issue.form_payload,
+              {
+                version: issue.version,
+                completedAt,
+                preparedByName,
+                preparedByDesignation,
+              },
+            );
       return {
         pdf,
         fileName: previewFileName(issue.document_id, template.code),

@@ -10,6 +10,7 @@ import { createInventoryAlertsService } from './alerts-service';
 import { createInventoryCentralQrsService } from './central-qrs-service';
 import { createInventoryLabRecipesService } from './lab-recipes-service';
 import { createInventoryLotDocumentsService } from './lot-documents-service';
+import { createInventoryInstrumentsService } from './instruments-service';
 import { createInventoryLotsService, MAX_RECEIVE_QUANTITY } from './lots-service';
 import { createInventoryPlasticService } from './plastic-service';
 import { createInventoryPrepService } from './prep-service';
@@ -263,6 +264,7 @@ const publicPlasticIssueBatchBody = Type.Object({
 export async function registerInventoryRoutes(app: FastifyInstance): Promise<void> {
   const svc = () => createInventoryService(app.db!);
   const lots = () => createInventoryLotsService(app.db!);
+  const instruments = () => createInventoryInstrumentsService(app.db!);
   const lotDocuments = () => createInventoryLotDocumentsService(app.db!);
   const preLots = () => createInventoryPreLotsService(app.db!);
   const prep = () => createInventoryPrepService(app.db!);
@@ -2025,6 +2027,84 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
             plasticStockId: string;
             boxes: number;
             notes?: string;
+          },
+          metaOf(request),
+        ),
+      );
+    },
+  );
+
+  app.get(
+    '/api/v1/inventory/instruments',
+    { preHandler: [requirePermission(PERMISSIONS.INVENTORY_LOTS_MANAGE)] },
+    async (request) => {
+      requireDb(app, request);
+      return ok(await instruments().list(request.user!));
+    },
+  );
+
+  app.post(
+    '/api/v1/inventory/instruments',
+    {
+      preHandler: [requirePermission(PERMISSIONS.INVENTORY_LOTS_MANAGE)],
+      schema: {
+        body: Type.Object({
+          description: Type.String({ minLength: 1, maxLength: 160 }),
+          make: Type.Optional(Type.String({ maxLength: 120 })),
+          idNo: Type.String({ minLength: 1, maxLength: 120 }),
+          calibrationDue: Type.Optional(Type.String()),
+          notes: Type.Optional(Type.String({ maxLength: 240 })),
+        }),
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      return ok(
+        await instruments().create(
+          request.user!,
+          request.body as {
+            description: string;
+            make?: string;
+            idNo: string;
+            calibrationDue?: string;
+            notes?: string;
+          },
+          metaOf(request),
+        ),
+      );
+    },
+  );
+
+  app.patch(
+    '/api/v1/inventory/instruments/:id',
+    {
+      preHandler: [requirePermission(PERMISSIONS.INVENTORY_LOTS_MANAGE)],
+      schema: {
+        params: Type.Object({ id: Type.String({ format: 'uuid' }) }),
+        body: Type.Object({
+          description: Type.Optional(Type.String({ minLength: 1, maxLength: 160 })),
+          make: Type.Optional(Type.String({ maxLength: 120 })),
+          idNo: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
+          calibrationDue: Type.Optional(Type.String()),
+          notes: Type.Optional(Type.String({ maxLength: 240 })),
+          status: Type.Optional(Type.Union([Type.Literal('active'), Type.Literal('inactive')])),
+        }),
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(
+        await instruments().update(
+          request.user!,
+          id,
+          request.body as {
+            description?: string;
+            make?: string;
+            idNo?: string;
+            calibrationDue?: string;
+            notes?: string;
+            status?: 'active' | 'inactive';
           },
           metaOf(request),
         ),

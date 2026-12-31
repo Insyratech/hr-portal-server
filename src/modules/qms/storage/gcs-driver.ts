@@ -10,6 +10,7 @@ import type {
   CreateUploadUrlInput,
   CreateUploadUrlResult,
   QmsStorageDriver,
+  ReadObjectInput,
 } from './types';
 
 const DEFAULT_TTL_SECONDS = 10 * 60;
@@ -226,6 +227,17 @@ export function createGcsStorageDriver(config: {
         downloadUrl,
         expiresAt: iso,
       };
+    },
+
+    async readObject(input: ReadObjectInput): Promise<Buffer> {
+      const storageSaEmail = requireSaEmail(input.storageSaEmail, 'download');
+      const file = fileFor(storageSaEmail, input.objectKey);
+      const [exists] = await withGcsError('object existence check', () => file.exists());
+      if (!exists) {
+        throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Stored object not found.', 404);
+      }
+      const [bytes] = await withGcsError('object download', () => file.download());
+      return Buffer.from(bytes);
     },
   };
 }

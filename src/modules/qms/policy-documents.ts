@@ -10,6 +10,7 @@ export const FORM_FILE_KEYS = [
   'NAME:qc weekly audit plan',
   'NAME:qa qc weekly audit roster',
   'NAME:reagent preparation sheet',
+  'NAME:assay specific qc worksheet',
   'NAME:employee memorandum',
   'NAME:employee memorandum insyra',
 ] as const;

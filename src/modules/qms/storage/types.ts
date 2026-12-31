@@ -51,10 +51,16 @@ export type CreateDownloadUrlResult = {
   expiresAt: string;
 };
 
+export type ReadObjectInput = {
+  objectKey: string;
+  storageSaEmail: string;
+};
+
 /** Opaque storage backend — stub (Supabase temp) or GCS (impersonated V4 signed URLs). */
 export type QmsStorageDriver = {
   readonly name: QmsStorageDriverName;
   createUploadUrl(input: CreateUploadUrlInput): Promise<CreateUploadUrlResult>;
   completeUpload(input: CompleteUploadInput): Promise<CompleteUploadResult>;
   createDownloadUrl(input: CreateDownloadUrlInput): Promise<CreateDownloadUrlResult>;
+  readObject(input: ReadObjectInput): Promise<Buffer>;
 };

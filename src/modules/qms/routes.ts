@@ -26,6 +26,7 @@ import { createQmsFileService } from './file-service';
 import { createQmsFormService } from './form-service';
 import { createQmsPolicyService } from './policy-service';
 import { createQmsViewService } from './view-service';
+import { createQmsAssayQcService } from './assay-qc-service';
 import { createQmsBmrService } from './bmr-service';
 import { createQmsWorkflowService } from './workflow-service';
 
@@ -744,6 +745,116 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
       requireDb(app, request);
       const { id } = request.params as { id: string };
       const result = await bmrSvc().download(request.user!, id);
+      return reply
+        .header('Content-Type', 'application/pdf')
+        .header('Content-Disposition', `attachment; filename="${result.documentId.replaceAll('/', '-')}.pdf"`)
+        .send(result.pdf);
+    },
+  );
+
+  const assayQcSvc = () => createQmsAssayQcService(app.db!, env, driver());
+  const assayQcParams = Type.Object({ id: Type.String({ format: 'uuid' }) });
+  const assayQcImageParams = Type.Object({
+    id: Type.String({ format: 'uuid' }),
+    imageId: Type.String({ format: 'uuid' }),
+  });
+  const assayQcBody = Type.Record(Type.String(), Type.Unknown());
+  const assayQcUploadBody = Type.Object({
+    fileName: Type.String({ minLength: 1, maxLength: 255 }),
+    contentType: Type.String({ minLength: 1, maxLength: 120 }),
+    sizeBytes: Type.Integer({ minimum: 1, maximum: QMS_MAX_UPLOAD_BYTES }),
+  });
+
+  app.get('/api/v1/qms/assay-qc', { preHandler: [requireAuth()] }, async (request) => {
+    requireDb(app, request);
+    return ok(await assayQcSvc().list(request.user!));
+  });
+
+  app.get('/api/v1/qms/assay-qc/lookups', { preHandler: [requireAuth()] }, async (request) => {
+    requireDb(app, request);
+    return ok(await assayQcSvc().lookups(request.user!));
+  });
+
+  app.post('/api/v1/qms/assay-qc', { preHandler: [requireAuth()] }, async (request) => {
+    requireDb(app, request);
+    return ok(await assayQcSvc().start(request.user!, metaOf(request)));
+  });
+
+  app.get(
+    '/api/v1/qms/assay-qc/:id',
+    { preHandler: [requireAuth()], schema: { params: assayQcParams } },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await assayQcSvc().get(request.user!, id));
+    },
+  );
+
+  app.put(
+    '/api/v1/qms/assay-qc/:id',
+    { preHandler: [requireAuth()], schema: { params: assayQcParams, body: assayQcBody } },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await assayQcSvc().save(request.user!, id, request.body, metaOf(request)));
+    },
+  );
+
+  app.post(
+    '/api/v1/qms/assay-qc/:id/images/upload-url',
+    { preHandler: [requireAuth()], schema: { params: assayQcParams, body: assayQcUploadBody } },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      const body = request.body as { fileName: string; contentType: string; sizeBytes: number };
+      return ok(
+        await assayQcSvc().createImageUpload(
+          request.user!,
+          id,
+          { ...body, publicApiBase: publicApiBaseFromRequest(request, env) },
+          metaOf(request),
+        ),
+      );
+    },
+  );
+
+  app.post(
+    '/api/v1/qms/assay-qc/:id/images/:imageId/complete',
+    { preHandler: [requireAuth()], schema: { params: assayQcImageParams } },
+    async (request) => {
+      requireDb(app, request);
+      const { id, imageId } = request.params as { id: string; imageId: string };
+      return ok(await assayQcSvc().completeImageUpload(request.user!, id, imageId, metaOf(request)));
+    },
+  );
+
+  app.delete(
+    '/api/v1/qms/assay-qc/:id/images/:imageId',
+    { preHandler: [requireAuth()], schema: { params: assayQcImageParams } },
+    async (request) => {
+      requireDb(app, request);
+      const { id, imageId } = request.params as { id: string; imageId: string };
+      return ok(await assayQcSvc().deleteImage(request.user!, id, imageId, metaOf(request)));
+    },
+  );
+
+  app.post(
+    '/api/v1/qms/assay-qc/:id/complete',
+    { preHandler: [requireAuth()], schema: { params: assayQcParams } },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await assayQcSvc().complete(request.user!, id, metaOf(request)));
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/assay-qc/:id/pdf',
+    { preHandler: [requireAuth()], schema: { params: assayQcParams } },
+    async (request, reply) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      const result = await assayQcSvc().download(request.user!, id);
       return reply
         .header('Content-Type', 'application/pdf')
         .header('Content-Disposition', `attachment; filename="${result.documentId.replaceAll('/', '-')}.pdf"`)

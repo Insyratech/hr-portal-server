@@ -7,7 +7,7 @@ import { renderPolicyPdf } from './policy-pdf';
 describe('QMS template preview', () => {
   it('builds a blank payload for every fillable form template', () => {
     for (const template of QMS_FORM_TEMPLATES) {
-      if (template.code === 'REAGENT_BMR') {
+      if (template.code === 'REAGENT_BMR' || template.code === 'ASSAY_SPECIFIC_QC') {
         expect(blankFormPayload(template)).toBeNull();
         continue;
       }
