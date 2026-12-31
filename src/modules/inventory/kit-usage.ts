@@ -1,7 +1,7 @@
 import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
-import { displayLabId } from './lot-identity';
+import { displayLabId, displayManufacturerLot } from './lot-identity';
 import { isKitCategory, KIT_REACTION_UNIT } from './lot-receipt';
 import type { InventoryLabUsageComponentLine, InventoryPublicKit } from './types';
 
@@ -122,7 +122,7 @@ export async function listPublicKits(supabase: HrDataClient, token: string): Pro
       name: catalog?.name ?? 'Kit',
       catalogNumber: (catalog?.catalog_number ?? '').trim(),
       brandName: (catalog?.brand_name ?? '').trim(),
-      manufacturerLot: (kit.manufacturer_lot ?? '').trim(),
+      manufacturerLot: displayManufacturerLot(kit.manufacturer_lot),
       batchNumber: (kit.batch_number ?? '').trim(),
       lotSeq: Number(kit.lot_seq) || 0,
       reactionsRemaining: Number(kit.remaining_qty) || 0,
@@ -255,7 +255,7 @@ export async function deductKitUsage(
       catalogItemId: lot.catalog_item_id,
       lotId: lot.id,
       labId,
-      manufacturerLot: (lot.manufacturer_lot ?? '').trim(),
+      manufacturerLot: displayManufacturerLot(lot.manufacturer_lot),
       lotSeq: Number(lot.lot_seq) || null,
       qtyDeducted: reactionsUsed,
     },

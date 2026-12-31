@@ -10,8 +10,9 @@ import {
   allocateLabIds,
   displayLabId,
   nextLotSeq,
-  normalizeManufacturerLot,
-  requireManufacturerLot,
+  normalizeInternalCode,
+  displayManufacturerLot,
+  storedManufacturerLot,
 } from './lot-identity';
 import {
   isKitCategory,
@@ -48,6 +49,7 @@ type LotRow = {
   lot_code: string;
   lab_id?: string | null;
   manufacturer_lot?: string | null;
+  internal_code?: string | null;
   lot_seq?: number | null;
   qr_token: string;
   catalog_item_id: string;
@@ -194,7 +196,8 @@ function mapLot(row: LotRow): InventoryLot {
     id: row.id,
     lotCode: displayLabId(row.lab_id, row.lot_code),
     labId: displayLabId(row.lab_id, row.lot_code),
-    manufacturerLot: (row.manufacturer_lot ?? '').trim(),
+    manufacturerLot: displayManufacturerLot(row.manufacturer_lot),
+    internalCode: (row.internal_code ?? '').trim(),
     lotSeq: Number(row.lot_seq) || 0,
     legacyLotCode: row.lot_code,
     qrToken: row.qr_token,
@@ -395,6 +398,7 @@ export function createInventoryLotsService(supabase: HrDataClient) {
         qtyChips?: number[];
         notes?: string;
         manufacturerLot?: string;
+        internalCode?: string;
         kitComponents?: InventoryKitComponentInput[];
       } & LotReceiptDetailsInput,
       meta: RequestMeta,
@@ -476,13 +480,15 @@ export function createInventoryLotsService(supabase: HrDataClient) {
 
       const isReagent = category.code === 'REAGENTS';
       const supplierType = input.supplierType ?? 'external';
-      const manufacturerLot = requireManufacturerLot(input.manufacturerLot);
+      const manufacturerLot = storedManufacturerLot(input.manufacturerLot);
+      const internalCode = normalizeInternalCode(input.internalCode);
       const labIds = await allocateLabIds(supabase, quantity);
       const firstSeq = await nextLotSeq(supabase, input.catalogItemId, manufacturerLot);
       const qrToken = newQrToken();
       const openedOn = (input.openedOn ?? '').trim();
       const insertRow: Record<string, unknown> = {
         manufacturer_lot: manufacturerLot,
+        internal_code: internalCode,
         qr_token: qrToken,
         catalog_item_id: input.catalogItemId,
         location_id: input.locationId,
@@ -721,14 +727,17 @@ export function createInventoryLotsService(supabase: HrDataClient) {
     async updateLotIdentity(
       actor: RequestUser,
       id: string,
-      input: { manufacturerLot: string },
+      input: { manufacturerLot?: string; internalCode?: string },
       meta: RequestMeta,
     ): Promise<InventoryLot> {
       if (!canManageLots(actor)) {
         throw new AppError(API_ERROR_CODES.FORBIDDEN, 'You cannot update lot identity.', 403);
       }
-      const manufacturerLot = requireManufacturerLot(input.manufacturerLot);
+      const manufacturerLot = storedManufacturerLot(input.manufacturerLot);
       const current = await this.getLot(actor, id);
+      const internalCode = normalizeInternalCode(
+        input.internalCode === undefined ? current.internalCode : input.internalCode,
+      );
       let lotSeq = current.lotSeq > 0 ? current.lotSeq : 1;
       const { data: siblings, error: clashError } = await supabase
         .from('inventory_lots')
@@ -740,15 +749,15 @@ export function createInventoryLotsService(supabase: HrDataClient) {
       }
       const clash = ((siblings ?? []) as Array<{ manufacturer_lot: string | null; lot_seq: number | null }>).some(
         (row) =>
-          normalizeManufacturerLot(row.manufacturer_lot).toLowerCase() === manufacturerLot.toLowerCase() &&
+          displayManufacturerLot(row.manufacturer_lot).toLowerCase() === manufacturerLot.toLowerCase() &&
           Number(row.lot_seq) === lotSeq,
       );
-      if (clash || normalizeManufacturerLot(current.manufacturerLot).toLowerCase() !== manufacturerLot.toLowerCase()) {
+      if (clash || displayManufacturerLot(current.manufacturerLot).toLowerCase() !== manufacturerLot.toLowerCase()) {
         lotSeq = await nextLotSeq(supabase, current.catalogItemId, manufacturerLot);
       }
       const { data, error } = await supabase
         .from('inventory_lots')
-        .update({ manufacturer_lot: manufacturerLot, lot_seq: lotSeq })
+        .update({ manufacturer_lot: manufacturerLot, internal_code: internalCode, lot_seq: lotSeq })
         .eq('id', id)
         .select(LOT_SELECT)
         .single();
@@ -767,10 +776,12 @@ export function createInventoryLotsService(supabase: HrDataClient) {
         entityId: lot.id,
         oldValues: {
           manufacturerLot: current.manufacturerLot,
+          internalCode: current.internalCode,
           lotSeq: current.lotSeq,
         },
         newValues: {
           manufacturerLot: lot.manufacturerLot,
+          internalCode: lot.internalCode,
           lotSeq: lot.lotSeq,
           labId: lot.labId,
         },
@@ -900,6 +911,7 @@ export function createInventoryLotsService(supabase: HrDataClient) {
         lotCode: lot.lotCode,
         labId: lot.labId,
         manufacturerLot: lot.manufacturerLot,
+        internalCode: lot.internalCode,
         lotSeq: lot.lotSeq,
         itemName: lot.catalogItemName,
         categoryName: lot.categoryName,

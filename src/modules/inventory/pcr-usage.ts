@@ -2,7 +2,7 @@ import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import { convertLabQty, MANUAL_PROTOCOL_UNITS, normalizeManualUnit } from './lab-units';
-import { displayLabId } from './lot-identity';
+import { displayLabId, displayManufacturerLot } from './lot-identity';
 import type {
   InventoryLabUsageComponentLine,
   InventoryPcrStockItem,
@@ -114,7 +114,7 @@ function mapVial(row: LotRow): InventoryPcrStockVial {
   return {
     lotId: row.id,
     labId: displayLabId(row.lab_id, row.lot_code),
-    manufacturerLot: (row.manufacturer_lot ?? '').trim(),
+    manufacturerLot: displayManufacturerLot(row.manufacturer_lot),
     lotSeq: Number(row.lot_seq) || 0,
     catalogItemId: row.catalog_item_id,
     catalogItemName: catalogName(row),
@@ -308,11 +308,11 @@ function lineFromLot(
 ): InventoryLabUsageComponentLine {
   const total = Math.round(volumePerReaction * quantityMultiplier * 10000) / 10000;
   const labId = displayLabId(lot.lab_id, lot.lot_code);
-  const manufacturerLot = (lot.manufacturer_lot ?? '').trim();
+  const manufacturerLot = displayManufacturerLot(lot.manufacturer_lot);
   const lotSeq = Number(lot.lot_seq) || 0;
   const identity = [
     labId,
-    manufacturerLot ? `Lot ${manufacturerLot}` : 'Lot not recorded',
+    `Lot ${manufacturerLot}`,
     lotSeq ? `Vial ${lotSeq}` : '',
   ]
     .filter(Boolean)

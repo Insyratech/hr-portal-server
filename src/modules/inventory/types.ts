@@ -118,6 +118,7 @@ export type InventoryStorageLotRow = {
   lotCode: string;
   labId: string;
   manufacturerLot: string;
+  internalCode: string;
   lotSeq: number;
   catalogItemName: string;
   categoryName: string;
@@ -420,8 +421,10 @@ export type InventoryLot = {
   lotCode: string;
   /** Internal primary id for this container. */
   labId: string;
-  /** Lot or batch number from the manufacturer box. */
+  /** Lot or batch number from the manufacturer box. NA when none was recorded. */
   manufacturerLot: string;
+  /** Lab-made code. Empty when the container has no internal code. */
+  internalCode: string;
   /** Vial number within the same catalog item and manufacturer lot. */
   lotSeq: number;
   /** Previous system lot code, kept so old labels can still be searched. */
@@ -573,6 +576,7 @@ export type InventoryPublicScanCard = {
   lotCode: string;
   labId?: string;
   manufacturerLot?: string;
+  internalCode?: string;
   lotSeq?: number;
   itemName: string;
   categoryName: string;

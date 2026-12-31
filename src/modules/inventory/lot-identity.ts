@@ -3,21 +3,27 @@ import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 
 export const MANUFACTURER_LOT_MAX = 64;
-export const INTERNAL_MANUFACTURER_LOT = 'INTERNAL';
+export const INTERNAL_CODE_MAX = 64;
+export const MISSING_MANUFACTURER_LOT = 'NA';
 
 export function normalizeManufacturerLot(value: string | null | undefined): string {
   return (value ?? '').trim().replace(/\s+/g, ' ');
 }
 
-export function requireManufacturerLot(value: string | null | undefined): string {
+export function isMissingManufacturerLot(value: string | null | undefined): boolean {
   const lot = normalizeManufacturerLot(value);
-  if (!lot) {
-    throw new AppError(
-      API_ERROR_CODES.VALIDATION_ERROR,
-      'Enter the lot or batch number printed on the manufacturer box.',
-      400,
-    );
-  }
+  if (!lot) return true;
+  const key = lot.toUpperCase();
+  return key === 'NA' || key === 'N/A' || key === 'INTERNAL' || /^INTERNAL-\d+$/.test(key);
+}
+
+export function displayManufacturerLot(value: string | null | undefined): string {
+  if (isMissingManufacturerLot(value)) return MISSING_MANUFACTURER_LOT;
+  return normalizeManufacturerLot(value);
+}
+
+export function storedManufacturerLot(value: string | null | undefined): string {
+  const lot = displayManufacturerLot(value);
   if (lot.length > MANUFACTURER_LOT_MAX) {
     throw new AppError(
       API_ERROR_CODES.VALIDATION_ERROR,
@@ -26,6 +32,18 @@ export function requireManufacturerLot(value: string | null | undefined): string
     );
   }
   return lot;
+}
+
+export function normalizeInternalCode(value: string | null | undefined): string {
+  const code = (value ?? '').trim().replace(/\s+/g, ' ');
+  if (code.length > INTERNAL_CODE_MAX) {
+    throw new AppError(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      `Internal code must be at most ${INTERNAL_CODE_MAX} characters.`,
+      400,
+    );
+  }
+  return code;
 }
 
 export function displayLabId(labId: string | null | undefined, lotCode: string | null | undefined): string {

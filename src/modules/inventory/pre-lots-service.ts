@@ -7,7 +7,7 @@ import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
 import { canManageLots, type RequestMeta } from './access';
 import { createInventoryLotsService } from './lots-service';
-import { allocateLabIds, INTERNAL_MANUFACTURER_LOT, nextLotSeq } from './lot-identity';
+import { allocateLabIds, MISSING_MANUFACTURER_LOT, nextLotSeq } from './lot-identity';
 import type { InventoryLot, InventoryPreLot, InventoryPreLotComponent } from './types';
 
 const LIST_LIMIT = 500;
@@ -290,13 +290,13 @@ export function createInventoryPreLotsService(supabase: HrDataClient) {
         .join(' · ');
 
       const [labId] = await allocateLabIds(supabase, 1);
-      const lotSeq = await nextLotSeq(supabase, catalogItemId, INTERNAL_MANUFACTURER_LOT);
+      const lotSeq = await nextLotSeq(supabase, catalogItemId, MISSING_MANUFACTURER_LOT);
       const { data: insertedLot, error: lotInsertError } = await supabase
         .from('inventory_lots')
         .insert({
           lot_code: labId,
           lab_id: labId,
-          manufacturer_lot: INTERNAL_MANUFACTURER_LOT,
+          manufacturer_lot: MISSING_MANUFACTURER_LOT,
           lot_seq: lotSeq,
           qr_token: newQrToken(),
           catalog_item_id: catalogItemId,

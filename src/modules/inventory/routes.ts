@@ -132,7 +132,8 @@ const lotReceiveBody = Type.Object({
   openedOn: Type.Optional(Type.Union([Type.String(), Type.Null()])),
   qtyChips: Type.Optional(Type.Array(Type.Number(), { maxItems: 15 })),
   notes: Type.Optional(Type.String()),
-  manufacturerLot: Type.String({ minLength: 1, maxLength: 64 }),
+  manufacturerLot: Type.Optional(Type.String({ maxLength: 64 })),
+  internalCode: Type.Optional(Type.String({ maxLength: 64 })),
   batchNumber: Type.Optional(Type.String({ maxLength: 64 })),
   manufacturedOn: Type.Optional(Type.Union([Type.String(), Type.Null()])),
   packedOn: Type.Optional(Type.Union([Type.String(), Type.Null()])),
@@ -718,7 +719,8 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
       preHandler: [requirePermission(PERMISSIONS.INVENTORY_LOTS_MANAGE)],
       schema: {
         body: Type.Object({
-          manufacturerLot: Type.String({ minLength: 1, maxLength: 64 }),
+          manufacturerLot: Type.Optional(Type.String({ maxLength: 64 })),
+          internalCode: Type.Optional(Type.String({ maxLength: 64 })),
         }),
       },
     },
@@ -729,7 +731,7 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
         await lots().updateLotIdentity(
           request.user!,
           id,
-          request.body as { manufacturerLot: string },
+          request.body as { manufacturerLot?: string; internalCode?: string },
           metaOf(request),
         ),
       );

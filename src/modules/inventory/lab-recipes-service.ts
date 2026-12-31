@@ -9,7 +9,7 @@ import { writeAuditLog } from '../audit/write-audit-log';
 import { canManageLab, type RequestMeta } from './access';
 import { buildGelLines, formatGelRunLabel, type GelComponentKey } from './gel-chart';
 import { convertLabQty, MANUAL_PROTOCOL_UNITS, normalizeManualUnit } from './lab-units';
-import { allocateLabIds, displayLabId, INTERNAL_MANUFACTURER_LOT, nextLotSeq } from './lot-identity';
+import { allocateLabIds, displayLabId, MISSING_MANUFACTURER_LOT, nextLotSeq } from './lot-identity';
 import { findPcrTestingType, PCR_TESTING_TYPES } from './pcr-testing-templates';
 import { deductKitUsage, listPublicKits } from './kit-usage';
 import { buildPcrUsageLines, deductPcrUsageLines, listPublicPcrStock } from './pcr-usage';
@@ -1560,14 +1560,14 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         }
 
         const [labId] = await allocateLabIds(supabase, 1);
-        const lotSeq = await nextLotSeq(supabase, recipe.outputCatalogItemId, INTERNAL_MANUFACTURER_LOT);
+        const lotSeq = await nextLotSeq(supabase, recipe.outputCatalogItemId, MISSING_MANUFACTURER_LOT);
         const chips = Array.isArray(catalog.default_qty_chips) ? catalog.default_qty_chips : [];
         const { data: insertedLot, error: lotInsertError } = await supabase
           .from('inventory_lots')
           .insert({
             lot_code: labId,
             lab_id: labId,
-            manufacturer_lot: INTERNAL_MANUFACTURER_LOT,
+            manufacturer_lot: MISSING_MANUFACTURER_LOT,
             lot_seq: lotSeq,
             qr_token: newQrToken(),
             catalog_item_id: recipe.outputCatalogItemId,

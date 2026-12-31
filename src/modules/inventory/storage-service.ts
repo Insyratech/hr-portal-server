@@ -3,7 +3,7 @@ import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
 import { canManageLots, canManagePlastic } from './access';
-import { displayLabId } from './lot-identity';
+import { displayLabId, displayManufacturerLot } from './lot-identity';
 import { createInventoryCentralQrsService } from './central-qrs-service';
 import type {
   InventoryStorageArea,
@@ -51,7 +51,7 @@ export function createInventoryStorageService(supabase: HrDataClient) {
         const { data: lotRows, error: lotError } = await supabase
           .from('inventory_lots')
           .select(
-            'id, lot_code, lab_id, manufacturer_lot, lot_seq, remaining_qty, received_qty, unit, status, purchase_date, expiry_date, inventory_catalog_items(name, catalog_number, inventory_categories(name)), inventory_locations(name)',
+            'id, lot_code, lab_id, manufacturer_lot, internal_code, lot_seq, remaining_qty, received_qty, unit, status, purchase_date, expiry_date, inventory_catalog_items(name, catalog_number, inventory_categories(name)), inventory_locations(name)',
           )
           .eq('central_qr_id', central.id)
           .neq('status', 'void')
@@ -73,7 +73,8 @@ export function createInventoryStorageService(supabase: HrDataClient) {
             id: String(row.id),
             lotCode: displayLabId(row.lab_id as string | null, String(row.lot_code ?? '')),
             labId: displayLabId(row.lab_id as string | null, String(row.lot_code ?? '')),
-            manufacturerLot: String(row.manufacturer_lot ?? '').trim(),
+            manufacturerLot: displayManufacturerLot(String(row.manufacturer_lot ?? '')),
+            internalCode: String(row.internal_code ?? '').trim(),
             lotSeq: Number(row.lot_seq) || 0,
             catalogItemName: catalog?.name ?? '',
             categoryName: category?.name ?? '',

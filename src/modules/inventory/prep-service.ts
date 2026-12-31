@@ -6,7 +6,7 @@ import { todayInIst } from '../../shared/ist-format';
 import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
 import { canManagePrep, type RequestMeta } from './access';
-import { allocateLabIds, displayLabId, INTERNAL_MANUFACTURER_LOT, nextLotSeq } from './lot-identity';
+import { allocateLabIds, displayLabId, MISSING_MANUFACTURER_LOT, nextLotSeq } from './lot-identity';
 import type {
   InventoryPrepInput,
   InventoryPrepSession,
@@ -503,7 +503,7 @@ export function createInventoryPrepService(supabase: HrDataClient) {
       }
 
       const [labId] = await allocateLabIds(supabase, 1);
-      const lotSeq = await nextLotSeq(supabase, session.catalogItemId, INTERNAL_MANUFACTURER_LOT);
+      const lotSeq = await nextLotSeq(supabase, session.catalogItemId, MISSING_MANUFACTURER_LOT);
       const qrToken = newQrToken();
       const purchaseDate = todayInIst();
       const notes =
@@ -523,7 +523,7 @@ export function createInventoryPrepService(supabase: HrDataClient) {
         .insert({
           lot_code: labId,
           lab_id: labId,
-          manufacturer_lot: INTERNAL_MANUFACTURER_LOT,
+          manufacturer_lot: MISSING_MANUFACTURER_LOT,
           lot_seq: lotSeq,
           qr_token: qrToken,
           catalog_item_id: session.catalogItemId,
