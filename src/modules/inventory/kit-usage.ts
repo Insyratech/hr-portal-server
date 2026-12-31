@@ -3,6 +3,7 @@ import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import { displayLabId, displayManufacturerLot } from './lot-identity';
 import { isKitCategory, KIT_REACTION_UNIT } from './lot-receipt';
+import { labIssueFailureMessage } from './lab-usage-stock';
 import type { InventoryLabUsageComponentLine, InventoryPublicKit } from './types';
 
 type KitLotRow = {
@@ -237,7 +238,7 @@ export async function deductKitUsage(
   if (Number(lot.remaining_qty) + 0.0001 < reactionsUsed) {
     throw new AppError(
       API_ERROR_CODES.VALIDATION_ERROR,
-      `${displayLabId(lot.lab_id, lot.lot_code)} does not have enough reactions.`,
+      `${displayLabId(lot.lab_id, lot.lot_code)} does not have enough reactions. Need ${reactionsUsed}, kit has ${lot.remaining_qty}.`,
       400,
     );
   }
@@ -279,7 +280,7 @@ export async function deductKitUsage(
   if (rpcError) {
     throw new AppError(
       API_ERROR_CODES.VALIDATION_ERROR,
-      rpcError.message || `Could not deduct reactions from ${labId}.`,
+      labIssueFailureMessage(rpcError.message, `Could not deduct reactions from ${labId}.`),
       400,
     );
   }

@@ -13,6 +13,11 @@ import { allocateLabIds, displayLabId, MISSING_MANUFACTURER_LOT, nextLotSeq } fr
 import { findPcrTestingType, PCR_TESTING_TYPES } from './pcr-testing-templates';
 import { deductKitUsage, listPublicKits } from './kit-usage';
 import { loadInsideLabCatalogMatches, matchLabCatalogItem } from './lab-catalog-match';
+import {
+  abortUnrecordedUsage,
+  labIssueFailureMessage,
+  type IssuedLotQty,
+} from './lab-usage-stock';
 import { buildPcrUsageLines, deductPcrUsageLines, listPublicPcrStock } from './pcr-usage';
 import type {
   InventoryLabActivity,
@@ -1133,14 +1138,23 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
 
       if (input.usingKit) {
         const reactionsUsed = Number(input.kitReactions);
-        const deducted = await deductKitUsage(supabase, {
-          centralQrId: centralRow.id,
-          employeeId: input.employeeId,
-          activityName: activity.name,
-          usageMode,
-          kitLotId: input.kitLotId ?? '',
-          reactionsUsed,
-        });
+        let deducted: Awaited<ReturnType<typeof deductKitUsage>>;
+        try {
+          deducted = await deductKitUsage(supabase, {
+            centralQrId: centralRow.id,
+            employeeId: input.employeeId,
+            activityName: activity.name,
+            usageMode,
+            kitLotId: input.kitLotId ?? '',
+            reactionsUsed,
+          });
+        } catch (cause) {
+          if (cause instanceof AppError) {
+            if (cause.message.includes('Usage was not recorded')) throw cause;
+            usageNotRecorded(cause.message);
+          }
+          throw cause;
+        }
         const { data: submission, error: submissionError } = await supabase
           .from('inventory_lab_usage_submissions')
           .insert({
@@ -1158,11 +1172,14 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
           .select('id')
           .single();
         if (submissionError || !submission) {
-          throw new AppError(
-            API_ERROR_CODES.INTERNAL_ERROR,
-            submissionError?.message ?? 'Kit usage deducted but submission log failed.',
-            500,
-          );
+          return abortUnrecordedUsage(supabase, {
+            message: submissionError?.message || 'Could not save the kit usage log.',
+            issued: deducted.line.lotId
+              ? [{ lotId: deducted.line.lotId, qty: reactionsUsed }]
+              : [],
+            employeeId: input.employeeId,
+            statusCode: 500,
+          });
         }
         await writeAuditLog(supabase, {
           actorId: null,
@@ -1438,21 +1455,71 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         );
       }
 
+      type OutputLotPlan = {
+        outputQty: number;
+        unit: string;
+        chips: unknown[];
+        locationId: string;
+        catalogItemId: string;
+      };
+      let outputPlan: OutputLotPlan | null = null;
+      if (usageMode === 'recipe' && recipe?.createsOutputLot) {
+        if (!recipe.outputCatalogItemId) {
+          usageNotRecorded(
+            'This recipe creates an output lot but has no output catalog item. Ask Inventory Manager to set one.',
+          );
+        }
+        const outputQty =
+          input.outputQty !== undefined && input.outputQty !== null
+            ? Number(input.outputQty)
+            : recipe.finalVolumeValue;
+        if (outputQty === null || !Number.isFinite(outputQty) || outputQty <= 0) {
+          usageNotRecorded('Output quantity is required when creating a reagent lot.');
+        }
+        const { data: catalog, error: catalogError } = await supabase
+          .from('inventory_catalog_items')
+          .select('id, unit, default_qty_chips, status')
+          .eq('id', recipe.outputCatalogItemId)
+          .single();
+        if (catalogError || !catalog || catalog.status !== 'active') {
+          usageNotRecorded('Output catalog item is invalid.');
+        }
+        const { data: location } = await supabase
+          .from('inventory_locations')
+          .select('id')
+          .eq('status', 'active')
+          .order('name')
+          .limit(1)
+          .maybeSingle();
+        if (!location) {
+          usageNotRecorded('No active location to store the output lot.');
+        }
+        outputPlan = {
+          outputQty,
+          unit: (recipe.finalVolumeUnit || catalog.unit || 'mL').trim(),
+          chips: Array.isArray(catalog.default_qty_chips) ? catalog.default_qty_chips : [],
+          locationId: location.id,
+          catalogItemId: recipe.outputCatalogItemId,
+        };
+      }
+
+      const issued: IssuedLotQty[] = [];
       const usageLines: InventoryLabUsageComponentLine[] = [];
       if (usageMode === 'pcr') {
         try {
-          usageLines.push(
-            ...(await deductPcrUsageLines(supabase, {
-              employeeId: input.employeeId,
-              activityName: activity.name,
-              runLabel,
-              quantityMultiplier,
-              lines: lines as InventoryLabUsageComponentLine[],
-            })),
-          );
+          const deducted = await deductPcrUsageLines(supabase, {
+            employeeId: input.employeeId,
+            activityName: activity.name,
+            runLabel,
+            quantityMultiplier,
+            lines: lines as InventoryLabUsageComponentLine[],
+          });
+          usageLines.push(...deducted.lines);
+          issued.push(...deducted.issued);
         } catch (cause) {
           if (cause instanceof AppError) {
-            usageNotRecorded(cause.message.replace(/\s*Usage was not recorded\.$/, ''));
+            if (cause.message.includes('Usage was not recorded')) throw cause;
+            usageNotRecorded(cause.message);
           }
           throw cause;
         }
@@ -1571,9 +1638,11 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
           const lotUnit = normalizeManualUnit(lot.unit || plan.compareUnit);
           const needInLotUnit = convertLabQty(remainingToIssue, plan.compareUnit, lotUnit);
           if (needInLotUnit === null) {
-            usageNotRecorded(
-              `Cannot deduct ${plan.name}. Lot unit ${lot.unit} does not match ${plan.unit}.`,
-            );
+            return abortUnrecordedUsage(supabase, {
+              message: `Cannot deduct ${plan.name}. Lot unit ${lot.unit} does not match ${plan.unit}.`,
+              issued,
+              employeeId: input.employeeId,
+            });
           }
           const available = Number(lot.remaining_qty);
           const take = Math.min(available, needInLotUnit);
@@ -1589,14 +1658,26 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
             p_prep_session_id: null,
           });
           if (rpcError) {
-            usageNotRecorded(rpcError.message || `Could not deduct ${plan.name} from ${lot.lot_code}.`);
+            return abortUnrecordedUsage(supabase, {
+              message: labIssueFailureMessage(
+                rpcError.message,
+                `Could not deduct ${plan.name} from ${lot.lot_code}.`,
+              ),
+              issued,
+              employeeId: input.employeeId,
+            });
           }
+          issued.push({ lotId: lot.id, qty: take });
           if (!lotId) lotId = lot.id;
           const takenInRequestUnit = convertLabQty(take, lotUnit, plan.compareUnit) ?? take;
           remainingToIssue = Math.round((remainingToIssue - takenInRequestUnit) * 10000) / 10000;
         }
         if (remainingToIssue > 0.0001 || !lotId) {
-          usageNotRecorded(`Cannot deduct ${plan.name}. Inside lab stock changed before the deduction finished.`);
+          return abortUnrecordedUsage(supabase, {
+            message: `Cannot deduct ${plan.name}. Inside lab stock changed before the deduction finished.`,
+            issued,
+            employeeId: input.employeeId,
+          });
         }
         deductedPlans.push({
           lotId,
@@ -1627,49 +1708,9 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
 
       let outputLotId: string | null = null;
       let outputLotCode: string | null = null;
-      if (usageMode === 'recipe' && recipe?.createsOutputLot) {
-        if (!recipe.outputCatalogItemId) {
-          throw new AppError(
-            API_ERROR_CODES.VALIDATION_ERROR,
-            'This recipe creates an output lot but has no output catalog item. Ask Inventory Manager to set one.',
-            400,
-          );
-        }
-        const outputQty =
-          input.outputQty !== undefined && input.outputQty !== null
-            ? Number(input.outputQty)
-            : recipe.finalVolumeValue;
-        if (outputQty === null || !Number.isFinite(outputQty) || outputQty <= 0) {
-          throw new AppError(
-            API_ERROR_CODES.VALIDATION_ERROR,
-            'Output quantity is required when creating a reagent lot.',
-            400,
-          );
-        }
-
-        const { data: catalog, error: catalogError } = await supabase
-          .from('inventory_catalog_items')
-          .select('id, unit, default_qty_chips, status')
-          .eq('id', recipe.outputCatalogItemId)
-          .single();
-        if (catalogError || !catalog || catalog.status !== 'active') {
-          throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Output catalog item is invalid.', 400);
-        }
-
-        const { data: location } = await supabase
-          .from('inventory_locations')
-          .select('id')
-          .eq('status', 'active')
-          .order('name')
-          .limit(1)
-          .maybeSingle();
-        if (!location) {
-          throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'No active location to store the output lot.', 400);
-        }
-
+      if (outputPlan && recipe) {
         const [labId] = await allocateLabIds(supabase, 1);
-        const lotSeq = await nextLotSeq(supabase, recipe.outputCatalogItemId, MISSING_MANUFACTURER_LOT);
-        const chips = Array.isArray(catalog.default_qty_chips) ? catalog.default_qty_chips : [];
+        const lotSeq = await nextLotSeq(supabase, outputPlan.catalogItemId, MISSING_MANUFACTURER_LOT);
         const { data: insertedLot, error: lotInsertError } = await supabase
           .from('inventory_lots')
           .insert({
@@ -1678,20 +1719,20 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
             manufacturer_lot: MISSING_MANUFACTURER_LOT,
             lot_seq: lotSeq,
             qr_token: newQrToken(),
-            catalog_item_id: recipe.outputCatalogItemId,
-            location_id: location.id,
+            catalog_item_id: outputPlan.catalogItemId,
+            location_id: outputPlan.locationId,
             central_qr_id: centralRow.id,
             supplier_name: 'Lab prep',
             supplier_type: 'internal',
             purchase_date: todayInIst(),
-            received_qty: outputQty,
-            remaining_qty: outputQty,
-            unit: (recipe.finalVolumeUnit || catalog.unit || 'mL').trim(),
+            received_qty: outputPlan.outputQty,
+            remaining_qty: outputPlan.outputQty,
+            unit: outputPlan.unit,
             total_cost: 0,
             component_cost_total: 0,
             origin: 'prep',
             counts_toward_purchase_expense: false,
-            qty_chips: chips,
+            qty_chips: outputPlan.chips,
             notes: `Inside lab · ${recipe.name} · ${employee.full_name}`,
             received_by: input.employeeId,
             status: 'active',
@@ -1699,23 +1740,33 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
           .select('id, lot_code, lab_id')
           .single();
         if (lotInsertError || !insertedLot) {
-          throw new AppError(
-            API_ERROR_CODES.INTERNAL_ERROR,
-            lotInsertError?.message ?? 'Failed to create output reagent lot.',
-            500,
-          );
+          return abortUnrecordedUsage(supabase, {
+            message: lotInsertError?.message || 'Failed to create output reagent lot.',
+            issued,
+            employeeId: input.employeeId,
+            statusCode: 500,
+          });
         }
-        await supabase.from('inventory_movements').insert({
+        const { error: outputMovementError } = await supabase.from('inventory_movements').insert({
           lot_id: insertedLot.id,
           movement_type: 'receive',
-          qty: outputQty,
+          qty: outputPlan.outputQty,
           qty_before: 0,
-          qty_after: outputQty,
-          unit: (recipe.finalVolumeUnit || catalog.unit || 'mL').trim(),
+          qty_after: outputPlan.outputQty,
+          unit: outputPlan.unit,
           employee_id: input.employeeId,
           notes: `Lab recipe output · ${recipe.name}`,
           created_by: null,
         });
+        if (outputMovementError) {
+          return abortUnrecordedUsage(supabase, {
+            message: outputMovementError.message || 'Failed to record the output reagent lot.',
+            issued,
+            employeeId: input.employeeId,
+            outputLotId: insertedLot.id,
+            statusCode: 500,
+          });
+        }
         outputLotId = insertedLot.id;
         outputLotCode = displayLabId(insertedLot.lab_id, insertedLot.lot_code);
       }
@@ -1745,11 +1796,13 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         .select('id')
         .single();
       if (submissionError || !submission) {
-        throw new AppError(
-          API_ERROR_CODES.INTERNAL_ERROR,
-          submissionError?.message ?? 'Usage deducted but submission log failed.',
-          500,
-        );
+        return abortUnrecordedUsage(supabase, {
+          message: submissionError?.message || 'Could not save the usage log.',
+          issued,
+          employeeId: input.employeeId,
+          outputLotId,
+          statusCode: 500,
+        });
       }
 
       await writeAuditLog(supabase, {

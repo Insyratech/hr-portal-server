@@ -2,6 +2,11 @@ import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import { convertLabQty, MANUAL_PROTOCOL_UNITS, normalizeManualUnit } from './lab-units';
+import {
+  abortUnrecordedUsage,
+  labIssueFailureMessage,
+  type IssuedLotQty,
+} from './lab-usage-stock';
 import { displayLabId, displayManufacturerLot } from './lot-identity';
 import type {
   InventoryLabUsageComponentLine,
@@ -484,7 +489,7 @@ export async function deductPcrUsageLines(
     quantityMultiplier: number;
     lines: InventoryLabUsageComponentLine[];
   },
-): Promise<InventoryLabUsageComponentLine[]> {
+): Promise<{ lines: InventoryLabUsageComponentLine[]; issued: IssuedLotQty[] }> {
   const neededByLot = new Map<string, { qty: number; unit: string; name: string }>();
   for (const line of input.lines) {
     if (!line.lotId || line.quantityValue === null || line.quantityValue <= 0) continue;
@@ -508,6 +513,7 @@ export async function deductPcrUsageLines(
     current.qty = Math.round((current.qty + added) * 10000) / 10000;
   }
 
+  const planned: Array<{ lotId: string; take: number; name: string; labId: string }> = [];
   for (const [lotId, need] of neededByLot) {
     const { data, error } = await supabase
       .from('inventory_lots')
@@ -533,32 +539,49 @@ export async function deductPcrUsageLines(
       );
     }
     const take = Math.round(needInLotUnit * 10000) / 10000;
-    if (Number(lot.remaining_qty) + 0.0001 < take) {
+    if (lot.status !== 'active' || Number(lot.remaining_qty) + 0.0001 < take) {
       throw new AppError(
         API_ERROR_CODES.VALIDATION_ERROR,
         `${displayLabId(lot.lab_id, lot.lot_code)} does not have enough ${need.name}. Need ${take} ${lot.unit}, vial has ${lot.remaining_qty} ${lot.unit}.`,
         400,
       );
     }
+    planned.push({
+      lotId,
+      take,
+      name: need.name,
+      labId: displayLabId(lot.lab_id, lot.lot_code),
+    });
+  }
+
+  const issued: IssuedLotQty[] = [];
+  for (const plan of planned) {
     const { error: rpcError } = await supabase.rpc('inventory_issue_lot', {
-      p_lot_id: lotId,
-      p_qty: take,
+      p_lot_id: plan.lotId,
+      p_qty: plan.take,
       p_employee_id: input.employeeId,
       p_notes: `Lab usage · ${input.activityName} · ${input.runLabel} · ${input.quantityMultiplier}X`,
       p_created_by: null,
       p_prep_session_id: null,
     });
     if (rpcError) {
-      throw new AppError(
-        API_ERROR_CODES.VALIDATION_ERROR,
-        rpcError.message || `Could not deduct ${need.name} from ${displayLabId(lot.lab_id, lot.lot_code)}.`,
-        400,
-      );
+      return abortUnrecordedUsage(supabase, {
+        message: labIssueFailureMessage(
+          rpcError.message,
+          `Could not deduct ${plan.name} from ${plan.labId}.`,
+        ),
+        issued,
+        employeeId: input.employeeId,
+      });
     }
+    issued.push({ lotId: plan.lotId, qty: plan.take });
   }
 
-  return input.lines.map((line) => ({
-    ...line,
-    qtyDeducted: line.lotId && line.quantityValue !== null && line.quantityValue > 0 ? line.quantityValue : null,
-  }));
+  return {
+    issued,
+    lines: input.lines.map((line) => ({
+      ...line,
+      qtyDeducted: line.lotId && line.quantityValue !== null && line.quantityValue > 0 ? line.quantityValue : null,
+    })),
+  };
 }

@@ -145,8 +145,7 @@ export async function loadInsideLabCatalogMatches(
     .from('inventory_lots')
     .select('catalog_item_id, unit')
     .eq('central_qr_id', centralQrId)
-    .eq('status', 'active')
-    .gt('remaining_qty', 0);
+    .in('status', ['active', 'depleted']);
   if (lotError) {
     throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to match Inside lab stock for deduction.', 500);
   }
