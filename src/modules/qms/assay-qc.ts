@@ -214,6 +214,7 @@ function integer(value: unknown, label: string, min: number, max: number, requir
     return 0;
   }
   const parsed = typeof value === 'number' ? value : Number(value);
+  if (!required && parsed === 0) return 0;
   if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
     return fail(`${label} must be a whole number from ${min} to ${max}.`);
   }

@@ -6,6 +6,7 @@ import {
   parseAssayQcPhase1,
   parseAssayQcPhase2,
   parseAssayQcPhase3,
+  restoreAssayQcPhase1,
 } from './assay-qc';
 
 const lot = {
@@ -28,6 +29,16 @@ const instrument = {
 };
 
 describe('Assay Specific QC parsers', () => {
+  it('restores a newly started draft before targets are entered', () => {
+    const restored = restoreAssayQcPhase1(emptyPhase1('Amogh'), 'Amogh');
+    expect(restored.technician).toBe('Amogh');
+    expect(restored.targetCount).toBe(0);
+    expect(parseAssayQcPhase1(emptyPhase1('Amogh'), false).targetCount).toBe(0);
+    expect(() => parseAssayQcPhase1({ ...emptyPhase1('Amogh'), assay: '1' }, true)).toThrow(
+      'No. of Targets must be a whole number from 1 to 20.',
+    );
+  });
+
   it('accepts a complete phase 1 worksheet', () => {
     const parsed = parseAssayQcPhase1(
       {
