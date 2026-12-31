@@ -8,6 +8,13 @@ import {
   parseAssayQcPhase3,
   restoreAssayQcPhase1,
 } from './assay-qc';
+import { emptyAssayQcPdfData, renderAssayQcPdf } from './assay-qc-pdf';
+import { findFormTemplate } from './form-templates';
+
+const ONE_PIXEL_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
 
 const lot = {
   lotId: '11111111-1111-4111-8111-111111111111',
@@ -133,5 +140,36 @@ describe('Assay Specific QC parsers', () => {
     );
     expect(parsed.materials[0]?.labId).toBe('LAB-000101');
     expect(parsed.plastics[0]?.stockCode).toBe('PLS-001');
+  });
+});
+
+describe('Assay Specific QC PDF', () => {
+  it('adds the signature table after labelled images', () => {
+    const template = findFormTemplate('ASSAY_SPECIFIC_QC');
+    expect(template).toBeTruthy();
+    const blank = emptyAssayQcPdfData(
+      { documentId: '30M/26-27/TEST/RPT/010/AQC/001', fileNumber: '30M/26-27/TEST/RPT/010' },
+      '01',
+    );
+    const withoutImages = renderAssayQcPdf(template!, blank);
+    const withImages = renderAssayQcPdf(template!, {
+      ...blank,
+      images: [
+        {
+          id: '44444444-4444-4444-8444-444444444444',
+          fileName: 'gel.png',
+          contentType: 'image/png',
+          sizeBytes: ONE_PIXEL_PNG.length,
+          sortOrder: 1,
+          bytes: ONE_PIXEL_PNG,
+        },
+      ],
+    });
+    expect(withoutImages.subarray(0, 4).toString()).toBe('%PDF');
+    expect(withImages.subarray(0, 4).toString()).toBe('%PDF');
+    expect(withImages.byteLength).toBeGreaterThan(withoutImages.byteLength);
+    const withoutPages = withoutImages.toString('latin1').match(/\/Type\s*\/Page\b/g)?.length ?? 0;
+    const withPages = withImages.toString('latin1').match(/\/Type\s*\/Page\b/g)?.length ?? 0;
+    expect(withPages).toBe(withoutPages + 2);
   });
 });

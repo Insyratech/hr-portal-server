@@ -395,40 +395,44 @@ export function renderAssayQcPdf(template: QmsFormTemplate, data: AssayQcPdfData
     ],
   );
 
-  heading('AUTHORIZATION');
-  table(
-    [1.3, 1.8, 1.4, 1.2, 1],
-    [
+  function authorization() {
+    heading('AUTHORIZATION');
+    table(
+      [1.3, 1.8, 1.4, 1.2, 1],
       [
-        { text: 'Role', bold: true, fill: true },
-        { text: 'Designation', bold: true, fill: true },
-        { text: 'Name', bold: true, fill: true },
-        { text: 'Signature', bold: true, fill: true },
-        { text: 'Date', bold: true, fill: true },
+        [
+          { text: 'Role', bold: true, fill: true },
+          { text: 'Designation', bold: true, fill: true },
+          { text: 'Name', bold: true, fill: true },
+          { text: 'Signature', bold: true, fill: true },
+          { text: 'Date', bold: true, fill: true },
+        ],
+        [
+          { text: 'Performed By' },
+          { text: 'Junior Research Associate' },
+          { text: dash(data.preparedByName || phase1.technician) },
+          { text: '' },
+          { text: '' },
+        ],
+        [
+          { text: 'Reviewed By' },
+          { text: 'Testing In-charge' },
+          { text: dash(phase1.reviewer) },
+          { text: '' },
+          { text: '' },
+        ],
+        [
+          { text: 'Approved By' },
+          { text: 'QA-QC In-charge' },
+          { text: '' },
+          { text: '' },
+          { text: '' },
+        ],
       ],
-      [
-        { text: 'Performed By' },
-        { text: 'Junior Research Associate' },
-        { text: dash(data.preparedByName || phase1.technician) },
-        { text: '' },
-        { text: '' },
-      ],
-      [
-        { text: 'Reviewed By' },
-        { text: 'Testing In-charge' },
-        { text: dash(phase1.reviewer) },
-        { text: '' },
-        { text: '' },
-      ],
-      [
-        { text: 'Approved By' },
-        { text: 'QA-QC In-charge' },
-        { text: '' },
-        { text: '' },
-        { text: '' },
-      ],
-    ],
-  );
+    );
+  }
+
+  authorization();
 
   newPage('qc-form', 'QC Form');
   heading('SAMPLE DETAILS');
@@ -556,6 +560,11 @@ export function renderAssayQcPdf(template: QmsFormTemplate, data: AssayQcPdfData
     useFont(doc, 'normal', 10);
     doc.text('Performed: ______________________', LEFT, y + 10);
     doc.text('Verified: ______________________', LEFT + WIDTH / 2, y + 10);
+  }
+
+  if (data.images.length > 0) {
+    newPage('worksheet', template.name);
+    authorization();
   }
 
   const pageCount = doc.getNumberOfPages();
