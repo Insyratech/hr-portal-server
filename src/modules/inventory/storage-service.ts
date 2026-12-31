@@ -131,7 +131,7 @@ export function createInventoryStorageService(supabase: HrDataClient) {
         const lotIds = lots.map((row) => row.id);
         const { data: lotMoves } = await supabase
           .from('inventory_movements')
-          .select('id, lot_id, movement_type, qty, unit, notes, created_at, employees(full_name), inventory_lots(lot_code, lab_id)')
+          .select('id, lot_id, movement_type, qty, unit, notes, created_at, employees!employee_id(full_name), inventory_lots(lot_code, lab_id)')
           .in('lot_id', lotIds)
           .order('created_at', { ascending: false })
           .limit(40);
@@ -162,7 +162,7 @@ export function createInventoryStorageService(supabase: HrDataClient) {
         const { data: plasticMoves } = await supabase
           .from('inventory_plastic_movements')
           .select(
-            'id, plastic_stock_id, movement_type, boxes, unit, notes, created_at, employees(full_name), inventory_plastic_stock(stock_code)',
+            'id, plastic_stock_id, movement_type, boxes, unit, notes, created_at, employees!employee_id(full_name), inventory_plastic_stock(stock_code)',
           )
           .in('plastic_stock_id', plasticIds)
           .order('created_at', { ascending: false })

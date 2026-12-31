@@ -715,7 +715,7 @@ export function createInventoryLotsService(supabase: HrDataClient) {
       }
       const { data, error } = await supabase
         .from('inventory_movements')
-        .select('*, employees(employee_code, full_name)')
+        .select('*, employees!employee_id(employee_code, full_name)')
         .eq('lot_id', lotId)
         .order('created_at', { ascending: false });
       if (error) {
