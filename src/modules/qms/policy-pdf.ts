@@ -16,6 +16,22 @@ const FOOTER_TOP = PAGE_HEIGHT - 46;
 const BODY_SIZE = 10;
 const BODY_LINE = 13;
 const HEADING_SIZE = 11;
+const HEADING_BEFORE = 12;
+const HEADING_AFTER = 16;
+const HEADER_TOP = 28;
+const HEADER_LOGO_BOTTOM = 78;
+const HEADER_META_BOTTOM = 98;
+const HEADER_BOTTOM = 132;
+const CONTENT_START = 148;
+const LOGO_NATIVE_RATIO = 479 / 128;
+const LOGO_HEIGHT = 35;
+const LOGO_WIDTH = LOGO_HEIGHT * LOGO_NATIVE_RATIO;
+const LOGO_SPLIT = LEFT + 148;
+const DEPARTMENT_SPLIT = LEFT + CONTENT_WIDTH / 2;
+const AUTHORISATION_HEADING_GAP = 12;
+const AUTHORISATION_HEADER_HEIGHT = 20;
+const AUTHORISATION_ROW_HEIGHT = 28;
+const AUTHORISATION_BOTTOM = PAGE_HEIGHT - 48;
 
 const ITALIC_PATHS = [
   '/System/Library/Fonts/Supplemental/Times New Roman Italic.ttf',
@@ -52,10 +68,14 @@ export function renderPolicyPdf(
     });
   }
 
-  cursor = ensureSpace(doc, policy, identity, cursor, 168, () => page, (next) => {
-    page = next;
-  });
-  drawAuthorisation(doc, policy, cursor);
+  const authorisationHeight =
+    AUTHORISATION_HEADING_GAP + AUTHORISATION_HEADER_HEIGHT + AUTHORISATION_ROW_HEIGHT * 3;
+  const signatureTop = AUTHORISATION_BOTTOM - authorisationHeight;
+  if (cursor + HEADING_BEFORE > signatureTop) {
+    page += 1;
+    drawPage(doc, policy, identity, page);
+  }
+  drawAuthorisation(doc, policy, signatureTop);
   stampPageNumbers(doc, identity.fileNumber, page);
   return Buffer.from(doc.output('arraybuffer'));
 }
@@ -91,23 +111,26 @@ function drawPage(
   if (page > 1) doc.addPage();
   doc.setDrawColor(30);
   doc.setLineWidth(0.8);
-  doc.rect(LEFT, 28, CONTENT_WIDTH, 104);
+  doc.rect(LEFT, HEADER_TOP, CONTENT_WIDTH, HEADER_BOTTOM - HEADER_TOP);
 
-  doc.addImage(logo(), 'PNG', LEFT + 8, 34, 108, 36);
-  doc.line(LEFT + 124, 28, LEFT + 124, 78);
+  const logoX = LEFT + (LOGO_SPLIT - LEFT - LOGO_WIDTH) / 2;
+  const logoY = HEADER_TOP + (HEADER_LOGO_BOTTOM - HEADER_TOP - LOGO_HEIGHT) / 2;
+  doc.addImage(logo(), 'PNG', logoX, logoY, LOGO_WIDTH, LOGO_HEIGHT);
+  doc.line(LOGO_SPLIT, HEADER_TOP, LOGO_SPLIT, HEADER_LOGO_BOTTOM);
   useFont(doc, 'bold', 11);
-  doc.text(`Title: ${policy.title}`, LEFT + 132, 44);
+  doc.text(`Title: ${policy.title}`, LOGO_SPLIT + 8, 44);
   useFont(doc, 'normal', 8);
   const notice = doc.splitTextToSize(
     'This document contains confidential information and must not be copied or reproduced without prior consent.',
-    CONTENT_WIDTH - 144,
+    RIGHT - LOGO_SPLIT - 16,
   ) as string[];
-  doc.text(notice, LEFT + 132, 58);
+  doc.text(notice, LOGO_SPLIT + 8, 58);
 
-  doc.line(LEFT, 78, RIGHT, 78);
-  doc.line(LEFT, 98, RIGHT, 98);
-  doc.line(LEFT + 250, 78, LEFT + 250, 98);
-  doc.line(LEFT + 390, 78, LEFT + 390, 132);
+  doc.line(LEFT, HEADER_LOGO_BOTTOM, RIGHT, HEADER_LOGO_BOTTOM);
+  doc.line(LEFT, HEADER_META_BOTTOM, RIGHT, HEADER_META_BOTTOM);
+  doc.line(LEFT + 250, HEADER_LOGO_BOTTOM, LEFT + 250, HEADER_META_BOTTOM);
+  doc.line(LEFT + 390, HEADER_LOGO_BOTTOM, LEFT + 390, HEADER_META_BOTTOM);
+  doc.line(DEPARTMENT_SPLIT, HEADER_META_BOTTOM, DEPARTMENT_SPLIT, HEADER_BOTTOM);
   useFont(doc, 'bold', 8);
   doc.text('Document ID:', LEFT + 6, 91);
   useFont(doc, 'normal', 8);
@@ -126,15 +149,12 @@ function drawPage(
   useFont(doc, 'normal', 8);
   doc.text(policy.printedDepartment, LEFT + 64, 116);
   useFont(doc, 'bold', 8);
-  doc.text('Prepared by:', LEFT + 396, 110);
+  doc.text('Prepared by:', DEPARTMENT_SPLIT + 6, 116);
   useFont(doc, 'normal', 8);
-  const preparedLines = doc.splitTextToSize(policy.preparedBy, RIGHT - LEFT - 404) as string[];
-  preparedLines.forEach((line, index) => {
-    doc.text(line, LEFT + 396, 120 + index * 9);
-  });
+  doc.text(policy.preparedBy, DEPARTMENT_SPLIT + 62, 116);
 
   drawFooter(doc, identity.fileNumber);
-  return 148;
+  return CONTENT_START;
 }
 
 function drawFooter(doc: jsPDF, fileNumber: string): void {
@@ -162,10 +182,11 @@ function drawBlock(
   setPage: (page: number) => void,
 ): number {
   if (block.kind === 'heading' || block.kind === 'subheading') {
-    cursor = ensureSpace(doc, policy, identity, cursor, 22, getPage, setPage);
+    if (cursor > CONTENT_START) cursor += HEADING_BEFORE;
+    cursor = ensureSpace(doc, policy, identity, cursor, HEADING_SIZE + HEADING_AFTER, getPage, setPage);
     useFont(doc, 'bold', block.kind === 'heading' ? HEADING_SIZE : BODY_SIZE);
     doc.text(printable(resolvePolicyText(block.text, replacements)), LEFT, cursor);
-    return cursor + 16;
+    return cursor + HEADING_AFTER;
   }
 
   if (block.kind === 'paragraph') {
@@ -326,7 +347,7 @@ function drawTableRow(
 function drawAuthorisation(doc: jsPDF, policy: QmsPolicyDocument, cursor: number): void {
   useFont(doc, 'bold', HEADING_SIZE);
   doc.text(policy.authorisation.heading, LEFT, cursor);
-  cursor += 12;
+  cursor += AUTHORISATION_HEADING_GAP;
   const headers = ['Role', 'Designation', 'Name', 'Signature & Date'];
   const widths = [0.18, 0.34, 0.22, 0.26].map((share) => share * CONTENT_WIDTH);
   const rows = [
@@ -334,12 +355,11 @@ function drawAuthorisation(doc: jsPDF, policy: QmsPolicyDocument, cursor: number
     ['Verified by', policy.authorisation.verifiedBy, '', ''],
     ['Approved by', policy.authorisation.approvedBy, '', ''],
   ];
-  const headerHeight = 20;
-  drawTableRow(doc, LEFT, cursor, widths, headers, headerHeight, true);
-  cursor += headerHeight;
+  drawTableRow(doc, LEFT, cursor, widths, headers, AUTHORISATION_HEADER_HEIGHT, true);
+  cursor += AUTHORISATION_HEADER_HEIGHT;
   for (const row of rows) {
-    drawTableRow(doc, LEFT, cursor, widths, row, 28, false);
-    cursor += 28;
+    drawTableRow(doc, LEFT, cursor, widths, row, AUTHORISATION_ROW_HEIGHT, false);
+    cursor += AUTHORISATION_ROW_HEIGHT;
   }
 }
 
