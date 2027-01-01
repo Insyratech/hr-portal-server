@@ -36,8 +36,13 @@ describe('isBelowReorderLevel', () => {
     expect(isBelowReorderLevel(5, 15)).toBe(false);
   });
 
-  it('skips empty or invalid quantities', () => {
-    expect(isBelowReorderLevel(0, 50)).toBe(false);
+  it('alerts when the lot or pack is empty', () => {
+    expect(isBelowReorderLevel(0, 10)).toBe(true);
+    expect(isBelowReorderLevel(0, 50)).toBe(true);
+  });
+
+  it('skips invalid quantities', () => {
+    expect(isBelowReorderLevel(-1, 50)).toBe(false);
     expect(isBelowReorderLevel(5, 0)).toBe(false);
     expect(isBelowReorderLevel(Number.NaN, 50)).toBe(false);
   });
@@ -76,6 +81,17 @@ describe('reorderPriority', () => {
       }),
     ).toBe('low');
   });
+
+  it('is high when the stock is empty after recent use', () => {
+    expect(
+      reorderPriority({
+        remaining: 0,
+        issuedInWindow: 4,
+        windowDays: 50,
+        velocityDays: 50,
+      }),
+    ).toBe('high');
+  });
 });
 
 describe('usageWindowDays', () => {
@@ -97,6 +113,7 @@ describe('formatReorderDetail', () => {
         unit: 'g',
         locationName: 'Inside lab',
         usageNote: reorderUsageNote({
+          remaining: 5,
           issuedInWindow: 0,
           windowDays: 15,
           projectedDays: null,

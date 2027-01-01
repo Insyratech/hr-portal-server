@@ -265,6 +265,7 @@ export function createInventoryAlertsService(supabase: HrDataClient) {
         unit: input.unit,
         locationName: input.base.locationName,
         usageNote: reorderUsageNote({
+          remaining: input.remaining,
           issuedInWindow: input.issuedInWindow,
           windowDays: input.windowDays,
           projectedDays: projected,
@@ -284,8 +285,7 @@ export function createInventoryAlertsService(supabase: HrDataClient) {
          inventory_catalog_items(${CATALOG_ALERT_SELECT}),
          inventory_locations(name)`,
       )
-      .eq('status', 'active')
-      .gt('remaining_qty', 0);
+      .in('status', ['active', 'depleted']);
     if (error) {
       throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load lots for alerts.', 500);
     }
@@ -318,7 +318,7 @@ export function createInventoryAlertsService(supabase: HrDataClient) {
       };
 
       const lead = policy.expiryLeadDays;
-      if (row.expiry_date && lead != null && lead >= 0) {
+      if (remaining > 0 && row.expiry_date && lead != null && lead >= 0) {
         const until = daysUntilExpiry(row.expiry_date, today);
         if (until <= lead) {
           alerts.push({
@@ -359,7 +359,12 @@ export function createInventoryAlertsService(supabase: HrDataClient) {
         );
       }
 
-      if (wantsVelocity(policy.alertMode) && policy.velocityDays != null && policy.velocityDays > 0) {
+      if (
+        remaining > 0 &&
+        wantsVelocity(policy.alertMode) &&
+        policy.velocityDays != null &&
+        policy.velocityDays > 0
+      ) {
         const lookback = Math.max(7, policy.velocityDays);
         const issued = issuedSince(issues, row.id, 'lot_id', 'qty', addDaysIso(today, -lookback));
         const projected = projectedDaysRemaining(remaining, issued, lookback);
@@ -386,8 +391,7 @@ export function createInventoryAlertsService(supabase: HrDataClient) {
          inventory_catalog_items(${CATALOG_ALERT_SELECT}),
          inventory_locations(name)`,
       )
-      .eq('status', 'active')
-      .gt('boxes_on_hand', 0);
+      .in('status', ['active', 'depleted']);
     if (error) {
       throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load plastic stock for alerts.', 500);
     }
@@ -446,7 +450,12 @@ export function createInventoryAlertsService(supabase: HrDataClient) {
         );
       }
 
-      if (wantsVelocity(policy.alertMode) && policy.velocityDays != null && policy.velocityDays > 0) {
+      if (
+        onHand > 0 &&
+        wantsVelocity(policy.alertMode) &&
+        policy.velocityDays != null &&
+        policy.velocityDays > 0
+      ) {
         const lookback = Math.max(7, policy.velocityDays);
         const issued = issuedSince(
           issues,

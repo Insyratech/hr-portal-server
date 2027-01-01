@@ -18,7 +18,8 @@ export function usageWindowDays(velocityDays: number | null | undefined): number
 
 export function isBelowReorderLevel(remaining: number, received: number): boolean {
   if (!Number.isFinite(remaining) || !Number.isFinite(received)) return false;
-  if (remaining <= 0 || received <= 0) return false;
+  if (remaining < 0 || received <= 0) return false;
+  if (remaining === 0) return true;
   return scaledQty(remaining) * 10 < scaledQty(received) * Math.round(REORDER_FRACTION * 10);
 }
 
@@ -44,6 +45,9 @@ export function reorderPriority(input: {
   windowDays: number;
   velocityDays: number | null;
 }): ReorderPriority {
+  if (input.remaining <= 0) {
+    return input.issuedInWindow > 0 ? 'high' : 'low';
+  }
   const thresholdDays =
     input.velocityDays != null && input.velocityDays > 0
       ? input.velocityDays
@@ -58,11 +62,18 @@ export function reorderPriority(input: {
 }
 
 export function reorderUsageNote(input: {
+  remaining: number;
   issuedInWindow: number;
   windowDays: number;
   projectedDays: number | null;
   priority: ReorderPriority;
 }): string {
+  if (input.remaining <= 0) {
+    if (input.priority === 'high') {
+      return 'Stock is empty after recent use — order priority is high.';
+    }
+    return `Stock is empty. No recent use in the last ${input.windowDays} days — less urgent.`;
+  }
   if (input.issuedInWindow <= 0 || input.projectedDays == null) {
     return `No recent use in the last ${input.windowDays} days — less urgent.`;
   }
