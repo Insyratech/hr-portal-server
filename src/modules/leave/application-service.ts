@@ -269,7 +269,7 @@ function assertLeavePeriodBounds(code: string, startDate: string, endDate: strin
   if ((normalized === 'CL' || normalized === 'SL' || normalized === 'UL') && datesCrossQuarters(startDate, endDate)) {
     throw new AppError(
       API_ERROR_CODES.LEAVE_PERIOD_MISMATCH,
-      'Casual Leave, Sick Leave, and Unpaid Leave must stay inside one four-month period. Apply separately for each period.',
+      'Casual Leave, Sick Leave, and Unpaid Leave must stay inside one quarter. Apply separately for each quarter.',
       400,
     );
   }

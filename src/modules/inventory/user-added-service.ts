@@ -24,11 +24,14 @@ import {
   requireLotOrLabId,
 } from './lot-identity';
 import { isKitCategory, KIT_REACTION_UNIT } from './lot-receipt';
-import { MANUAL_PROTOCOL_UNITS, normalizeManualUnit } from './lab-units';
 import {
-  isMissingUserAddedTable,
-  isUserAddedRole,
-} from './user-added-roles';
+  assignMasterMixVial,
+  isMasterMixLotName,
+  linkMasterMixVials,
+  MASTER_MIX_FRIDGE_LOCATION,
+} from './master-mix-lots';
+import { MANUAL_PROTOCOL_UNITS, normalizeManualUnit } from './lab-units';
+import { isMissingUserAddedTable, isUserAddedRole } from './user-added-roles';
 import type {
   InventoryCentralQrKind,
   InventoryEmployeeOption,
@@ -141,7 +144,11 @@ export function normalizeCatalogName(value: string | null | undefined): string {
 function requireRole(value: string): InventoryUserAddedRole {
   const role = value.trim();
   if (!isUserAddedRole(role)) {
-    throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Choose where this item should be added.', 400);
+    throw new AppError(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      'Choose where this item should be added.',
+      400,
+    );
   }
   return role;
 }
@@ -211,7 +218,8 @@ async function requirePublicCentral(
     throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'This station QR is inactive.', 400);
   }
   const location = one(
-    station.inventory_locations as { name: string; code: string } | { name: string; code: string }[] | null,
+    station.inventory_locations as
+      { name: string; code: string } | { name: string; code: string }[] | null,
   );
   const stationery = `${station.name ?? ''} ${location?.name ?? ''} ${location?.code ?? ''}`
     .toLowerCase()
@@ -224,7 +232,11 @@ async function requirePublicCentral(
     .eq('status', 'active')
     .maybeSingle();
   if (centralError || !central) {
-    throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'No usage area is available for this item.', 400);
+    throw new AppError(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      'No usage area is available for this item.',
+      400,
+    );
   }
   return central as { id: string; kind: InventoryCentralQrKind; status: string };
 }
@@ -265,7 +277,9 @@ async function findCatalogByNumber(
   const key = normalizeCatalogNumber(catalogNumber).toLowerCase();
   if (!key) return null;
   const rows = await loadActiveCatalogRows(supabase);
-  return rows.find((row) => normalizeCatalogNumber(row.catalog_number).toLowerCase() === key) ?? null;
+  return (
+    rows.find((row) => normalizeCatalogNumber(row.catalog_number).toLowerCase() === key) ?? null
+  );
 }
 
 async function findCatalogsByName(supabase: HrDataClient, name: string): Promise<CatalogRow[]> {
@@ -275,7 +289,10 @@ async function findCatalogsByName(supabase: HrDataClient, name: string): Promise
   return rows.filter((row) => normalizeCatalogName(row.name).toLowerCase() === key);
 }
 
-async function findCatalogById(supabase: HrDataClient, catalogItemId: string): Promise<CatalogRow | null> {
+async function findCatalogById(
+  supabase: HrDataClient,
+  catalogItemId: string,
+): Promise<CatalogRow | null> {
   const { data, error } = await supabase
     .from('inventory_catalog_items')
     .select(CATALOG_LOOKUP_SELECT)
@@ -417,7 +434,13 @@ function assertRoleMatchesCatalog(
     }
     return;
   }
-  if (role === 'master_mix' || role === 'nfw' || role === 'depc' || role === 'primer' || role === 'dna') {
+  if (
+    role === 'master_mix' ||
+    role === 'nfw' ||
+    role === 'depc' ||
+    role === 'primer' ||
+    role === 'dna'
+  ) {
     if (!pcrRoleNameOk(role, catalogName)) {
       throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, pcrRoleHint(role), 400);
     }
@@ -456,38 +479,46 @@ export function createInventoryUserAddedService(supabase: HrDataClient) {
           .order('name'),
       ]);
       if (employeeResult.error || categoryResult.error || locationResult.error) {
-        throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load the add-item form.', 500);
+        throw new AppError(
+          API_ERROR_CODES.INTERNAL_ERROR,
+          'Failed to load the add-item form.',
+          500,
+        );
       }
       return {
-        employees: ((employeeResult.data ?? []) as Array<{
-          id: string;
-          employee_code: string;
-          full_name: string;
-          email: string;
-        }>).map((row) => ({
+        employees: (
+          (employeeResult.data ?? []) as Array<{
+            id: string;
+            employee_code: string;
+            full_name: string;
+            email: string;
+          }>
+        ).map((row) => ({
           id: row.id,
           employeeCode: row.employee_code,
           fullName: row.full_name,
           email: row.email,
         })),
-        categories: ((categoryResult.data ?? []) as Array<{
-          id: string;
-          code: string;
-          name: string;
-          deduction_mode: 'measured' | 'box';
-        }>).map((row) => ({
+        categories: (
+          (categoryResult.data ?? []) as Array<{
+            id: string;
+            code: string;
+            name: string;
+            deduction_mode: 'measured' | 'box';
+          }>
+        ).map((row) => ({
           id: row.id,
           code: row.code,
           name: row.name,
           deductionMode: row.deduction_mode,
         })),
-        locations: ((locationResult.data ?? []) as Array<{ id: string; name: string; code: string }>).map(
-          (row) => ({
-            id: row.id,
-            name: row.name,
-            code: row.code,
-          }),
-        ),
+        locations: (
+          (locationResult.data ?? []) as Array<{ id: string; name: string; code: string }>
+        ).map((row) => ({
+          id: row.id,
+          name: row.name,
+          code: row.code,
+        })),
       };
     },
 
@@ -517,7 +548,11 @@ export function createInventoryUserAddedService(supabase: HrDataClient) {
         );
       }
       if (name.length > 200) {
-        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Item name must be at most 200 characters.', 400);
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'Item name must be at most 200 characters.',
+          400,
+        );
       }
       const matches = (await findCatalogsByName(supabase, name)).map(mapLookupMatch);
       if (matches.length === 1) {
@@ -560,20 +595,32 @@ export function createInventoryUserAddedService(supabase: HrDataClient) {
         .eq('id', locationId)
         .maybeSingle();
       if (locationError || !location || (location as LocationRow).status !== 'active') {
-        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Select an active storage location.', 400);
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'Select an active storage location.',
+          400,
+        );
       }
       const locationRow = location as LocationRow;
 
       const remainingQty = Number(input.remainingQty);
       if (!Number.isFinite(remainingQty) || remainingQty <= 0) {
-        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Remaining amount must be a positive number.', 400);
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'Remaining amount must be a positive number.',
+          400,
+        );
       }
 
       let catalog: CatalogRow | null = null;
       if (requestedCatalogItemId) {
         catalog = await findCatalogById(supabase, requestedCatalogItemId);
         if (!catalog) {
-          throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Select an active catalog item.', 400);
+          throw new AppError(
+            API_ERROR_CODES.VALIDATION_ERROR,
+            'Select an active catalog item.',
+            400,
+          );
         }
       } else if (catalogNumber) {
         catalog = await findCatalogByNumber(supabase, catalogNumber);
@@ -605,13 +652,21 @@ export function createInventoryUserAddedService(supabase: HrDataClient) {
       if (catalog) {
         const catalogCategory = one(catalog.inventory_categories);
         if (!catalogCategory) {
-          throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'This catalogue item has no type of material.', 400);
+          throw new AppError(
+            API_ERROR_CODES.VALIDATION_ERROR,
+            'This catalogue item has no type of material.',
+            400,
+          );
         }
         category = await loadCategory(supabase, catalog.category_id);
         assertRoleMatchesCatalog(
           role,
           catalog.name,
-          { code: catalogCategory.code, name: catalogCategory.name, deductionMode: catalogCategory.deduction_mode },
+          {
+            code: catalogCategory.code,
+            name: catalogCategory.name,
+            deductionMode: catalogCategory.deduction_mode,
+          },
           (input.activityName ?? '').trim(),
           (input.usageMode ?? '').trim(),
         );
@@ -629,10 +684,18 @@ export function createInventoryUserAddedService(supabase: HrDataClient) {
           );
         }
         if (name.length > 200) {
-          throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Item name must be at most 200 characters.', 400);
+          throw new AppError(
+            API_ERROR_CODES.VALIDATION_ERROR,
+            'Item name must be at most 200 characters.',
+            400,
+          );
         }
         if (casNumber.length > 64) {
-          throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'CAS number must be at most 64 characters.', 400);
+          throw new AppError(
+            API_ERROR_CODES.VALIDATION_ERROR,
+            'CAS number must be at most 64 characters.',
+            400,
+          );
         }
         if (!categoryId) {
           throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Select the type of material.', 400);
@@ -652,7 +715,11 @@ export function createInventoryUserAddedService(supabase: HrDataClient) {
             : role === 'plastic' || category.deduction_mode === 'box'
               ? 'pack'
               : normalizeManualUnit((input.unit ?? '').trim() || 'ml');
-        if (category.deduction_mode === 'measured' && role !== 'kit' && !MANUAL_PROTOCOL_UNITS.has(unitForCatalog)) {
+        if (
+          category.deduction_mode === 'measured' &&
+          role !== 'kit' &&
+          !MANUAL_PROTOCOL_UNITS.has(unitForCatalog)
+        ) {
           throw new AppError(
             API_ERROR_CODES.VALIDATION_ERROR,
             'Unit must be one of mg, g, ul, ml, l.',
@@ -720,7 +787,11 @@ export function createInventoryUserAddedService(supabase: HrDataClient) {
       const deductionMode = category.deduction_mode;
       const centralQrId = await resolveStockCentral(supabase, scanned, locationRow, deductionMode);
       if (!centralQrId) {
-        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'No usage area is available for this item.', 400);
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'No usage area is available for this item.',
+          400,
+        );
       }
       await createInventoryCentralQrsService(supabase).requireActiveId(centralQrId);
 
@@ -779,19 +850,25 @@ export function createInventoryUserAddedService(supabase: HrDataClient) {
           }
           plasticStockId = (inserted as { id: string; stock_code: string }).id;
           labId = (inserted as { id: string; stock_code: string }).stock_code;
-          const { error: movementError } = await supabase.from('inventory_plastic_movements').insert({
-            plastic_stock_id: plasticStockId,
-            movement_type: 'receive',
-            boxes,
-            boxes_before: 0,
-            boxes_after: boxes,
-            unit: 'pack',
-            employee_id: input.employeeId,
-            notes: 'Added from QR because it was not listed.',
-            created_by: input.employeeId,
-          });
+          const { error: movementError } = await supabase
+            .from('inventory_plastic_movements')
+            .insert({
+              plastic_stock_id: plasticStockId,
+              movement_type: 'receive',
+              boxes,
+              boxes_before: 0,
+              boxes_after: boxes,
+              unit: 'pack',
+              employee_id: input.employeeId,
+              notes: 'Added from QR because it was not listed.',
+              created_by: input.employeeId,
+            });
           if (movementError) {
-            throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Pack item created but ledger write failed.', 500);
+            throw new AppError(
+              API_ERROR_CODES.INTERNAL_ERROR,
+              'Pack item created but ledger write failed.',
+              500,
+            );
           }
         } else {
           const identity = requireLotOrLabId(input.lotNumber, input.labId);
@@ -800,7 +877,11 @@ export function createInventoryUserAddedService(supabase: HrDataClient) {
             role === 'kit'
               ? KIT_REACTION_UNIT
               : normalizeManualUnit((input.unit ?? catalog.unit).trim() || catalog.unit);
-          if (role !== 'kit' && !MANUAL_PROTOCOL_UNITS.has(unit) && unit !== catalog.unit.trim().toLowerCase()) {
+          if (
+            role !== 'kit' &&
+            !MANUAL_PROTOCOL_UNITS.has(unit) &&
+            unit !== catalog.unit.trim().toLowerCase()
+          ) {
             throw new AppError(
               API_ERROR_CODES.VALIDATION_ERROR,
               'Unit must be one of mg, g, ul, ml, l.',
@@ -883,7 +964,25 @@ export function createInventoryUserAddedService(supabase: HrDataClient) {
             created_by: input.employeeId,
           });
           if (movementError) {
-            throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Lot created but ledger write failed.', 500);
+            throw new AppError(
+              API_ERROR_CODES.INTERNAL_ERROR,
+              'Lot created but ledger write failed.',
+              500,
+            );
+          }
+          if (lotId && isMasterMixLotName(catalog.name)) {
+            await linkMasterMixVials(supabase, {
+              catalogItemId: catalog.id,
+              catalogItemName: catalog.name,
+              manufacturerLot: lotNumber,
+              vialIds: [lotId],
+            });
+            await assignMasterMixVial(supabase, {
+              vialId: lotId,
+              employeeId: input.employeeId,
+              actorId: input.employeeId,
+              notes: `Added from QR and allotted to the employee. Moved to ${MASTER_MIX_FRIDGE_LOCATION}.`,
+            });
           }
         }
 
@@ -912,7 +1011,10 @@ export function createInventoryUserAddedService(supabase: HrDataClient) {
           await supabase.from('inventory_lots').delete().eq('id', lotId);
         }
         if (plasticStockId) {
-          await supabase.from('inventory_plastic_movements').delete().eq('plastic_stock_id', plasticStockId);
+          await supabase
+            .from('inventory_plastic_movements')
+            .delete()
+            .eq('plastic_stock_id', plasticStockId);
           await supabase.from('inventory_plastic_stock').delete().eq('id', plasticStockId);
         }
         if (catalogCreated) {

@@ -31,8 +31,9 @@ describe('QMS policy documents', () => {
       leave?.blocks.some(
         (block) =>
           block.kind === 'table' &&
-          block.rows.some((row) => row.some((cell) => cell.includes('2 days from January to April'))) &&
-          block.rows.some((row) => row.some((cell) => cell.includes('4 days from January to April'))),
+          block.rows.some((row) => row.some((cell) => cell.includes('2 days from January to March'))) &&
+          block.rows.some((row) => row.some((cell) => cell.includes('3 days from January to March'))) &&
+          block.rows.some((row) => row.some((cell) => cell.includes('carries forward to the next quarter'))),
       ),
     ).toBe(true);
     expect(

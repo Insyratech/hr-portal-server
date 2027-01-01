@@ -368,6 +368,7 @@ export type InventoryPcrStockVial = {
   unit: string;
   userAdded?: boolean;
   expiryDate: string | null;
+  lotLabId?: string;
 };
 
 export type InventoryPcrStockItem = {
@@ -434,11 +435,7 @@ export type InventoryPcrTestingType = {
 };
 
 export type InventoryCentralQrKind =
-  | 'stock_room'
-  | 'stationery'
-  | 'inside_lab'
-  | 'storage_guide'
-  | 'distilled_water';
+  'stock_room' | 'stationery' | 'inside_lab' | 'storage_guide' | 'distilled_water';
 
 export type InventoryCentralQr = {
   id: string;
@@ -529,6 +526,45 @@ export type InventoryLot = {
   receivedLotIds?: string[];
   kitComponents?: InventoryKitComponent[];
   documents?: InventoryLotDocument[];
+  masterMixLotId?: string | null;
+  assignedEmployeeId?: string | null;
+};
+
+export type InventoryMasterMixLot = {
+  id: string;
+  labId: string;
+  manufacturerLot: string;
+  catalogItemId: string;
+  catalogItemName: string;
+  brandName: string;
+  catalogNumber: string;
+  unit: string;
+  freezerVialCount: number;
+  allottedVialCount: number;
+  vialCount: number;
+  vialLabIds: string[];
+  createdAt: string;
+};
+
+export type InventoryMasterMixVial = {
+  id: string;
+  vialLabId: string;
+  lotSeq: number;
+  remainingQty: number;
+  receivedQty: number;
+  unit: string;
+  status: string;
+  expiryDate: string | null;
+  locationName: string;
+  assignedEmployeeId: string | null;
+  assignedEmployeeName: string;
+  assignedEmployeeCode: string;
+  assignedAt: string | null;
+  inFreezer: boolean;
+};
+
+export type InventoryMasterMixLotDetail = InventoryMasterMixLot & {
+  vials: InventoryMasterMixVial[];
 };
 
 export type InventoryKitComponent = {

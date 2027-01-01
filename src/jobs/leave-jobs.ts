@@ -3,9 +3,10 @@ import { todayInIst } from '../shared/ist-format';
 import { currentPeriod, loadActivePolicy } from '../modules/leave/support';
 import { computeCarryForward, previousPeriod } from './leave-allocation-helpers';
 import {
+  calendarQuarter,
+  carriesQuarterBalance,
   currentMonthPeriod,
   currentQuarterPeriod,
-  fourMonthPeriod,
   periodCredit,
   previousMonthPeriod,
   previousQuarterPeriod,
@@ -136,6 +137,22 @@ async function createAllocation(input: {
   return 'created';
 }
 
+async function previousQuarterAvailable(
+  supabase: HrDataClient,
+  employeeId: string,
+  leaveTypeId: string,
+  period: string,
+): Promise<number> {
+  const { data } = await supabase
+    .from('leave_allocations')
+    .select('available')
+    .eq('employee_id', employeeId)
+    .eq('leave_type_id', leaveTypeId)
+    .eq('period', period)
+    .maybeSingle();
+  return Math.max(0, Number(data?.available ?? 0));
+}
+
 async function expirePeriodForType(
   supabase: HrDataClient,
   leaveTypeId: string,
@@ -159,7 +176,9 @@ async function expirePeriodForType(
 }
 
 /**
- * 2027 calendar: four-month CL/SL/UL, monthly ML, yearly EL/VC.
+ * 2027 calendar: quarterly CL/SL/UL, monthly ML, yearly EL/VC.
+ * Unused CL and SL carry into the next quarter of the same year, then lapse at year end.
+ * Unused UL lapses at the end of each quarter.
  * Safe to re-run. Does not touch 2026 history rows.
  */
 export async function runLeaveCalendarJobs(
@@ -217,18 +236,11 @@ export async function runLeaveCalendarJobs(
     }
   }
 
-  if (asOf >= '2027-05-01' && (clId || slId || ulId)) {
-    const previousQuarter = previousQuarterPeriod(currentQuarterPeriod(new Date(`${asOf}T00:00:00+05:30`)));
-    if (previousQuarter >= '2027-Q1') {
-      if (clId) expired += await expirePeriodForType(supabase, clId, previousQuarter);
-      if (slId) expired += await expirePeriodForType(supabase, slId, previousQuarter);
-      if (ulId) expired += await expirePeriodForType(supabase, ulId, previousQuarter);
-    }
-  }
-
   if (asOf >= '2027-01-01') {
     const quarter = currentQuarterPeriod(new Date(`${asOf}T00:00:00+05:30`));
-    const periodIndex = fourMonthPeriod(asOf);
+    const quarterIndex = calendarQuarter(asOf);
+    const previousQuarter = previousQuarterPeriod(quarter);
+    const canClosePrevious = asOf >= '2027-04-01' && previousQuarter >= '2027-Q1';
     for (const employee of employees) {
       for (const [typeId, code] of [
         [clId, 'CL'],
@@ -236,16 +248,28 @@ export async function runLeaveCalendarJobs(
         [ulId, 'UL'],
       ] as const) {
         if (!typeId) continue;
+        const carry =
+          canClosePrevious && carriesQuarterBalance(code, asOf)
+            ? await previousQuarterAvailable(supabase, employee.id, typeId, previousQuarter)
+            : 0;
         const result = await createAllocation({
           supabase,
           employeeId: employee.id,
           leaveTypeId: typeId,
           period: quarter,
-          allocated: periodCredit(code, periodIndex),
+          allocated: periodCredit(code, quarterIndex),
+          carriedForward: carry,
         });
-        if (result === 'created') created += 1;
-        else skippedExisting += 1;
+        if (result === 'created') {
+          created += 1;
+          carriedForwardTotal += carry;
+        } else skippedExisting += 1;
       }
+    }
+    if (canClosePrevious) {
+      if (clId) expired += await expirePeriodForType(supabase, clId, previousQuarter);
+      if (slId) expired += await expirePeriodForType(supabase, slId, previousQuarter);
+      if (ulId) expired += await expirePeriodForType(supabase, ulId, previousQuarter);
     }
   }
 
@@ -318,7 +342,7 @@ export async function runLeaveCalendarJobs(
  * Unique (employee, leave_type, period) prevents double-allocation on re-run.
  * Carry-forward from the previous period is applied as ADMIN_ADJUSTMENT up to policy.carryForward;
  * excess available balance expires.
- * From 2027 this delegates to the four-month / monthly calendar so a full-year CL/SL/UL credit cannot be written.
+ * From 2027 this delegates to the quarterly / monthly calendar so a full-year CL/SL/UL credit cannot be written.
  */
 export async function runAnnualLeaveAllocation(
   supabase: HrDataClient,

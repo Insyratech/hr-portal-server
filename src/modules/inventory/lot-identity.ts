@@ -79,11 +79,15 @@ export function requireLotOrLabId(
 }
 
 export async function labIdTaken(supabase: HrDataClient, labId: string): Promise<boolean> {
-  const [byLabId, byLotCode] = await Promise.all([
+  const [byLabId, byLotCode, byMasterMix] = await Promise.all([
     supabase.from('inventory_lots').select('id, lab_id').ilike('lab_id', labId).limit(5),
     supabase.from('inventory_lots').select('id, lot_code').ilike('lot_code', labId).limit(5),
+    supabase.from('inventory_master_mix_lots').select('id, lab_id').ilike('lab_id', labId).limit(5),
   ]);
   if (byLabId.error || byLotCode.error) {
+    throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to check the Lab ID.', 500);
+  }
+  if (byMasterMix.error && !byMasterMix.error.message?.includes('inventory_master_mix_lots')) {
     throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to check the Lab ID.', 500);
   }
   const key = labId.toLowerCase();
@@ -93,10 +97,16 @@ export async function labIdTaken(supabase: HrDataClient, labId: string): Promise
   const codeMatch = ((byLotCode.data ?? []) as Array<{ lot_code: string | null }>).some(
     (row) => (row.lot_code ?? '').trim().toLowerCase() === key,
   );
-  return labMatch || codeMatch;
+  const masterMixMatch = ((byMasterMix.data ?? []) as Array<{ lab_id: string | null }>).some(
+    (row) => (row.lab_id ?? '').trim().toLowerCase() === key,
+  );
+  return labMatch || codeMatch || masterMixMatch;
 }
 
-export function displayLabId(labId: string | null | undefined, lotCode: string | null | undefined): string {
+export function displayLabId(
+  labId: string | null | undefined,
+  lotCode: string | null | undefined,
+): string {
   const primary = (labId ?? '').trim();
   if (primary) return primary;
   return (lotCode ?? '').trim();
@@ -104,7 +114,11 @@ export function displayLabId(labId: string | null | undefined, lotCode: string |
 
 export async function allocateLabIds(supabase: HrDataClient, count: number): Promise<string[]> {
   if (!Number.isInteger(count) || count < 1 || count > 100) {
-    throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Lab ID count must be between 1 and 100.', 400);
+    throw new AppError(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      'Lab ID count must be between 1 and 100.',
+      400,
+    );
   }
   const assigned: string[] = [];
   for (let attempt = 0; attempt < 20 && assigned.length < count; attempt += 1) {

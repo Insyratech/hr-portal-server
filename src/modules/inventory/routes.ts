@@ -21,6 +21,7 @@ import { createInventoryService } from './service';
 import { createInventoryStorageService } from './storage-service';
 import { createInventorySopsService } from './sops-service';
 import { createInventoryUserAddedService } from './user-added-service';
+import { createInventoryMasterMixService } from './master-mix-lots';
 import {
   createInventoryDistilledWaterService,
   getDistilledWaterPublicCard,
@@ -89,8 +90,12 @@ const catalogCreateBody = Type.Object({
   defaultQtyChips: Type.Optional(Type.Array(Type.Number(), { maxItems: 15 })),
   alertMode: Type.Optional(alertMode),
   reorderQty: Type.Optional(Type.Union([Type.Number(), Type.Null()])),
-  velocityDays: Type.Optional(Type.Union([Type.Integer({ minimum: 1, maximum: 365 }), Type.Null()])),
-  expiryLeadDays: Type.Optional(Type.Union([Type.Integer({ minimum: 0, maximum: 365 }), Type.Null()])),
+  velocityDays: Type.Optional(
+    Type.Union([Type.Integer({ minimum: 1, maximum: 365 }), Type.Null()]),
+  ),
+  expiryLeadDays: Type.Optional(
+    Type.Union([Type.Integer({ minimum: 0, maximum: 365 }), Type.Null()]),
+  ),
   notes: Type.Optional(Type.String()),
 });
 
@@ -104,8 +109,12 @@ const catalogPatchBody = Type.Object({
   defaultQtyChips: Type.Optional(Type.Array(Type.Number(), { maxItems: 15 })),
   alertMode: Type.Optional(alertMode),
   reorderQty: Type.Optional(Type.Union([Type.Number(), Type.Null()])),
-  velocityDays: Type.Optional(Type.Union([Type.Integer({ minimum: 1, maximum: 365 }), Type.Null()])),
-  expiryLeadDays: Type.Optional(Type.Union([Type.Integer({ minimum: 0, maximum: 365 }), Type.Null()])),
+  velocityDays: Type.Optional(
+    Type.Union([Type.Integer({ minimum: 1, maximum: 365 }), Type.Null()]),
+  ),
+  expiryLeadDays: Type.Optional(
+    Type.Union([Type.Integer({ minimum: 0, maximum: 365 }), Type.Null()]),
+  ),
   notes: Type.Optional(Type.String()),
   status: Type.Optional(status),
 });
@@ -280,6 +289,7 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
   const storage = () => createInventoryStorageService(app.db!);
   const sops = () => createInventorySopsService(app.db!);
   const userAdded = () => createInventoryUserAddedService(app.db!);
+  const masterMix = () => createInventoryMasterMixService(app.db!);
   const distilledWater = () => createInventoryDistilledWaterService(app.db!);
   const alerts = () => createInventoryAlertsService(app.db!);
   const reports = () => createInventoryReportsService(app.db!);
@@ -695,6 +705,59 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
               batchNumber?: string;
             }>;
           },
+          metaOf(request),
+        ),
+      );
+    },
+  );
+
+  app.get(
+    '/api/v1/inventory/master-mix',
+    { preHandler: [requirePermission(PERMISSIONS.INVENTORY_LOTS_MANAGE)] },
+    async (request) => {
+      requireDb(app, request);
+      return ok(await masterMix().listLots(request.user!));
+    },
+  );
+
+  app.get(
+    '/api/v1/inventory/master-mix/employee-options',
+    { preHandler: [requirePermission(PERMISSIONS.INVENTORY_LOTS_MANAGE)] },
+    async (request) => {
+      requireDb(app, request);
+      return ok(await masterMix().listEmployeeOptions(request.user!));
+    },
+  );
+
+  app.get(
+    '/api/v1/inventory/master-mix/:id',
+    { preHandler: [requirePermission(PERMISSIONS.INVENTORY_LOTS_MANAGE)] },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await masterMix().getLot(request.user!, id));
+    },
+  );
+
+  app.post(
+    '/api/v1/inventory/master-mix/:id/allot',
+    {
+      preHandler: [requirePermission(PERMISSIONS.INVENTORY_LOTS_MANAGE)],
+      schema: {
+        body: Type.Object({
+          vialId: Type.String({ minLength: 1 }),
+          employeeId: Type.String({ minLength: 1 }),
+        }),
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(
+        await masterMix().allotVial(
+          request.user!,
+          id,
+          request.body as { vialId: string; employeeId: string },
           metaOf(request),
         ),
       );
@@ -1260,11 +1323,15 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
     },
   );
 
-  app.delete('/api/v1/inventory/lab/recipes/:id', { preHandler: labManagePerms }, async (request) => {
-    requireDb(app, request);
-    const { id } = request.params as { id: string };
-    return ok(await lab().deleteRecipe(request.user!, id, metaOf(request)));
-  });
+  app.delete(
+    '/api/v1/inventory/lab/recipes/:id',
+    { preHandler: labManagePerms },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await lab().deleteRecipe(request.user!, id, metaOf(request)));
+    },
+  );
 
   app.get('/api/v1/inventory/sops/folders', { preHandler: sopManagePerms }, async (request) => {
     requireDb(app, request);
@@ -1329,11 +1396,15 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
     },
   );
 
-  app.delete('/api/v1/inventory/sops/folders/:id', { preHandler: sopManagePerms }, async (request) => {
-    requireDb(app, request);
-    const { id } = request.params as { id: string };
-    return ok(await sops().deleteFolder(request.user!, id, metaOf(request)));
-  });
+  app.delete(
+    '/api/v1/inventory/sops/folders/:id',
+    { preHandler: sopManagePerms },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await sops().deleteFolder(request.user!, id, metaOf(request)));
+    },
+  );
 
   app.get('/api/v1/inventory/sops/files', { preHandler: sopManagePerms }, async (request) => {
     requireDb(app, request);
@@ -1396,17 +1467,25 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
     },
   );
 
-  app.delete('/api/v1/inventory/sops/files/:id', { preHandler: sopManagePerms }, async (request) => {
-    requireDb(app, request);
-    const { id } = request.params as { id: string };
-    return ok(await sops().deleteFile(request.user!, id, metaOf(request)));
-  });
+  app.delete(
+    '/api/v1/inventory/sops/files/:id',
+    { preHandler: sopManagePerms },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await sops().deleteFile(request.user!, id, metaOf(request)));
+    },
+  );
 
-  app.get('/api/v1/inventory/sops/files/:id/pdf', { preHandler: sopManagePerms }, async (request) => {
-    requireDb(app, request);
-    const { id } = request.params as { id: string };
-    return ok(await sops().getFilePdf(request.user!, id));
-  });
+  app.get(
+    '/api/v1/inventory/sops/files/:id/pdf',
+    { preHandler: sopManagePerms },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await sops().getFilePdf(request.user!, id));
+    },
+  );
 
   app.get(
     '/api/v1/inventory/central-qrs',
@@ -1791,7 +1870,8 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
   app.get('/api/v1/inventory/public/scan/:token/pcr-stock', async (request) => {
     requireDbOnly(app);
     const { token } = request.params as { token: string };
-    return ok(await lab().listPublicPcrStock(token));
+    const query = request.query as { employeeId?: string };
+    return ok(await lab().listPublicPcrStock(token, query.employeeId ?? ''));
   });
 
   app.get('/api/v1/inventory/public/scan/:token/lab-catalog', async (request) => {
@@ -1922,9 +2002,7 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
     requireDbOnly(app);
     const { token } = request.params as { token: string };
     const query = request.query as { catalogItemId?: string };
-    return ok(
-      await centralQrs().lookupStorageGuideLocations(token, query.catalogItemId ?? ''),
-    );
+    return ok(await centralQrs().lookupStorageGuideLocations(token, query.catalogItemId ?? ''));
   });
 
   app.get('/api/v1/inventory/public/lab/activities/:activityId/recipes', async (request) => {

@@ -14,11 +14,7 @@ import { findPcrTestingType, PCR_TESTING_TYPES } from './pcr-testing-templates';
 import { deductKitUsage, listPublicKits } from './kit-usage';
 import { loadInsideLabCatalogMatches, matchLabCatalogItem } from './lab-catalog-match';
 import { isDistilledWaterName } from './distilled-water-service';
-import {
-  abortUnrecordedUsage,
-  labIssueFailureMessage,
-  type IssuedLotQty,
-} from './lab-usage-stock';
+import { abortUnrecordedUsage, labIssueFailureMessage, type IssuedLotQty } from './lab-usage-stock';
 import { buildPcrUsageLines, deductPcrUsageLines, listPublicPcrStock } from './pcr-usage';
 import type {
   InventoryLabActivity,
@@ -291,7 +287,9 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
     return ((data ?? []) as ComponentRow[]).map(mapComponent);
   }
 
-  async function resolveOutputCatalogName(catalogItemId: string | null | undefined): Promise<string> {
+  async function resolveOutputCatalogName(
+    catalogItemId: string | null | undefined,
+  ): Promise<string> {
     if (!catalogItemId) return '';
     const { data } = await supabase
       .from('inventory_catalog_items')
@@ -377,16 +375,29 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         .single();
       if (error || !data) {
         if (error?.code === '23505') {
-          throw new AppError(API_ERROR_CODES.CONFLICT, 'An activity with that name already exists.', 409);
+          throw new AppError(
+            API_ERROR_CODES.CONFLICT,
+            'An activity with that name already exists.',
+            409,
+          );
         }
-        throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, error?.message ?? 'Failed to create activity.', 500);
+        throw new AppError(
+          API_ERROR_CODES.INTERNAL_ERROR,
+          error?.message ?? 'Failed to create activity.',
+          500,
+        );
       }
       const row = data as ActivityRow;
       if (usageMode === 'gel') {
         const { error: gelSeedError } = await supabase.from('inventory_lab_gel_components').insert([
           { activity_id: row.id, component_key: 'agarose', name: 'Agarose', sort_order: 10 },
           { activity_id: row.id, component_key: 'buffer', name: '1X TAE', sort_order: 20 },
-          { activity_id: row.id, component_key: 'stain', name: 'Ethidium Bromide (10 mg/mL)', sort_order: 30 },
+          {
+            activity_id: row.id,
+            component_key: 'stain',
+            name: 'Ethidium Bromide (10 mg/mL)',
+            sort_order: 30,
+          },
         ]);
         if (gelSeedError) {
           throw new AppError(
@@ -447,7 +458,11 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         .single();
       if (error || !data) {
         if (error?.code === '23505') {
-          throw new AppError(API_ERROR_CODES.CONFLICT, 'An activity with that name already exists.', 409);
+          throw new AppError(
+            API_ERROR_CODES.CONFLICT,
+            'An activity with that name already exists.',
+            409,
+          );
         }
         throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Activity not found.', 404);
       }
@@ -546,7 +561,11 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
       if (!canManageLab(actor)) {
         throw new AppError(API_ERROR_CODES.FORBIDDEN, 'You cannot manage lab recipes.', 403);
       }
-      let query = supabase.from('inventory_lab_recipes').select(RECIPE_SELECT).order('sort_order').order('name');
+      let query = supabase
+        .from('inventory_lab_recipes')
+        .select(RECIPE_SELECT)
+        .order('sort_order')
+        .order('name');
       if (activityId) query = query.eq('activity_id', activityId);
       const { data, error } = await query;
       if (error) {
@@ -690,9 +709,17 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         .single();
       if (error || !inserted) {
         if (error?.code === '23505') {
-          throw new AppError(API_ERROR_CODES.CONFLICT, 'A recipe with that name already exists under this activity.', 409);
+          throw new AppError(
+            API_ERROR_CODES.CONFLICT,
+            'A recipe with that name already exists under this activity.',
+            409,
+          );
         }
-        throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, error?.message ?? 'Failed to create recipe.', 500);
+        throw new AppError(
+          API_ERROR_CODES.INTERNAL_ERROR,
+          error?.message ?? 'Failed to create recipe.',
+          500,
+        );
       }
 
       const recipeId = (inserted as RecipeRow).id;
@@ -701,7 +728,11 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         const rows = components.map((component, index) => {
           const componentName = component.name.trim();
           if (!componentName) {
-            throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Each component needs a name.', 400);
+            throw new AppError(
+              API_ERROR_CODES.VALIDATION_ERROR,
+              'Each component needs a name.',
+              400,
+            );
           }
           return {
             recipe_id: recipeId,
@@ -712,8 +743,9 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
                 : Number(component.quantityValue),
             quantity_unit: (component.quantityUnit ?? '').trim(),
             notes: (component.notes ?? '').trim(),
-            sort_order:
-              Number.isFinite(component.sortOrder) ? Math.trunc(component.sortOrder!) : (index + 1) * 10,
+            sort_order: Number.isFinite(component.sortOrder)
+              ? Math.trunc(component.sortOrder!)
+              : (index + 1) * 10,
             catalog_item_id: component.catalogItemId || null,
           };
         });
@@ -783,11 +815,13 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         patch.final_volume_value =
           input.finalVolumeValue === null ? null : Number(input.finalVolumeValue);
       }
-      if (input.finalVolumeUnit !== undefined) patch.final_volume_unit = input.finalVolumeUnit.trim();
+      if (input.finalVolumeUnit !== undefined)
+        patch.final_volume_unit = input.finalVolumeUnit.trim();
       if (input.notes !== undefined) patch.notes = input.notes.trim();
       if (input.sortOrder !== undefined) patch.sort_order = Math.trunc(input.sortOrder);
       if (input.status !== undefined) patch.status = input.status;
-      if (input.createsOutputLot !== undefined) patch.creates_output_lot = Boolean(input.createsOutputLot);
+      if (input.createsOutputLot !== undefined)
+        patch.creates_output_lot = Boolean(input.createsOutputLot);
       if (input.outputCatalogItemId !== undefined) {
         patch.output_catalog_item_id = input.outputCatalogItemId || null;
       }
@@ -816,7 +850,11 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
               409,
             );
           }
-          throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, error.message ?? 'Failed to update recipe.', 500);
+          throw new AppError(
+            API_ERROR_CODES.INTERNAL_ERROR,
+            error.message ?? 'Failed to update recipe.',
+            500,
+          );
         }
       }
 
@@ -826,13 +864,21 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
           .delete()
           .eq('recipe_id', id);
         if (deleteError) {
-          throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to replace recipe components.', 500);
+          throw new AppError(
+            API_ERROR_CODES.INTERNAL_ERROR,
+            'Failed to replace recipe components.',
+            500,
+          );
         }
         if (input.components.length) {
           const rows = input.components.map((component, index) => {
             const componentName = component.name.trim();
             if (!componentName) {
-              throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Each component needs a name.', 400);
+              throw new AppError(
+                API_ERROR_CODES.VALIDATION_ERROR,
+                'Each component needs a name.',
+                400,
+              );
             }
             return {
               recipe_id: id,
@@ -843,8 +889,9 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
                   : Number(component.quantityValue),
               quantity_unit: (component.quantityUnit ?? '').trim(),
               notes: (component.notes ?? '').trim(),
-              sort_order:
-                Number.isFinite(component.sortOrder) ? Math.trunc(component.sortOrder!) : (index + 1) * 10,
+              sort_order: Number.isFinite(component.sortOrder)
+                ? Math.trunc(component.sortOrder!)
+                : (index + 1) * 10,
               catalog_item_id: component.catalogItemId || null,
             };
           });
@@ -880,7 +927,11 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
       const existing = await loadRecipe(id);
       const { error } = await supabase.from('inventory_lab_recipes').delete().eq('id', id);
       if (error) {
-        throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, error.message ?? 'Failed to delete recipe.', 500);
+        throw new AppError(
+          API_ERROR_CODES.INTERNAL_ERROR,
+          error.message ?? 'Failed to delete recipe.',
+          500,
+        );
       }
       await writeAuditLog(supabase, {
         actorId: actor.employeeId,
@@ -903,26 +954,37 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Work type not found.', 404);
       }
       if (mapUsageMode((activity as { usage_mode?: string }).usage_mode) !== 'gel') {
-        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'This work type is not gel chart mode.', 400);
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'This work type is not gel chart mode.',
+          400,
+        );
       }
 
-      const [{ data: percentRows }, { data: volumeRows }, { data: etbrRows }, { data: componentRows, error: componentError }] =
-        await Promise.all([
-          supabase.from('inventory_lab_gel_percentages').select('percent').order('percent'),
-          supabase.from('inventory_lab_gel_volumes').select('volume_ml').order('volume_ml'),
-          supabase.from('inventory_lab_gel_etbr_by_volume').select('volume_ml, etbr_ul'),
-          supabase
-            .from('inventory_lab_gel_components')
-            .select('*, inventory_catalog_items(name)')
-            .eq('activity_id', activityId)
-            .order('sort_order'),
-        ]);
+      const [
+        { data: percentRows },
+        { data: volumeRows },
+        { data: etbrRows },
+        { data: componentRows, error: componentError },
+      ] = await Promise.all([
+        supabase.from('inventory_lab_gel_percentages').select('percent').order('percent'),
+        supabase.from('inventory_lab_gel_volumes').select('volume_ml').order('volume_ml'),
+        supabase.from('inventory_lab_gel_etbr_by_volume').select('volume_ml, etbr_ul'),
+        supabase
+          .from('inventory_lab_gel_components')
+          .select('*, inventory_catalog_items(name)')
+          .eq('activity_id', activityId)
+          .order('sort_order'),
+      ]);
       if (componentError) {
         throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load gel components.', 500);
       }
 
       const etbrUlByVolumeMl: Record<string, number> = {};
-      for (const row of (etbrRows ?? []) as Array<{ volume_ml: number | string; etbr_ul: number | string }>) {
+      for (const row of (etbrRows ?? []) as Array<{
+        volume_ml: number | string;
+        etbr_ul: number | string;
+      }>) {
         const volume = asFiniteNumber(row.volume_ml);
         const etbr = asFiniteNumber(row.etbr_ul);
         if (volume !== null && etbr !== null) etbrUlByVolumeMl[String(volume)] = etbr;
@@ -941,7 +1003,10 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
       };
     },
 
-    async getManagedGelChart(actor: RequestUser, activityId: string): Promise<InventoryLabGelChart> {
+    async getManagedGelChart(
+      actor: RequestUser,
+      activityId: string,
+    ): Promise<InventoryLabGelChart> {
       if (!canManageLab(actor)) {
         throw new AppError(API_ERROR_CODES.FORBIDDEN, 'You cannot manage lab recipes.', 403);
       }
@@ -997,12 +1062,21 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         }
         const existing = chart.components.find((row) => row.componentKey === key);
         if (!existing) {
-          throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, `Missing gel component row for ${key}.`, 400);
+          throw new AppError(
+            API_ERROR_CODES.VALIDATION_ERROR,
+            `Missing gel component row for ${key}.`,
+            400,
+          );
         }
         const update: Record<string, unknown> = {};
         if (patch.name !== undefined) {
           const name = patch.name.trim();
-          if (!name) throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Component name is required.', 400);
+          if (!name)
+            throw new AppError(
+              API_ERROR_CODES.VALIDATION_ERROR,
+              'Component name is required.',
+              400,
+            );
           update.name = name;
         }
         if (patch.catalogItemId !== undefined) {
@@ -1014,7 +1088,11 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
           .update(update)
           .eq('id', existing.id);
         if (error) {
-          throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, error.message ?? 'Failed to update gel link.', 500);
+          throw new AppError(
+            API_ERROR_CODES.INTERNAL_ERROR,
+            error.message ?? 'Failed to update gel link.',
+            500,
+          );
         }
       }
       const next = await this.getGelChart(activityId);
@@ -1177,9 +1255,7 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         if (submissionError || !submission) {
           return abortUnrecordedUsage(supabase, {
             message: submissionError?.message || 'Could not save the kit usage log.',
-            issued: deducted.line.lotId
-              ? [{ lotId: deducted.line.lotId, qty: reactionsUsed }]
-              : [],
+            issued: deducted.line.lotId ? [{ lotId: deducted.line.lotId, qty: reactionsUsed }] : [],
             employeeId: input.employeeId,
             statusCode: 500,
           });
@@ -1229,7 +1305,11 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         }
         const chart = await this.getGelChart(activity.id);
         if (!chart.percentages.some((value) => value === percent)) {
-          throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Unsupported agarose percentage.', 400);
+          throw new AppError(
+            API_ERROR_CODES.VALIDATION_ERROR,
+            'Unsupported agarose percentage.',
+            400,
+          );
         }
         if (!chart.volumesMl.some((value) => value === volumeMl)) {
           throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Unsupported gel volume.', 400);
@@ -1253,8 +1333,9 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         const overrides = input.components ?? [];
         lines = computed.map((line, index) => {
           const override =
-            overrides.find((row) => row.name.trim().toLowerCase() === line.name.trim().toLowerCase()) ??
-            overrides[index];
+            overrides.find(
+              (row) => row.name.trim().toLowerCase() === line.name.trim().toLowerCase(),
+            ) ?? overrides[index];
           let quantityValue = line.quantityValue;
           if (override && override.quantityValue !== undefined && override.quantityValue !== null) {
             const edited = Number(override.quantityValue);
@@ -1312,7 +1393,11 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
             .eq('id', catalogItemId)
             .maybeSingle();
           if (catalogError) {
-            throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load the master mix item.', 500);
+            throw new AppError(
+              API_ERROR_CODES.INTERNAL_ERROR,
+              'Failed to load the master mix item.',
+              500,
+            );
           }
           const catalog = catalogRow as { id: string; name: string; status: string } | null;
           if (!catalog || catalog.status !== 'active') {
@@ -1329,11 +1414,7 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         if (testingTypeId) {
           const testingType = findPcrTestingType(testingTypeId);
           if (!testingType) {
-            throw new AppError(
-              API_ERROR_CODES.VALIDATION_ERROR,
-              'Unknown PCR testing type.',
-              400,
-            );
+            throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Unknown PCR testing type.', 400);
           }
           const existingNotes = (input.notes ?? '').trim();
           const testingNote = `Testing: ${testingType.name}`;
@@ -1358,7 +1439,8 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         quantityMultiplier = Math.round(rawNx * 10000) / 10000;
 
         const volumePerReactionRaw =
-          input.masterMixVolumePerReaction === undefined || input.masterMixVolumePerReaction === null
+          input.masterMixVolumePerReaction === undefined ||
+          input.masterMixVolumePerReaction === null
             ? recipeDefaultVol
             : Number(input.masterMixVolumePerReaction);
         if (!Number.isFinite(volumePerReactionRaw) || volumePerReactionRaw <= 0) {
@@ -1370,11 +1452,7 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         }
         const volumePerReaction = Math.round(volumePerReactionRaw * 10000) / 10000;
         const unitRaw = normalizeManualUnit(
-          (
-            input.masterMixUnit ||
-            recipeDefaultUnit ||
-            'ul'
-          ).trim() || 'ul',
+          (input.masterMixUnit || recipeDefaultUnit || 'ul').trim() || 'ul',
         );
         if (!MANUAL_PROTOCOL_UNITS.has(unitRaw)) {
           throw new AppError(
@@ -1383,26 +1461,31 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
             400,
           );
         }
-        lines = await buildPcrUsageLines(supabase, centralRow.id, {
-          recipeCatalogItemId,
-          masterMixCatalogItemId: input.masterMixCatalogItemId,
-          masterMixLotId: input.masterMixLotId,
-          masterMixVolumePerReaction: volumePerReaction,
-          masterMixUnit: unitRaw,
-          quantityMultiplier,
-          nfwUsed: input.nfwUsed,
-          nfwKind: input.nfwKind,
-          nfwLotId: input.nfwLotId,
-          nfwVolumePerReaction: input.nfwVolumePerReaction,
-          nfwUnit: input.nfwUnit,
-          primerUsed: input.primerUsed,
-          primers: input.primers,
-          dnaSource: input.dnaSource,
-          dnaLotId: input.dnaLotId,
-          dnaSampleName: input.dnaSampleName,
-          dnaVolumePerReaction: input.dnaVolumePerReaction,
-          dnaUnit: input.dnaUnit,
-        });
+        lines = await buildPcrUsageLines(
+          supabase,
+          centralRow.id,
+          {
+            recipeCatalogItemId,
+            masterMixCatalogItemId: input.masterMixCatalogItemId,
+            masterMixLotId: input.masterMixLotId,
+            masterMixVolumePerReaction: volumePerReaction,
+            masterMixUnit: unitRaw,
+            quantityMultiplier,
+            nfwUsed: input.nfwUsed,
+            nfwKind: input.nfwKind,
+            nfwLotId: input.nfwLotId,
+            nfwVolumePerReaction: input.nfwVolumePerReaction,
+            nfwUnit: input.nfwUnit,
+            primerUsed: input.primerUsed,
+            primers: input.primers,
+            dnaSource: input.dnaSource,
+            dnaLotId: input.dnaLotId,
+            dnaSampleName: input.dnaSampleName,
+            dnaVolumePerReaction: input.dnaVolumePerReaction,
+            dnaUnit: input.dnaUnit,
+          },
+          input.employeeId,
+        );
       } else {
         if (!input.recipeId) {
           throw new AppError(
@@ -1454,7 +1537,11 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
                 : Math.round(base * quantityMultiplier * 10000) / 10000;
 
             let quantityValue = scaledDefault;
-            if (override && override.quantityValue !== undefined && override.quantityValue !== null) {
+            if (
+              override &&
+              override.quantityValue !== undefined &&
+              override.quantityValue !== null
+            ) {
               const edited = Number(override.quantityValue);
               if (Number.isFinite(edited)) {
                 quantityValue = Math.round(edited * 10000) / 10000;
@@ -1614,10 +1701,14 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
             .eq('id', catalogItemId)
             .maybeSingle();
           if (catalogNameError) {
-            throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load the catalog item.', 500);
+            throw new AppError(
+              API_ERROR_CODES.INTERNAL_ERROR,
+              'Failed to load the catalog item.',
+              500,
+            );
           }
           const distilledWater = isDistilledWaterName(
-            ((catalogRow as { name?: string } | null)?.name ?? name),
+            (catalogRow as { name?: string } | null)?.name ?? name,
           );
           const selectedLotId = (line.lotId ?? '').trim();
           if (distilledWater && !selectedLotId) {
@@ -1634,7 +1725,11 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
           if (distilledWater) lotQuery = lotQuery.eq('id', selectedLotId);
           const { data: lotRows, error: lotError } = await lotQuery;
           if (lotError) {
-            throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to find stock for deduction.', 500);
+            throw new AppError(
+              API_ERROR_CODES.INTERNAL_ERROR,
+              'Failed to find stock for deduction.',
+              500,
+            );
           }
           const lots = (lotRows ?? []) as DeductionLot[];
           if (distilledWater && lots.length === 0) {
@@ -1754,14 +1849,22 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
       }
 
       if (!usageLines.length) {
-        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Add at least one named component.', 400);
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'Add at least one named component.',
+          400,
+        );
       }
 
       let outputLotId: string | null = null;
       let outputLotCode: string | null = null;
       if (outputPlan && recipe) {
         const [labId] = await allocateLabIds(supabase, 1);
-        const lotSeq = await nextLotSeq(supabase, outputPlan.catalogItemId, MISSING_MANUFACTURER_LOT);
+        const lotSeq = await nextLotSeq(
+          supabase,
+          outputPlan.catalogItemId,
+          MISSING_MANUFACTURER_LOT,
+        );
         const { data: insertedLot, error: lotInsertError } = await supabase
           .from('inventory_lots')
           .insert({
@@ -1885,7 +1988,10 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
       };
     },
 
-    async listPublicPcrStock(centralQrToken: string): Promise<InventoryPublicPcrStock> {
+    async listPublicPcrStock(
+      centralQrToken: string,
+      employeeId = '',
+    ): Promise<InventoryPublicPcrStock> {
       const token = centralQrToken.trim();
       if (!token) {
         throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Unknown usage area.', 404);
@@ -1905,10 +2011,13 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
           400,
         );
       }
-      return listPublicPcrStock(supabase, centralRow.id);
+      return listPublicPcrStock(supabase, centralRow.id, employeeId);
     },
 
-    async listPublicKits(centralQrToken: string, activityId: string): Promise<InventoryPublicKit[]> {
+    async listPublicKits(
+      centralQrToken: string,
+      activityId: string,
+    ): Promise<InventoryPublicKit[]> {
       return listPublicKits(supabase, centralQrToken, activityId);
     },
 
@@ -1977,10 +2086,16 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         );
       }
       if (rawComponents.length > 40) {
-        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'At most 40 components are allowed.', 400);
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'At most 40 components are allowed.',
+          400,
+        );
       }
 
-      const catalogIds = [...new Set(rawComponents.map((row) => row.catalogItemId.trim()).filter(Boolean))];
+      const catalogIds = [
+        ...new Set(rawComponents.map((row) => row.catalogItemId.trim()).filter(Boolean)),
+      ];
       if (catalogIds.length !== rawComponents.length) {
         throw new AppError(
           API_ERROR_CODES.VALIDATION_ERROR,
@@ -1997,9 +2112,9 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load catalog items.', 500);
       }
       const catalogById = new Map(
-        ((catalogRows ?? []) as Array<{ id: string; name: string; unit: string; status: string }>).map(
-          (row) => [row.id, row],
-        ),
+        (
+          (catalogRows ?? []) as Array<{ id: string; name: string; unit: string; status: string }>
+        ).map((row) => [row.id, row]),
       );
       if (catalogById.size !== catalogIds.length) {
         throw new AppError(
@@ -2143,17 +2258,19 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
       }
 
       const recipeId = (recipeInserted as { id: string }).id;
-      const { error: componentError } = await supabase.from('inventory_lab_recipe_components').insert(
-        componentLines.map((line) => ({
-          recipe_id: recipeId,
-          name: line.name,
-          quantity_value: line.quantityValue,
-          quantity_unit: line.quantityUnit,
-          notes: 'Per 1X run',
-          sort_order: line.sortOrder,
-          catalog_item_id: line.catalogItemId,
-        })),
-      );
+      const { error: componentError } = await supabase
+        .from('inventory_lab_recipe_components')
+        .insert(
+          componentLines.map((line) => ({
+            recipe_id: recipeId,
+            name: line.name,
+            quantity_value: line.quantityValue,
+            quantity_unit: line.quantityUnit,
+            notes: 'Per 1X run',
+            sort_order: line.sortOrder,
+            catalog_item_id: line.catalogItemId,
+          })),
+        );
       if (componentError) {
         await supabase.from('inventory_lab_activities').delete().eq('id', activityId);
         throw new AppError(

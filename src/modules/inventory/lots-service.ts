@@ -23,6 +23,7 @@ import {
   type LotReceiptDetailsInput,
 } from './lot-receipt';
 import { createInventoryLotDocumentsService } from './lot-documents-service';
+import { linkMasterMixVials } from './master-mix-lots';
 import type {
   InventoryCentralQrKind,
   InventoryEmployeeOption,
@@ -68,6 +69,8 @@ type LotRow = {
   prep_session_id?: string | null;
   expiry_date: string | null;
   opened_on?: string | null;
+  master_mix_lot_id?: string | null;
+  assigned_employee_id?: string | null;
   batch_number?: string | null;
   manufactured_on?: string | null;
   packed_on?: string | null;
@@ -96,7 +99,10 @@ type LotRow = {
         catalog_number?: string | null;
         cas_number?: string | null;
         category_id: string;
-        inventory_categories?: { id: string; code: string; name: string } | { id: string; code: string; name: string }[] | null;
+        inventory_categories?:
+          | { id: string; code: string; name: string }
+          | { id: string; code: string; name: string }[]
+          | null;
       }
     | {
         id: string;
@@ -105,13 +111,13 @@ type LotRow = {
         catalog_number?: string | null;
         cas_number?: string | null;
         category_id: string;
-        inventory_categories?: { id: string; code: string; name: string } | { id: string; code: string; name: string }[] | null;
+        inventory_categories?:
+          | { id: string; code: string; name: string }
+          | { id: string; code: string; name: string }[]
+          | null;
       }[]
     | null;
-  inventory_locations?:
-    | { code: string; name: string }
-    | { code: string; name: string }[]
-    | null;
+  inventory_locations?: { code: string; name: string } | { code: string; name: string }[] | null;
   inventory_central_qrs?:
     | { id: string; kind: InventoryCentralQrKind; name: string }
     | { id: string; kind: InventoryCentralQrKind; name: string }[]
@@ -167,7 +173,11 @@ function normalizeQtyChips(input: unknown): number[] {
   for (const item of input) {
     const num = typeof item === 'number' ? item : Number(item);
     if (!Number.isFinite(num) || num <= 0) {
-      throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Each qty chip must be a positive number.', 400);
+      throw new AppError(
+        API_ERROR_CODES.VALIDATION_ERROR,
+        'Each qty chip must be a positive number.',
+        400,
+      );
     }
     const rounded = Math.round(num * 10000) / 10000;
     if (seen.has(rounded)) continue;
@@ -249,6 +259,8 @@ function mapLot(row: LotRow): InventoryLot {
     sdsUrl: (row.sds_url ?? '').trim(),
     coaUrl: (row.coa_url ?? '').trim(),
     tdsUrl: (row.tds_url ?? '').trim(),
+    masterMixLotId: row.master_mix_lot_id ?? null,
+    assignedEmployeeId: row.assigned_employee_id ?? null,
   };
 }
 
@@ -367,15 +379,17 @@ export function createInventoryLotsService(supabase: HrDataClient) {
       const documents = await createInventoryLotDocumentsService(supabase).listDocuments(actor, id);
       return {
         ...lot,
-        kitComponents: ((componentRows ?? []) as Array<{
-          id: string;
-          name: string;
-          mku_id: string;
-          ref_id: string;
-          catalogue_id: string;
-          lot_number: string;
-          batch_number: string;
-        }>).map(mapKitComponent),
+        kitComponents: (
+          (componentRows ?? []) as Array<{
+            id: string;
+            name: string;
+            mku_id: string;
+            ref_id: string;
+            catalogue_id: string;
+            lot_number: string;
+            batch_number: string;
+          }>
+        ).map(mapKitComponent),
         documents,
       };
     },
@@ -409,7 +423,11 @@ export function createInventoryLotsService(supabase: HrDataClient) {
 
       const qty = Number(input.qty);
       if (!Number.isFinite(qty) || qty <= 0) {
-        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Received quantity must be positive.', 400);
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'Received quantity must be positive.',
+          400,
+        );
       }
       const quantity = input.quantity === undefined ? 1 : input.quantity;
       if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_RECEIVE_QUANTITY) {
@@ -423,11 +441,15 @@ export function createInventoryLotsService(supabase: HrDataClient) {
         throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Purchase date is required.', 400);
       }
 
-      const central = await createInventoryCentralQrsService(supabase).requireActiveId(input.centralQrId);
+      const central = await createInventoryCentralQrsService(supabase).requireActiveId(
+        input.centralQrId,
+      );
 
       const { data: catalog, error: catalogError } = await supabase
         .from('inventory_catalog_items')
-        .select('id, name, unit, default_qty_chips, status, inventory_categories(id, code, name, deduction_mode)')
+        .select(
+          'id, name, unit, default_qty_chips, status, inventory_categories(id, code, name, deduction_mode)',
+        )
         .eq('id', input.catalogItemId)
         .single();
       if (catalogError || !catalog) {
@@ -471,11 +493,19 @@ export function createInventoryLotsService(supabase: HrDataClient) {
         throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Unit is required.', 400);
       }
       if (kitReceive && (!Number.isFinite(qty) || qty <= 0)) {
-        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Reactions in each kit must be positive.', 400);
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'Reactions in each kit must be positive.',
+          400,
+        );
       }
       const totalCost = Number(input.totalCost ?? 0);
       if (!Number.isFinite(totalCost) || totalCost < 0) {
-        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Total cost must be zero or positive.', 400);
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'Total cost must be zero or positive.',
+          400,
+        );
       }
 
       const isReagent = category.code === 'REAGENTS';
@@ -540,14 +570,21 @@ export function createInventoryLotsService(supabase: HrDataClient) {
         if (insertError?.code === '23505') {
           throw new AppError(API_ERROR_CODES.CONFLICT, 'Lot code collision — please retry.', 409);
         }
-        if (openedOn && (insertError?.code === '42703' || insertError?.message?.includes('opened_on'))) {
+        if (
+          openedOn &&
+          (insertError?.code === '42703' || insertError?.message?.includes('opened_on'))
+        ) {
           throw new AppError(
             API_ERROR_CODES.SERVICE_UNAVAILABLE,
             'Apply migration 093_inventory_lot_opened_on.sql before saving an opened date.',
             503,
           );
         }
-        throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, insertError?.message ?? 'Failed to receive lot.', 500);
+        throw new AppError(
+          API_ERROR_CODES.INTERNAL_ERROR,
+          insertError?.message ?? 'Failed to receive lot.',
+          500,
+        );
       }
 
       const receivedLots = insertedRows.map(mapLot);
@@ -558,7 +595,9 @@ export function createInventoryLotsService(supabase: HrDataClient) {
             ...component,
           })),
         );
-        const { error: componentError } = await supabase.from('inventory_kit_components').insert(componentRows);
+        const { error: componentError } = await supabase
+          .from('inventory_kit_components')
+          .insert(componentRows);
         if (componentError) {
           throw new AppError(
             API_ERROR_CODES.INTERNAL_ERROR,
@@ -582,7 +621,11 @@ export function createInventoryLotsService(supabase: HrDataClient) {
         .from('inventory_movements')
         .insert(quantity === 1 ? movements[0]! : movements);
       if (movementError) {
-        throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Lot created but ledger write failed.', 500);
+        throw new AppError(
+          API_ERROR_CODES.INTERNAL_ERROR,
+          'Lot created but ledger write failed.',
+          500,
+        );
       }
 
       for (const lot of receivedLots) {
@@ -605,9 +648,16 @@ export function createInventoryLotsService(supabase: HrDataClient) {
           ...meta,
         });
       }
+      const masterMixLot = await linkMasterMixVials(supabase, {
+        catalogItemId: input.catalogItemId,
+        catalogItemName: catalog.name,
+        manufacturerLot,
+        vialIds: receivedLots.map((lot) => lot.id),
+      });
       const first = receivedLots.find((lot) => lot.labId === labIds[0]) ?? receivedLots[0]!;
       return {
         ...first,
+        masterMixLotId: masterMixLot?.id ?? first.masterMixLotId ?? null,
         receivedLotIds: receivedLots.map((lot) => lot.id),
         kitComponents: kitComponents.map((component, index) => ({
           id: `${first.id}-${index + 1}`,
@@ -632,7 +682,11 @@ export function createInventoryLotsService(supabase: HrDataClient) {
       }
       const reactions = Math.round(Number(input.reactions) * 10000) / 10000;
       if (!Number.isFinite(reactions) || reactions <= 0) {
-        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Reactions must be a positive number.', 400);
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'Reactions must be a positive number.',
+          400,
+        );
       }
       const lot = await this.getLot(actor, id);
       if (!isKitCategory(lot.categoryCode, lot.categoryName)) {
@@ -646,7 +700,11 @@ export function createInventoryLotsService(supabase: HrDataClient) {
         );
       }
       if (lot.status !== 'active') {
-        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Only an active kit can record reactions.', 400);
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'Only an active kit can record reactions.',
+          400,
+        );
       }
       const { error } = await supabase
         .from('inventory_lots')
@@ -682,11 +740,7 @@ export function createInventoryLotsService(supabase: HrDataClient) {
       return this.getLot(actor, id);
     },
 
-    async getLotPrint(
-      actor: RequestUser,
-      id: string,
-      siteUrl: string,
-    ): Promise<InventoryLotPrint> {
+    async getLotPrint(actor: RequestUser, id: string, siteUrl: string): Promise<InventoryLotPrint> {
       const lot = await this.getLot(actor, id);
       const base = siteUrl.replace(/\/$/, '');
       return {
@@ -747,12 +801,18 @@ export function createInventoryLotsService(supabase: HrDataClient) {
       if (clashError) {
         throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to check vial numbers.', 500);
       }
-      const clash = ((siblings ?? []) as Array<{ manufacturer_lot: string | null; lot_seq: number | null }>).some(
+      const clash = (
+        (siblings ?? []) as Array<{ manufacturer_lot: string | null; lot_seq: number | null }>
+      ).some(
         (row) =>
-          displayManufacturerLot(row.manufacturer_lot).toLowerCase() === manufacturerLot.toLowerCase() &&
-          Number(row.lot_seq) === lotSeq,
+          displayManufacturerLot(row.manufacturer_lot).toLowerCase() ===
+            manufacturerLot.toLowerCase() && Number(row.lot_seq) === lotSeq,
       );
-      if (clash || displayManufacturerLot(current.manufacturerLot).toLowerCase() !== manufacturerLot.toLowerCase()) {
+      if (
+        clash ||
+        displayManufacturerLot(current.manufacturerLot).toLowerCase() !==
+          manufacturerLot.toLowerCase()
+      ) {
         lotSeq = await nextLotSeq(supabase, current.catalogItemId, manufacturerLot);
       }
       const { data, error } = await supabase
@@ -805,7 +865,11 @@ export function createInventoryLotsService(supabase: HrDataClient) {
       }
       const newQty = Number(input.remainingQty);
       if (!Number.isFinite(newQty) || newQty < 0) {
-        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Remaining quantity must be zero or positive.', 400);
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'Remaining quantity must be zero or positive.',
+          400,
+        );
       }
 
       const { data: current, error: currentError } = await supabase
@@ -894,12 +958,14 @@ export function createInventoryLotsService(supabase: HrDataClient) {
         throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load employee list.', 500);
       }
 
-      const options: InventoryEmployeeOption[] = ((employees ?? []) as Array<{
-        id: string;
-        employee_code: string;
-        full_name: string;
-        email: string;
-      }>).map((row) => ({
+      const options: InventoryEmployeeOption[] = (
+        (employees ?? []) as Array<{
+          id: string;
+          employee_code: string;
+          full_name: string;
+          email: string;
+        }>
+      ).map((row) => ({
         id: row.id,
         employeeCode: row.employee_code,
         fullName: row.full_name,
@@ -965,12 +1031,20 @@ export function createInventoryLotsService(supabase: HrDataClient) {
       }
       const lotId = (input.lotId ?? '').trim();
       if (!lotId) {
-        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Select a chemical or reagent lot to transfer.', 400);
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'Select a chemical or reagent lot to transfer.',
+          400,
+        );
       }
 
       const central = await createInventoryCentralQrsService(supabase).getByToken(qrToken);
       if (!central || central.status !== 'active') {
-        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Scan the Stock room usage area QR.', 400);
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'Scan the Stock room usage area QR.',
+          400,
+        );
       }
       if (central.kind !== 'stock_room') {
         throw new AppError(
@@ -1086,7 +1160,11 @@ async function transferLotStockRoomToInsideLab(
   const stockRoom = await centralSvc.getByKind('stock_room');
   const insideLab = await centralSvc.getByKind('inside_lab');
   if (stockRoom.status !== 'active' || insideLab.status !== 'active') {
-    throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Stock room or Inside lab area is inactive.', 400);
+    throw new AppError(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      'Stock room or Inside lab area is inactive.',
+      400,
+    );
   }
   if (requireFromCentralId && requireFromCentralId !== stockRoom.id) {
     throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Scan the Stock room usage area QR.', 400);
@@ -1102,7 +1180,11 @@ async function transferLotStockRoomToInsideLab(
   }
   const lot = mapLot(current as LotRow);
   if (lot.status !== 'active' || lot.remainingQty <= 0) {
-    throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Only active lots with stock can be transferred.', 400);
+    throw new AppError(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      'Only active lots with stock can be transferred.',
+      400,
+    );
   }
   if (lot.centralQrId !== stockRoom.id) {
     throw new AppError(
@@ -1112,9 +1194,7 @@ async function transferLotStockRoomToInsideLab(
     );
   }
 
-  const noteText =
-    (notes ?? '').trim() ||
-    `Transfer ${stockRoom.name} → ${insideLab.name}`;
+  const noteText = (notes ?? '').trim() || `Transfer ${stockRoom.name} → ${insideLab.name}`;
 
   const { data: updated, error: updateError } = await supabase
     .from('inventory_lots')

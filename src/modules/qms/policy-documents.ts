@@ -80,11 +80,11 @@ export const QMS_POLICY_DOCUMENTS: readonly QmsPolicyDocument[] = [
         rows: [
           [
             'Casual Leave (CL)',
-            'Employees receive Casual Leave in three four-month periods: 2 days from January to April, 2 days from May to August, and 3 days from September to December, making a total of 07 days CL per year. Unused Casual Leave lapses at the end of each period. Before applying for leave at least 48 hours in advance employees must inform their reporting manager and get it approved.',
+            'Employees receive Casual Leave by quarter: 2 days from January to March, 2 days from April to June, 2 days from July to September, and 1 day from October to December, making a total of 07 days CL per year. Unused Casual Leave carries forward to the next quarter of the same year and lapses at year end. One Casual Leave request may be at most 2 working days. Before applying for leave at least 48 hours in advance employees must inform their reporting manager and get it approved.',
           ],
           [
             'Sick Leave (SL)',
-            'Employees receive Sick Leave in three four-month periods: 2 days from January to April, 2 days from May to August, and 3 days from September to December, making a total of 07 days SL per year. Unused Sick Leave lapses at the end of each period. Employees must inform their reporting manager at least one hour before the start of their shift. If sick leave is taken for two or more consecutive days, employees must submit a valid medical certificate, medical report, or satisfactory justification.',
+            'Employees receive Sick Leave by quarter: 2 days from January to March, 2 days from April to June, 2 days from July to September, and 1 day from October to December, making a total of 07 days SL per year. Unused Sick Leave carries forward to the next quarter of the same year and lapses at year end. One Sick Leave request may be at most 2 working days. Employees must inform their reporting manager at least one hour before the start of their shift. If sick leave is taken for two or more consecutive days, employees must submit a valid medical certificate, medical report, or satisfactory justification.',
           ],
           [
             'Emergency Leave',
@@ -104,7 +104,7 @@ export const QMS_POLICY_DOCUMENTS: readonly QmsPolicyDocument[] = [
           ],
           [
             'Unpaid Leave (UL / LOP)',
-            'Employees receive Unpaid Leave in three four-month periods: 4 days from January to April, 4 days from May to August, and 4 days from September to December, making a total of 12 days per year. Unused Unpaid Leave lapses at the end of each period. Employees may take a maximum of one day of unpaid leave per month. Unpaid Leave requires management approval.',
+            'Employees receive Unpaid Leave by quarter: 3 days from January to March, 3 days from April to June, 3 days from July to September, and 3 days from October to December, making a total of 12 days per year. Unused Unpaid Leave lapses at the end of each quarter. Employees may take a maximum of one day of unpaid leave per month. Unpaid Leave requires management approval.',
           ],
           [
             'Compensatory Leave (Comp-off)',
