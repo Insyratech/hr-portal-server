@@ -24,6 +24,7 @@ import { createInventoryUserAddedService } from './user-added-service';
 import {
   createInventoryDistilledWaterService,
   getDistilledWaterPublicCard,
+  getDistilledWaterPublicStock,
 } from './distilled-water-service';
 
 function metaOf(request: { ip: string; headers: { 'user-agent'?: string } }) {
@@ -1799,6 +1800,12 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
     return ok(await lab().listPublicLabCatalog(token));
   });
 
+  app.get('/api/v1/inventory/public/scan/:token/distilled-water-stock', async (request) => {
+    requireDbOnly(app);
+    const { token } = request.params as { token: string };
+    return ok(await getDistilledWaterPublicStock(app.db!, token));
+  });
+
   app.get('/api/v1/inventory/public/scan/:token/add-item/options', async (request) => {
     requireDbOnly(app);
     const { token } = request.params as { token: string };
@@ -2008,6 +2015,7 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
                 quantityUnit: Type.Optional(Type.String()),
                 notes: Type.Optional(Type.String()),
                 catalogItemId: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+                lotId: Type.Optional(Type.Union([Type.String(), Type.Null()])),
               }),
               { maxItems: 40 },
             ),
@@ -2065,6 +2073,7 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
               quantityUnit?: string;
               notes?: string;
               catalogItemId?: string | null;
+              lotId?: string | null;
             }>;
           },
           metaOf(request),
@@ -2092,6 +2101,7 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
                 Type.Literal('ml'),
                 Type.Literal('l'),
               ]),
+              lotId: Type.Optional(Type.Union([Type.String(), Type.Null()])),
             }),
             { minItems: 1, maxItems: 40 },
           ),
@@ -2112,6 +2122,7 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
               catalogItemId: string;
               quantityValue: number;
               quantityUnit: 'mg' | 'g' | 'ul' | 'ml' | 'l';
+              lotId?: string | null;
             }>;
           },
           metaOf(request),

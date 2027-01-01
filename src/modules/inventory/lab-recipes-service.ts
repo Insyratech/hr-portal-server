@@ -13,6 +13,7 @@ import { allocateLabIds, displayLabId, MISSING_MANUFACTURER_LOT, nextLotSeq } fr
 import { findPcrTestingType, PCR_TESTING_TYPES } from './pcr-testing-templates';
 import { deductKitUsage, listPublicKits } from './kit-usage';
 import { loadInsideLabCatalogMatches, matchLabCatalogItem } from './lab-catalog-match';
+import { isDistilledWaterName } from './distilled-water-service';
 import {
   abortUnrecordedUsage,
   labIssueFailureMessage,
@@ -90,6 +91,7 @@ type RecipeUsageLine = {
   quantityUnit?: string;
   notes?: string;
   catalogItemId?: string | null;
+  lotId?: string | null;
 };
 
 function usageNotRecorded(message: string): never {
@@ -1045,6 +1047,7 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
           quantityUnit?: string;
           notes?: string;
           catalogItemId?: string | null;
+          lotId?: string | null;
         }>;
         outputQty?: number | null;
         /** How many reactions/extractions (Nx). Applies to method and pcr work types. */
@@ -1263,6 +1266,7 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
             quantityUnit: (override?.quantityUnit ?? line.quantityUnit).trim(),
             notes: '',
             catalogItemId: catalogByKey.get(line.componentKey) ?? null,
+            lotId: override?.lotId ?? null,
           };
         });
         gelPercent = percent;
@@ -1439,6 +1443,7 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
               quantityUnit: (override?.quantityUnit ?? component.quantityUnit ?? '').trim(),
               notes: component.notes,
               catalogItemId: component.catalogItemId,
+              lotId: override?.lotId ?? null,
             };
           });
         } else if (usageMode === 'recipe' && recipe) {
@@ -1547,6 +1552,7 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         quantityUnit: string;
         notes: string;
         catalogItemId: string | null;
+        lotId: string | null;
       }> = [];
 
       for (const line of usageMode === 'pcr' ? [] : lines) {
@@ -1578,7 +1584,22 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
           if (!requestUnit) {
             usageNotRecorded(`Cannot deduct ${name}. Enter a unit such as mL, µL, g, or mg.`);
           }
-          const { data: lotRows, error: lotError } = await supabase
+          const { data: catalogRow, error: catalogNameError } = await supabase
+            .from('inventory_catalog_items')
+            .select('name')
+            .eq('id', catalogItemId)
+            .maybeSingle();
+          if (catalogNameError) {
+            throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load the catalog item.', 500);
+          }
+          const distilledWater = isDistilledWaterName(
+            ((catalogRow as { name?: string } | null)?.name ?? name),
+          );
+          const selectedLotId = (line.lotId ?? '').trim();
+          if (distilledWater && !selectedLotId) {
+            usageNotRecorded(`Select which distilled water bottle was used for ${name}.`);
+          }
+          let lotQuery = supabase
             .from('inventory_lots')
             .select('id, remaining_qty, unit, status, lot_code')
             .eq('central_qr_id', centralRow.id)
@@ -1586,10 +1607,15 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
             .eq('status', 'active')
             .gt('remaining_qty', 0)
             .order('created_at', { ascending: true });
+          if (distilledWater) lotQuery = lotQuery.eq('id', selectedLotId);
+          const { data: lotRows, error: lotError } = await lotQuery;
           if (lotError) {
             throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to find stock for deduction.', 500);
           }
           const lots = (lotRows ?? []) as DeductionLot[];
+          if (distilledWater && lots.length === 0) {
+            usageNotRecorded(`Cannot deduct ${name}. Select an active distilled water bottle.`);
+          }
           if (lots.length === 0) {
             usageNotRecorded(`Cannot deduct ${name}. No Inside lab stock is available.`);
           }
@@ -1626,6 +1652,7 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
           quantityUnit,
           notes: (line.notes ?? '').trim(),
           catalogItemId,
+          lotId: (line.lotId ?? '').trim() || null,
         });
       }
 
@@ -1899,6 +1926,7 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
           catalogItemId: string;
           quantityValue: number;
           quantityUnit: string;
+          lotId?: string | null;
         }>;
         notes?: string;
       },
@@ -1971,6 +1999,7 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         quantityValue: number;
         quantityUnit: string;
         catalogItemId: string;
+        lotId: string | null;
         sortOrder: number;
       }> = [];
       for (let index = 0; index < rawComponents.length; index += 1) {
@@ -2000,8 +2029,16 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
           quantityValue: Math.round(qty * 10000) / 10000,
           quantityUnit: unit,
           catalogItemId: catalog.id,
+          lotId: (row.lotId ?? '').trim() || null,
           sortOrder: (index + 1) * 10,
         });
+        if (isDistilledWaterName(catalog.name) && !(row.lotId ?? '').trim()) {
+          throw new AppError(
+            API_ERROR_CODES.VALIDATION_ERROR,
+            'Select which distilled water bottle was used.',
+            400,
+          );
+        }
       }
 
       const { data: existingActivity } = await supabase
@@ -2131,6 +2168,7 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
             quantityUnit: line.quantityUnit,
             notes: 'Per 1X run',
             catalogItemId: line.catalogItemId,
+            lotId: line.lotId,
           })),
         },
         meta,

@@ -11,6 +11,9 @@ import { convertLabQty } from './lab-units';
 import { MISSING_MANUFACTURER_LOT, nextLotSeq } from './lot-identity';
 import type {
   InventoryDistilledWaterBatch,
+  InventoryDistilledWaterBottle,
+  InventoryDistilledWaterOverview,
+  InventoryDistilledWaterStock,
   InventoryDistilledWaterSubmitResult,
   InventoryEmployeeOption,
   InventoryPublicDistilledWaterCard,
@@ -303,6 +306,102 @@ async function releaseFailedLot(supabase: HrDataClient, lotId: string, labCode: 
     .eq('id', lotId);
 }
 
+export function isDistilledWaterName(name: string): boolean {
+  return name.trim().toLowerCase() === 'distilled water';
+}
+
+export async function loadDistilledWaterStock(
+  supabase: HrDataClient,
+): Promise<InventoryDistilledWaterStock> {
+  const catalog = await loadDistilledWaterCatalog(supabase);
+  const { data: qrRows, error: qrError } = await supabase
+    .from('inventory_central_qrs')
+    .select('id')
+    .eq('kind', 'inside_lab')
+    .eq('status', 'active')
+    .maybeSingle();
+  if (qrError) {
+    throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load Inside lab.', 500);
+  }
+  const insideLabId = (qrRows as { id: string } | null)?.id ?? '';
+  const { data: batchRows, error: batchError } = await supabase
+    .from('inventory_distilled_water_batches')
+    .select('lot_id');
+  if (batchError) {
+    if (isMissingTable(batchError)) {
+      throw new AppError(API_ERROR_CODES.SERVICE_UNAVAILABLE, MIGRATION_MESSAGE, 503);
+    }
+    throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load distilled water batches.', 500);
+  }
+  const qrLotIds = new Set(((batchRows ?? []) as Array<{ lot_id: string }>).map((row) => row.lot_id));
+
+  let lotQuery = supabase
+    .from('inventory_lots')
+    .select('id, lab_id, lot_code, received_qty, remaining_qty, unit, status, central_qr_id')
+    .eq('catalog_item_id', catalog.id)
+    .neq('status', 'void')
+    .order('created_at', { ascending: true });
+  if (insideLabId) lotQuery = lotQuery.eq('central_qr_id', insideLabId);
+  const { data: lotRows, error: lotError } = await lotQuery;
+  if (lotError) {
+    throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load distilled water bottles.', 500);
+  }
+
+  const bottles: InventoryDistilledWaterBottle[] = [];
+  let totalRemainingMl = 0;
+  for (const row of (lotRows ?? []) as Array<{
+    id: string;
+    lab_id: string | null;
+    lot_code: string;
+    received_qty: number | string;
+    remaining_qty: number | string;
+    unit: string;
+    status: string;
+  }>) {
+    const remainingMl = convertLabQty(asNumber(row.remaining_qty), row.unit, 'ml');
+    const receivedMl = convertLabQty(asNumber(row.received_qty), row.unit, 'ml');
+    if (remainingMl == null || receivedMl == null) continue;
+    const bottle: InventoryDistilledWaterBottle = {
+      lotId: row.id,
+      labId: (row.lab_id ?? '').trim() || row.lot_code,
+      remainingMl: Math.round(remainingMl * 10000) / 10000,
+      receivedMl: Math.round(receivedMl * 10000) / 10000,
+      unit: 'mL',
+      status: row.status,
+      source: qrLotIds.has(row.id) ? 'qr' : 'stock',
+    };
+    bottles.push(bottle);
+    if (row.status === 'active' && bottle.remainingMl > 0) {
+      totalRemainingMl = Math.round((totalRemainingMl + bottle.remainingMl) * 10000) / 10000;
+    }
+  }
+
+  return {
+    catalogItemId: catalog.id,
+    totalRemainingMl,
+    bottles,
+  };
+}
+
+export async function getDistilledWaterPublicStock(
+  supabase: HrDataClient,
+  token: string,
+): Promise<InventoryDistilledWaterStock> {
+  const central = await createInventoryCentralQrsService(supabase).getByToken(token);
+  if (!central || central.status !== 'active' || central.kind !== 'inside_lab') {
+    throw new AppError(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      'Distilled water bottles are listed on the Inside lab QR.',
+      400,
+    );
+  }
+  const stock = await loadDistilledWaterStock(supabase);
+  return {
+    ...stock,
+    bottles: stock.bottles.filter((bottle) => bottle.status === 'active' && bottle.remainingMl > 0),
+  };
+}
+
 export async function getDistilledWaterPublicCard(
   supabase: HrDataClient,
   token: string,
@@ -321,7 +420,7 @@ export async function getDistilledWaterPublicCard(
 
 export function createInventoryDistilledWaterService(supabase: HrDataClient) {
   return {
-    async list(actor: RequestUser): Promise<InventoryDistilledWaterBatch[]> {
+    async list(actor: RequestUser): Promise<InventoryDistilledWaterOverview> {
       if (!canManageLots(actor)) {
         throw new AppError(API_ERROR_CODES.FORBIDDEN, 'You cannot view distilled water records.', 403);
       }
@@ -337,7 +436,11 @@ export function createInventoryDistilledWaterService(supabase: HrDataClient) {
         }
         throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load distilled water records.', 500);
       }
-      return ((data ?? []) as BatchRow[]).map(mapBatch);
+      const stock = await loadDistilledWaterStock(supabase);
+      return {
+        ...stock,
+        records: ((data ?? []) as BatchRow[]).map(mapBatch),
+      };
     },
 
     async submit(

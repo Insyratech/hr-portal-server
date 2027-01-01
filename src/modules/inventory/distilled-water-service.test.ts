@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   amountToMl,
+  isDistilledWaterName,
   normalizeLabCode,
   parseDistilledWaterUnit,
   parsePreparedAt,
@@ -16,6 +17,11 @@ describe('distilled water helpers', () => {
     expect(parseDistilledWaterUnit('L')).toBe('L');
     expect(amountToMl(2, 'L')).toBe(2000);
     expect(amountToMl(400, 'mL')).toBe(400);
+  });
+
+  it('recognizes the distilled water catalog name', () => {
+    expect(isDistilledWaterName(' Distilled water ')).toBe(true);
+    expect(isDistilledWaterName('Milli Q water')).toBe(false);
   });
 
   it('reads a preparation time without a zone as IST', () => {
