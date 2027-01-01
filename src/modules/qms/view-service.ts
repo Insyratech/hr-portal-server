@@ -18,6 +18,8 @@ import { FILE_CLOSURE_CERTIFICATE_CODE } from './file-closure-certificate';
 import { createQmsFileClosureCertificateService } from './file-closure-certificate-service';
 import { TESTING_CONSUMABLES_CODE } from './testing-consumables';
 import { createQmsTestingConsumablesService } from './testing-consumables-service';
+import { PGX_EXTRACTION_CODE } from './pgx-extraction';
+import { createQmsPgxExtractionService } from './pgx-extraction-service';
 import {
   previewFileName,
   renderIssuedFormPdf,
@@ -47,6 +49,7 @@ const FILE_KEY_TEMPLATES: Record<string, { kind: 'form' | 'policy'; code: string
   'NAME:batch id generation': [{ kind: 'form', code: BATCH_ID_GENERATION_CODE }],
   'NAME:file closure certificate': [{ kind: 'form', code: FILE_CLOSURE_CERTIFICATE_CODE }],
   'NAME:testing consumables': [{ kind: 'form', code: TESTING_CONSUMABLES_CODE }],
+  'NAME:pgx automated extraction': [{ kind: 'form', code: PGX_EXTRACTION_CODE }],
   'NAME:employee memorandum': [{ kind: 'form', code: 'HR_MEMORANDUM_30M' }],
   'NAME:employee memorandum insyra': [{ kind: 'form', code: 'HR_MEMORANDUM_INSYRA' }],
   'NAME:employee leave policy': [{ kind: 'policy', code: 'EMPLOYEE_LEAVE_POLICY' }],
@@ -169,6 +172,25 @@ export function createQmsViewService(supabase: HrDataClient, env: Env) {
           [issue.id],
         );
         const record = closure.rows[0];
+        if (record) {
+          preparedByName = record.created_by_name;
+          completedAt = record.completed_at
+            ? new Date(record.completed_at).toISOString()
+            : issue.downloaded_at;
+        }
+      }
+
+      if (template.code === PGX_EXTRACTION_CODE) {
+        const extraction = await pool.query<{
+          created_by_name: string;
+          completed_at: string | Date | null;
+        }>(
+          `select created_by_name, completed_at
+             from public.qms_pgx_extraction_records
+            where form_issue_id = $1::uuid`,
+          [issue.id],
+        );
+        const record = extraction.rows[0];
         if (record) {
           preparedByName = record.created_by_name;
           completedAt = record.completed_at
@@ -334,6 +356,12 @@ export function createQmsViewService(supabase: HrDataClient, env: Env) {
                 )
             : template.code === TESTING_CONSUMABLES_CODE
               ? createQmsTestingConsumablesService(supabase, env).renderIssued(
+                  issue.form_payload,
+                  { fileNumber: issue.file_number, documentId: issue.document_id },
+                  issue.version,
+                )
+            : template.code === PGX_EXTRACTION_CODE
+              ? createQmsPgxExtractionService(supabase, env).renderIssued(
                   issue.form_payload,
                   { fileNumber: issue.file_number, documentId: issue.document_id },
                   issue.version,

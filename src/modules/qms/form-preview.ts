@@ -29,6 +29,8 @@ import {
   emptyTestingConsumablesPdfData,
   renderTestingConsumablesPdf,
 } from './testing-consumables-pdf';
+import { PGX_EXTRACTION_CODE } from './pgx-extraction';
+import { emptyPgxExtractionPdfData, renderPgxExtractionPdf } from './pgx-extraction-pdf';
 import { renderBmrPdf } from './bmr-pdf';
 import {
   FACILITY_DAILY_CODE,
@@ -226,6 +228,12 @@ export async function renderFormTemplatePreview(
     return renderTestingConsumablesPdf(
       template,
       emptyTestingConsumablesPdfData(identity, template.version),
+    );
+  }
+  if (template.code === PGX_EXTRACTION_CODE) {
+    return renderPgxExtractionPdf(
+      template,
+      emptyPgxExtractionPdfData(identity, template.version),
     );
   }
 
@@ -455,6 +463,13 @@ export async function renderIssuedFormPdf(
     throw new AppError(
       API_ERROR_CODES.CONFLICT,
       'Open the issued testing consumables form to preview the completed copy.',
+      409,
+    );
+  }
+  if (template.code === PGX_EXTRACTION_CODE) {
+    throw new AppError(
+      API_ERROR_CODES.CONFLICT,
+      'Open the issued PGx extraction form to preview the completed copy.',
       409,
     );
   }

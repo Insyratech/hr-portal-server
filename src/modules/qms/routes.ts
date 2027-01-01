@@ -33,6 +33,7 @@ import { createQmsBatchCoverLetterService } from './batch-cover-letter-service';
 import { createQmsBatchIdGenerationService } from './batch-id-generation-service';
 import { createQmsFileClosureCertificateService } from './file-closure-certificate-service';
 import { createQmsTestingConsumablesService } from './testing-consumables-service';
+import { createQmsPgxExtractionService } from './pgx-extraction-service';
 import { createQmsWorkflowService } from './workflow-service';
 
 function metaOf(request: { ip: string; headers: { 'user-agent'?: string } }) {
@@ -1249,6 +1250,81 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
       requireDb(app, request);
       const { id } = request.params as { id: string };
       const result = await testingConsumablesSvc().download(request.user!, id);
+      return reply
+        .header('Content-Type', 'application/pdf')
+        .header('Content-Disposition', `attachment; filename="${result.documentId.replaceAll('/', '-')}.pdf"`)
+        .send(result.pdf);
+    },
+  );
+
+  const pgxExtractionSvc = () => createQmsPgxExtractionService(app.db!, env);
+  const pgxExtractionParams = Type.Object({ id: Type.String({ format: 'uuid' }) });
+  const pgxExtractionBody = Type.Record(Type.String(), Type.Unknown());
+
+  app.get('/api/v1/qms/pgx-extraction', { preHandler: [requireAuth()] }, async (request) => {
+    requireDb(app, request);
+    return ok(await pgxExtractionSvc().list(request.user!));
+  });
+
+  app.get(
+    '/api/v1/qms/pgx-extraction/lookups',
+    { preHandler: [requireAuth()] },
+    async (request) => {
+      requireDb(app, request);
+      return ok(await pgxExtractionSvc().lookups(request.user!));
+    },
+  );
+
+  app.post('/api/v1/qms/pgx-extraction', { preHandler: [requireAuth()] }, async (request) => {
+    requireDb(app, request);
+    return ok(await pgxExtractionSvc().start(request.user!, metaOf(request)));
+  });
+
+  app.get(
+    '/api/v1/qms/pgx-extraction/:id',
+    { preHandler: [requireAuth()], schema: { params: pgxExtractionParams } },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await pgxExtractionSvc().get(request.user!, id));
+    },
+  );
+
+  app.put(
+    '/api/v1/qms/pgx-extraction/:id',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: pgxExtractionParams, body: pgxExtractionBody },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await pgxExtractionSvc().save(request.user!, id, request.body, metaOf(request)));
+    },
+  );
+
+  app.post(
+    '/api/v1/qms/pgx-extraction/:id/complete',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: pgxExtractionParams, body: pgxExtractionBody },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(
+        await pgxExtractionSvc().complete(request.user!, id, request.body, metaOf(request)),
+      );
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/pgx-extraction/:id/pdf',
+    { preHandler: [requireAuth()], schema: { params: pgxExtractionParams } },
+    async (request, reply) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      const result = await pgxExtractionSvc().download(request.user!, id);
       return reply
         .header('Content-Type', 'application/pdf')
         .header('Content-Disposition', `attachment; filename="${result.documentId.replaceAll('/', '-')}.pdf"`)

@@ -8,6 +8,7 @@ import { BATCH_COVER_LETTER_CODE } from './batch-cover-letter';
 import { BATCH_ID_GENERATION_CODE } from './batch-id-generation';
 import { FILE_CLOSURE_CERTIFICATE_CODE } from './file-closure-certificate';
 import { TESTING_CONSUMABLES_CODE } from './testing-consumables';
+import { PGX_EXTRACTION_CODE } from './pgx-extraction';
 import {
   isMemorandum,
   MEMORANDUM_30M_CODE,
@@ -297,6 +298,22 @@ export const QMS_FORM_TEMPLATES: readonly QmsFormTemplate[] = [
     documentType: 'FORM',
     version: '01',
     idSegment: 'TC',
+    formReference: null,
+    isoStandard: 'ISO 15189:2022',
+    requiresReferenceDocument: false,
+    approvedBy: '',
+    verifiedBy: null,
+    sequenceStartByYear: {},
+    fields: [],
+  },
+  {
+    code: PGX_EXTRACTION_CODE,
+    departmentCode: 'TESTING',
+    departmentLabel: 'Testing and Reporting',
+    name: 'PGx Automated Extraction Form',
+    documentType: 'FORM',
+    version: '01',
+    idSegment: 'EXT',
     formReference: null,
     isoStandard: 'ISO 15189:2022',
     requiresReferenceDocument: false,
