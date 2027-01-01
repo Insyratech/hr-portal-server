@@ -28,6 +28,14 @@ describe('QMS policy documents', () => {
       true,
     );
     expect(
+      leave?.blocks.some(
+        (block) =>
+          block.kind === 'table' &&
+          block.rows.some((row) => row.some((cell) => cell.includes('2 days from January to April'))) &&
+          block.rows.some((row) => row.some((cell) => cell.includes('4 days from January to April'))),
+      ),
+    ).toBe(true);
+    expect(
       salary?.blocks.some(
         (block) => block.kind === 'note' && block.text.includes('reputations'),
       ),

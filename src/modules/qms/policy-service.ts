@@ -213,6 +213,25 @@ export function createQmsPolicyService(supabase: HrDataClient, env: Env) {
       return match;
     },
 
+    listCompanyPolicies(): { code: string; name: string; version: string; effectiveDate: string }[] {
+      return QMS_POLICY_DOCUMENTS.map((policy) => ({
+        code: policy.code,
+        name: policy.name,
+        version: policy.version,
+        effectiveDate: policy.effectiveDate,
+      }));
+    },
+
+    async renderCompanyDocument(code: string): Promise<{
+      pdf: Buffer;
+      fileName: string;
+      documentId: string;
+      fileNumber: string;
+      documentTitle: string;
+    }> {
+      return renderPolicy(code, null);
+    },
+
     async renderDocument(
       actor: RequestUser,
       code: string,
@@ -223,48 +242,7 @@ export function createQmsPolicyService(supabase: HrDataClient, env: Env) {
       fileNumber: string;
       documentTitle: string;
     }> {
-      const policy = findPolicyDocument(code);
-      if (!policy) {
-        throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Controlled document not found.', 404);
-      }
-      const access = await loadQmsPortalAccess(supabase, actor);
-      const departments = await departmentsByCode();
-      const department = departments.get(policy.departmentCode);
-      if (!department) {
-        throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Document department is not configured.', 404);
-      }
-      assertCanAccessQmsDepartment(access, department.id);
-
-      const financialYear = financialYearLabel(new Date());
-      const fileNumber = await fileNumberFor(policy, department.id, financialYear);
-      const documentId = policyDocumentId(fileNumber, policy.version);
-      let purchasePolicyDocumentId: string | undefined;
-      if (policy.code === 'FINANCE_POLICY') {
-        const purchase = findPolicyDocument(PURCHASE_POLICY_CODE);
-        const finance = departments.get('FINANCE');
-        if (!purchase || !finance) {
-          throw new AppError(
-            API_ERROR_CODES.NOT_FOUND,
-            'Purchase Policy File ID is not configured.',
-            404,
-          );
-        }
-        const purchaseFile = await fileNumberFor(purchase, finance.id, financialYear);
-        purchasePolicyDocumentId = policyDocumentId(purchaseFile, purchase.version);
-      }
-
-      const pdf = renderPolicyPdf(policy, {
-        fileNumber,
-        documentId,
-        purchasePolicyDocumentId,
-      });
-      return {
-        pdf,
-        fileName: `${documentId.replaceAll('/', '-')}.pdf`,
-        documentId,
-        fileNumber,
-        documentTitle: policy.name,
-      };
+      return renderPolicy(code, actor);
     },
 
     async previewDocument(
@@ -400,6 +378,62 @@ export function createQmsPolicyService(supabase: HrDataClient, env: Env) {
       }
     },
   };
+
+  async function renderPolicy(
+    code: string,
+    actor: RequestUser | null,
+  ): Promise<{
+    pdf: Buffer;
+    fileName: string;
+    documentId: string;
+    fileNumber: string;
+    documentTitle: string;
+  }> {
+    const policy = findPolicyDocument(code);
+    if (!policy) {
+      throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Controlled document not found.', 404);
+    }
+    const departments = await departmentsByCode();
+    const department = departments.get(policy.departmentCode);
+    if (!department) {
+      throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Document department is not configured.', 404);
+    }
+    if (actor) {
+      const access = await loadQmsPortalAccess(supabase, actor);
+      assertCanAccessQmsDepartment(access, department.id);
+    }
+
+    const financialYear = financialYearLabel(new Date());
+    const fileNumber = await fileNumberFor(policy, department.id, financialYear);
+    const documentId = policyDocumentId(fileNumber, policy.version);
+    let purchasePolicyDocumentId: string | undefined;
+    if (policy.code === 'FINANCE_POLICY') {
+      const purchase = findPolicyDocument(PURCHASE_POLICY_CODE);
+      const finance = departments.get('FINANCE');
+      if (!purchase || !finance) {
+        throw new AppError(
+          API_ERROR_CODES.NOT_FOUND,
+          'Purchase Policy File ID is not configured.',
+          404,
+        );
+      }
+      const purchaseFile = await fileNumberFor(purchase, finance.id, financialYear);
+      purchasePolicyDocumentId = policyDocumentId(purchaseFile, purchase.version);
+    }
+
+    const pdf = renderPolicyPdf(policy, {
+      fileNumber,
+      documentId,
+      purchasePolicyDocumentId,
+    });
+    return {
+      pdf,
+      fileName: `${documentId.replaceAll('/', '-')}.pdf`,
+      documentId,
+      fileNumber,
+      documentTitle: policy.name,
+    };
+  }
 }
 
 function mapIssue(row: IssueRow): QmsFormIssue {

@@ -137,7 +137,7 @@ export async function buildApp(env: Env): Promise<FastifyInstance> {
   await registerWorkRoutes(app);
   await registerAttendanceRoutes(app);
   await registerGrievanceRoutes(app);
-  await registerPolicyRoutes(app);
+  await registerPolicyRoutes(app, env);
   await registerNotificationRoutes(app);
   await registerWebPushRoutes(app);
   await registerFaqRoutes(app);

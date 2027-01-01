@@ -266,10 +266,10 @@ async function persistHalfDaySlot(
 function assertLeavePeriodBounds(code: string, startDate: string, endDate: string): void {
   if (!usesNewLeavePolicy(startDate)) return;
   const normalized = code.trim().toUpperCase();
-  if ((normalized === 'CL' || normalized === 'SL') && datesCrossQuarters(startDate, endDate)) {
+  if ((normalized === 'CL' || normalized === 'SL' || normalized === 'UL') && datesCrossQuarters(startDate, endDate)) {
     throw new AppError(
       API_ERROR_CODES.LEAVE_PERIOD_MISMATCH,
-      'Casual Leave and Sick Leave must stay inside one quarter. Apply separately for each quarter.',
+      'Casual Leave, Sick Leave, and Unpaid Leave must stay inside one four-month period. Apply separately for each period.',
       400,
     );
   }
