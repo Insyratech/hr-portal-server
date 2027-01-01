@@ -8,12 +8,22 @@ import { portalUrl, sendPortalMail } from '../notifications/mail';
 import { listStaffByRole } from '../notifications/notify-staff';
 import { notifyUser } from '../notifications/notify-user';
 import { canViewAlerts } from './access';
+import {
+  formatReorderDetail,
+  isBelowReorderLevel,
+  projectedDaysRemaining,
+  reorderPriority,
+  reorderUsageNote,
+  usageWindowDays,
+  type ReorderPriority,
+} from './alert-reorder';
 import { displayLabId } from './lot-identity';
 import type {
   InventoryAlert,
   InventoryAlertKind,
   InventoryAlertLogEntry,
   InventoryAlertMode,
+  InventoryAlertPriority,
   InventoryAlertRunResult,
   InventoryAlertSubjectType,
 } from './types';
@@ -21,81 +31,60 @@ import type {
 type CatalogPolicy = {
   id: string;
   name: string;
+  catalogNumber: string;
   unit: string;
   alertMode: InventoryAlertMode;
-  reorderQty: number | null;
   velocityDays: number | null;
   expiryLeadDays: number | null;
   categoryName: string;
+};
+
+type CatalogJoin = {
+  id: string;
+  name: string;
+  catalog_number?: string | null;
+  unit: string;
+  alert_mode: InventoryAlertMode;
+  velocity_days: number | null;
+  expiry_lead_days: number | null;
+  inventory_categories?: { name: string } | { name: string }[] | null;
 };
 
 type LotEvalRow = {
   id: string;
   lot_code: string;
   lab_id?: string | null;
+  received_qty: number | string;
   remaining_qty: number | string;
   expiry_date: string | null;
   status: string;
   unit: string;
   catalog_item_id: string;
   location_id: string;
-  inventory_catalog_items?:
-    | {
-        id: string;
-        name: string;
-        unit: string;
-        alert_mode: InventoryAlertMode;
-        reorder_qty: number | string | null;
-        velocity_days: number | null;
-        expiry_lead_days: number | null;
-        inventory_categories?: { name: string } | { name: string }[] | null;
-      }
-    | {
-        id: string;
-        name: string;
-        unit: string;
-        alert_mode: InventoryAlertMode;
-        reorder_qty: number | string | null;
-        velocity_days: number | null;
-        expiry_lead_days: number | null;
-        inventory_categories?: { name: string } | { name: string }[] | null;
-      }[]
-    | null;
+  inventory_catalog_items?: CatalogJoin | CatalogJoin[] | null;
   inventory_locations?: { name: string } | { name: string }[] | null;
 };
 
 type PlasticEvalRow = {
   id: string;
   stock_code: string;
+  boxes_received: number | string;
   boxes_on_hand: number | string;
   status: string;
   unit: string;
   size_label: string;
   catalog_item_id: string;
   location_id: string;
-  inventory_catalog_items?:
-    | {
-        id: string;
-        name: string;
-        unit: string;
-        alert_mode: InventoryAlertMode;
-        reorder_qty: number | string | null;
-        velocity_days: number | null;
-        expiry_lead_days: number | null;
-        inventory_categories?: { name: string } | { name: string }[] | null;
-      }
-    | {
-        id: string;
-        name: string;
-        unit: string;
-        alert_mode: InventoryAlertMode;
-        reorder_qty: number | string | null;
-        velocity_days: number | null;
-        expiry_lead_days: number | null;
-        inventory_categories?: { name: string } | { name: string }[] | null;
-      }[]
-    | null;
+  inventory_catalog_items?: CatalogJoin | CatalogJoin[] | null;
   inventory_locations?: { name: string } | { name: string }[] | null;
+};
+
+type IssueRow = {
+  lot_id?: string;
+  plastic_stock_id?: string;
+  qty?: number | string;
+  boxes?: number | string;
+  created_at: string;
 };
 
 type LogRow = {
@@ -111,6 +100,9 @@ type LogRow = {
   metric_value: number | string | null;
   created_at: string;
 };
+
+const CATALOG_ALERT_SELECT =
+  'id, name, catalog_number, unit, alert_mode, velocity_days, expiry_lead_days, inventory_categories(name)';
 
 function asNumber(value: number | string | null | undefined): number {
   if (value === null || value === undefined || value === '') return 0;
@@ -146,28 +138,15 @@ function daysUntilExpiry(expiryIso: string, today: string): number {
   return Math.round((exp - now) / (24 * 60 * 60 * 1000));
 }
 
-function catalogPolicyFrom(
-  catalog:
-    | {
-        id: string;
-        name: string;
-        unit: string;
-        alert_mode: InventoryAlertMode;
-        reorder_qty: number | string | null;
-        velocity_days: number | null;
-        expiry_lead_days: number | null;
-        inventory_categories?: { name: string } | { name: string }[] | null;
-      }
-    | null,
-): CatalogPolicy | null {
+function catalogPolicyFrom(catalog: CatalogJoin | null): CatalogPolicy | null {
   if (!catalog) return null;
   const category = one(catalog.inventory_categories ?? null);
   return {
     id: catalog.id,
     name: catalog.name,
+    catalogNumber: (catalog.catalog_number ?? '').trim(),
     unit: catalog.unit,
     alertMode: catalog.alert_mode,
-    reorderQty: asNullableNumber(catalog.reorder_qty),
     velocityDays: catalog.velocity_days,
     expiryLeadDays: catalog.expiry_lead_days,
     categoryName: category?.name ?? '',
@@ -182,54 +161,127 @@ function wantsVelocity(mode: InventoryAlertMode): boolean {
   return mode === 'velocity' || mode === 'both';
 }
 
-function projectedDaysRemaining(
-  onHand: number,
-  issuedInWindow: number,
-  windowDays: number,
-): number | null {
-  if (onHand <= 0 || windowDays <= 0) return null;
-  const avgDaily = issuedInWindow / windowDays;
-  if (avgDaily <= 0) return null;
-  return onHand / avgDaily;
+function issuedSince(
+  issues: IssueRow[],
+  subjectId: string,
+  idKey: 'lot_id' | 'plastic_stock_id',
+  qtyKey: 'qty' | 'boxes',
+  sinceIso: string,
+): number {
+  const sinceMs = Date.parse(`${sinceIso}T00:00:00.000Z`);
+  let total = 0;
+  for (const row of issues) {
+    if (row[idKey] !== subjectId) continue;
+    const createdMs = Date.parse(row.created_at);
+    if (!Number.isFinite(createdMs) || createdMs < sinceMs) continue;
+    total += asNumber(row[qtyKey]);
+  }
+  return total;
 }
 
-async function sumLotIssues(
-  supabase: HrDataClient,
-  lotId: string,
-  sinceIso: string,
-): Promise<number> {
-  const { data, error } = await supabase
-    .from('inventory_movements')
-    .select('qty')
-    .eq('lot_id', lotId)
-    .eq('movement_type', 'issue')
-    .gte('created_at', `${sinceIso}T00:00:00.000Z`);
-  if (error) return 0;
-  return (data ?? []).reduce((sum, row) => sum + asNumber(row.qty), 0);
+function maxUsageWindow(rows: Array<{ inventory_catalog_items?: CatalogJoin | CatalogJoin[] | null }>): number {
+  let maxDays = usageWindowDays(null);
+  for (const row of rows) {
+    const catalog = one(row.inventory_catalog_items);
+    maxDays = Math.max(maxDays, usageWindowDays(catalog?.velocity_days ?? null));
+  }
+  return maxDays;
 }
 
-async function sumPlasticIssues(
-  supabase: HrDataClient,
-  stockId: string,
-  sinceIso: string,
-): Promise<number> {
-  const { data, error } = await supabase
-    .from('inventory_plastic_movements')
-    .select('boxes')
-    .eq('plastic_stock_id', stockId)
-    .eq('movement_type', 'issue')
-    .gte('created_at', `${sinceIso}T00:00:00.000Z`);
-  if (error) return 0;
-  return (data ?? []).reduce((sum, row) => sum + asNumber(row.boxes), 0);
+function alertSortRank(alert: InventoryAlert): number {
+  if (alert.alertKind === 'reorder' && alert.priority === 'high') return 0;
+  if (alert.alertKind === 'reorder') return 1;
+  if (alert.alertKind === 'expiry') return 2;
+  return 3;
+}
+
+function sortAlerts(alerts: InventoryAlert[]): InventoryAlert[] {
+  return [...alerts].sort((left, right) => {
+    const rank = alertSortRank(left) - alertSortRank(right);
+    if (rank !== 0) return rank;
+    return left.title.localeCompare(right.title);
+  });
 }
 
 export function createInventoryAlertsService(supabase: HrDataClient) {
+  async function loadLotIssues(sinceIso: string): Promise<IssueRow[]> {
+    const { data, error } = await supabase
+      .from('inventory_movements')
+      .select('lot_id, qty, created_at')
+      .eq('movement_type', 'issue')
+      .gte('created_at', `${sinceIso}T00:00:00.000Z`);
+    if (error) {
+      throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load lot usage for alerts.', 500);
+    }
+    return (data ?? []) as IssueRow[];
+  }
+
+  async function loadPlasticIssues(sinceIso: string): Promise<IssueRow[]> {
+    const { data, error } = await supabase
+      .from('inventory_plastic_movements')
+      .select('plastic_stock_id, boxes, created_at')
+      .eq('movement_type', 'issue')
+      .gte('created_at', `${sinceIso}T00:00:00.000Z`);
+    if (error) {
+      throw new AppError(
+        API_ERROR_CODES.INTERNAL_ERROR,
+        'Failed to load plastic usage for alerts.',
+        500,
+      );
+    }
+    return (data ?? []) as IssueRow[];
+  }
+
+  function reorderAlert(input: {
+    base: Omit<InventoryAlert, 'alertKind' | 'title' | 'detail' | 'metricValue' | 'priority'>;
+    title: string;
+    subjectCode: string;
+    remaining: number;
+    received: number;
+    unit: string;
+    issuedInWindow: number;
+    windowDays: number;
+    velocityDays: number | null;
+  }): InventoryAlert {
+    const priority: ReorderPriority = reorderPriority({
+      remaining: input.remaining,
+      issuedInWindow: input.issuedInWindow,
+      windowDays: input.windowDays,
+      velocityDays: input.velocityDays,
+    });
+    const projected = projectedDaysRemaining(
+      input.remaining,
+      input.issuedInWindow,
+      input.windowDays,
+    );
+    return {
+      ...input.base,
+      alertKind: 'reorder',
+      title: input.title,
+      detail: formatReorderDetail({
+        subjectCode: input.subjectCode,
+        remaining: input.remaining,
+        received: input.received,
+        unit: input.unit,
+        locationName: input.base.locationName,
+        usageNote: reorderUsageNote({
+          issuedInWindow: input.issuedInWindow,
+          windowDays: input.windowDays,
+          projectedDays: projected,
+          priority,
+        }),
+      }),
+      metricValue: input.remaining,
+      priority,
+    };
+  }
+
   async function evaluateLotAlerts(today: string): Promise<InventoryAlert[]> {
     const { data, error } = await supabase
       .from('inventory_lots')
       .select(
-        `id, lot_code, lab_id, remaining_qty, expiry_date, status, unit, catalog_item_id, location_id,
-         inventory_catalog_items(id, name, unit, alert_mode, reorder_qty, velocity_days, expiry_lead_days, inventory_categories(name)),
+        `id, lot_code, lab_id, received_qty, remaining_qty, expiry_date, status, unit, catalog_item_id, location_id,
+         inventory_catalog_items(${CATALOG_ALERT_SELECT}),
          inventory_locations(name)`,
       )
       .eq('status', 'active')
@@ -238,24 +290,30 @@ export function createInventoryAlertsService(supabase: HrDataClient) {
       throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load lots for alerts.', 500);
     }
 
+    const rows = (data ?? []) as LotEvalRow[];
+    const issues = await loadLotIssues(addDaysIso(today, -maxUsageWindow(rows)));
     const alerts: InventoryAlert[] = [];
-    for (const row of (data ?? []) as LotEvalRow[]) {
+
+    for (const row of rows) {
       const catalog = one(row.inventory_catalog_items);
       const policy = catalogPolicyFrom(catalog ?? null);
       if (!policy) continue;
       const location = one(row.inventory_locations);
       const remaining = asNumber(row.remaining_qty);
+      const received = asNumber(row.received_qty);
       const unit = row.unit || policy.unit;
       const deepLink = `/inventory/lots/${row.id}`;
+      const subjectCode = displayLabId(row.lab_id, row.lot_code);
       const base = {
         subjectType: 'lot' as const,
         subjectId: row.id,
         catalogItemId: policy.id,
         catalogItemName: policy.name,
+        catalogNumber: policy.catalogNumber,
         categoryName: policy.categoryName,
         locationName: location?.name ?? '',
         unit,
-        subjectCode: displayLabId(row.lab_id, row.lot_code),
+        subjectCode,
         deepLink,
       };
 
@@ -272,24 +330,38 @@ export function createInventoryAlertsService(supabase: HrDataClient) {
                 ? `${row.lot_code} expired ${Math.abs(until)} day(s) ago · ${remaining} ${unit} left · ${base.locationName}`
                 : `${row.lot_code} expires in ${until} day(s) (lead ${lead}) · ${remaining} ${unit} left · ${base.locationName}`,
             metricValue: until,
+            priority: null,
           });
         }
       }
 
-      if (wantsReorder(policy.alertMode) && policy.reorderQty != null && remaining <= policy.reorderQty) {
-        alerts.push({
-          ...base,
-          alertKind: 'reorder',
-          title: `Low stock: ${policy.name}`,
-          detail: `${row.lot_code} has ${remaining} ${unit} (reorder at ${policy.reorderQty}) · ${base.locationName}`,
-          metricValue: remaining,
-        });
+      if (wantsReorder(policy.alertMode) && isBelowReorderLevel(remaining, received)) {
+        const windowDays = usageWindowDays(policy.velocityDays);
+        const issued = issuedSince(
+          issues,
+          row.id,
+          'lot_id',
+          'qty',
+          addDaysIso(today, -windowDays),
+        );
+        alerts.push(
+          reorderAlert({
+            base,
+            title: `Low stock: ${policy.name}`,
+            subjectCode,
+            remaining,
+            received,
+            unit,
+            issuedInWindow: issued,
+            windowDays,
+            velocityDays: policy.velocityDays,
+          }),
+        );
       }
 
       if (wantsVelocity(policy.alertMode) && policy.velocityDays != null && policy.velocityDays > 0) {
         const lookback = Math.max(7, policy.velocityDays);
-        const since = addDaysIso(today, -lookback);
-        const issued = await sumLotIssues(supabase, row.id, since);
+        const issued = issuedSince(issues, row.id, 'lot_id', 'qty', addDaysIso(today, -lookback));
         const projected = projectedDaysRemaining(remaining, issued, lookback);
         if (projected != null && projected <= policy.velocityDays) {
           alerts.push({
@@ -298,6 +370,7 @@ export function createInventoryAlertsService(supabase: HrDataClient) {
             title: `Velocity warning: ${policy.name}`,
             detail: `${row.lot_code} ≈ ${projected.toFixed(1)} days left at recent use (threshold ${policy.velocityDays}) · ${remaining} ${unit} · ${base.locationName}`,
             metricValue: Math.round(projected * 100) / 100,
+            priority: null,
           });
         }
       }
@@ -309,8 +382,8 @@ export function createInventoryAlertsService(supabase: HrDataClient) {
     const { data, error } = await supabase
       .from('inventory_plastic_stock')
       .select(
-        `id, stock_code, boxes_on_hand, status, unit, size_label, catalog_item_id, location_id,
-         inventory_catalog_items(id, name, unit, alert_mode, reorder_qty, velocity_days, expiry_lead_days, inventory_categories(name)),
+        `id, stock_code, boxes_received, boxes_on_hand, status, unit, size_label, catalog_item_id, location_id,
+         inventory_catalog_items(${CATALOG_ALERT_SELECT}),
          inventory_locations(name)`,
       )
       .eq('status', 'active')
@@ -319,13 +392,17 @@ export function createInventoryAlertsService(supabase: HrDataClient) {
       throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load plastic stock for alerts.', 500);
     }
 
+    const rows = (data ?? []) as PlasticEvalRow[];
+    const issues = await loadPlasticIssues(addDaysIso(today, -maxUsageWindow(rows)));
     const alerts: InventoryAlert[] = [];
-    for (const row of (data ?? []) as PlasticEvalRow[]) {
+
+    for (const row of rows) {
       const catalog = one(row.inventory_catalog_items);
       const policy = catalogPolicyFrom(catalog ?? null);
       if (!policy) continue;
       const location = one(row.inventory_locations);
       const onHand = asNumber(row.boxes_on_hand);
+      const received = asNumber(row.boxes_received);
       const unit =
         !row.unit || ['box', 'boxes'].includes(String(row.unit).trim().toLowerCase())
           ? 'pack'
@@ -337,6 +414,7 @@ export function createInventoryAlertsService(supabase: HrDataClient) {
         subjectId: row.id,
         catalogItemId: policy.id,
         catalogItemName: policy.name,
+        catalogNumber: policy.catalogNumber,
         categoryName: policy.categoryName,
         locationName: location?.name ?? '',
         unit,
@@ -344,20 +422,39 @@ export function createInventoryAlertsService(supabase: HrDataClient) {
         deepLink,
       };
 
-      if (wantsReorder(policy.alertMode) && policy.reorderQty != null && onHand <= policy.reorderQty) {
-        alerts.push({
-          ...base,
-          alertKind: 'reorder',
-          title: `Low plastic stock: ${label}`,
-          detail: `${row.stock_code} has ${onHand} ${unit} (reorder at ${policy.reorderQty}) · ${base.locationName}`,
-          metricValue: onHand,
-        });
+      if (wantsReorder(policy.alertMode) && isBelowReorderLevel(onHand, received)) {
+        const windowDays = usageWindowDays(policy.velocityDays);
+        const issued = issuedSince(
+          issues,
+          row.id,
+          'plastic_stock_id',
+          'boxes',
+          addDaysIso(today, -windowDays),
+        );
+        alerts.push(
+          reorderAlert({
+            base,
+            title: `Low plastic stock: ${label}`,
+            subjectCode: row.stock_code,
+            remaining: onHand,
+            received,
+            unit,
+            issuedInWindow: issued,
+            windowDays,
+            velocityDays: policy.velocityDays,
+          }),
+        );
       }
 
       if (wantsVelocity(policy.alertMode) && policy.velocityDays != null && policy.velocityDays > 0) {
         const lookback = Math.max(7, policy.velocityDays);
-        const since = addDaysIso(today, -lookback);
-        const issued = await sumPlasticIssues(supabase, row.id, since);
+        const issued = issuedSince(
+          issues,
+          row.id,
+          'plastic_stock_id',
+          'boxes',
+          addDaysIso(today, -lookback),
+        );
         const projected = projectedDaysRemaining(onHand, issued, lookback);
         if (projected != null && projected <= policy.velocityDays) {
           alerts.push({
@@ -366,6 +463,7 @@ export function createInventoryAlertsService(supabase: HrDataClient) {
             title: `Plastic velocity: ${label}`,
             detail: `${row.stock_code} ≈ ${projected.toFixed(1)} days left (threshold ${policy.velocityDays}) · ${onHand} ${unit} · ${base.locationName}`,
             metricValue: Math.round(projected * 100) / 100,
+            priority: null,
           });
         }
       }
@@ -399,7 +497,7 @@ export function createInventoryAlertsService(supabase: HrDataClient) {
       evaluateLotAlerts(today),
       evaluatePlasticAlerts(today),
     ]);
-    return [...lots, ...plastic];
+    return sortAlerts([...lots, ...plastic]);
   }
 
   async function listAlertLogInternal(days = 14): Promise<InventoryAlertLogEntry[]> {
@@ -420,12 +518,15 @@ export function createInventoryAlertsService(supabase: HrDataClient) {
       lot: new Set<string>(),
       plastic_stock: new Set<string>(),
     };
+    const catalogIds = new Set<string>();
     for (const row of (data ?? []) as LogRow[]) {
       subjectIds[row.subject_type].add(row.subject_id);
+      if (row.catalog_item_id) catalogIds.add(row.catalog_item_id);
     }
 
     const lotCodes = new Map<string, string>();
     const plasticCodes = new Map<string, string>();
+    const catalogById = new Map<string, { name: string; catalogNumber: string }>();
     if (subjectIds.lot.size) {
       const { data: lots } = await supabase
         .from('inventory_lots')
@@ -444,28 +545,51 @@ export function createInventoryAlertsService(supabase: HrDataClient) {
         plasticCodes.set(String(stock.id), String(stock.stock_code));
       }
     }
+    if (catalogIds.size) {
+      const { data: catalogs } = await supabase
+        .from('inventory_catalog_items')
+        .select('id, name, catalog_number')
+        .in('id', [...catalogIds]);
+      for (const catalog of catalogs ?? []) {
+        catalogById.set(String(catalog.id), {
+          name: String(catalog.name ?? ''),
+          catalogNumber: String(catalog.catalog_number ?? '').trim(),
+        });
+      }
+    }
 
-    return ((data ?? []) as LogRow[]).map((row) => ({
-      id: row.id,
-      alertDate: row.alert_date,
-      subjectType: row.subject_type,
-      subjectId: row.subject_id,
-      alertKind: row.alert_kind,
-      catalogItemId: row.catalog_item_id ?? '',
-      catalogItemName: '',
-      categoryName: '',
-      locationName: '',
-      title: row.title,
-      detail: row.detail,
-      deepLink: row.deep_link,
-      metricValue: asNullableNumber(row.metric_value),
-      unit: '',
-      subjectCode:
-        row.subject_type === 'lot'
-          ? (lotCodes.get(row.subject_id) ?? '')
-          : (plasticCodes.get(row.subject_id) ?? ''),
-      createdAt: row.created_at,
-    }));
+    return ((data ?? []) as LogRow[]).map((row) => {
+      const catalog = row.catalog_item_id ? catalogById.get(row.catalog_item_id) : undefined;
+      const priority: InventoryAlertPriority | null =
+        row.alert_kind === 'reorder' && /order priority is high/i.test(row.detail)
+          ? 'high'
+          : row.alert_kind === 'reorder'
+            ? 'low'
+            : null;
+      return {
+        id: row.id,
+        alertDate: row.alert_date,
+        subjectType: row.subject_type,
+        subjectId: row.subject_id,
+        alertKind: row.alert_kind,
+        catalogItemId: row.catalog_item_id ?? '',
+        catalogItemName: catalog?.name ?? '',
+        catalogNumber: catalog?.catalogNumber ?? '',
+        categoryName: '',
+        locationName: '',
+        title: row.title,
+        detail: row.detail,
+        deepLink: row.deep_link,
+        metricValue: asNullableNumber(row.metric_value),
+        unit: '',
+        subjectCode:
+          row.subject_type === 'lot'
+            ? (lotCodes.get(row.subject_id) ?? '')
+            : (plasticCodes.get(row.subject_id) ?? ''),
+        priority,
+        createdAt: row.created_at,
+      };
+    });
   }
 
   return {

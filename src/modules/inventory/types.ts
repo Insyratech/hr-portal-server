@@ -942,6 +942,7 @@ export type InventoryPublicPlasticIssueBatchResult = {
 
 export type InventoryAlertKind = 'expiry' | 'reorder' | 'velocity';
 export type InventoryAlertSubjectType = 'lot' | 'plastic_stock';
+export type InventoryAlertPriority = 'high' | 'low';
 
 export type InventoryAlert = {
   subjectType: InventoryAlertSubjectType;
@@ -949,6 +950,7 @@ export type InventoryAlert = {
   alertKind: InventoryAlertKind;
   catalogItemId: string;
   catalogItemName: string;
+  catalogNumber: string;
   categoryName: string;
   locationName: string;
   title: string;
@@ -958,6 +960,8 @@ export type InventoryAlert = {
   unit: string;
   /** Lot code or plastic stock code for display. */
   subjectCode: string;
+  /** Set on reorder alerts from recent usage. High means order soon. */
+  priority: InventoryAlertPriority | null;
 };
 
 export type InventoryAlertLogEntry = InventoryAlert & {
