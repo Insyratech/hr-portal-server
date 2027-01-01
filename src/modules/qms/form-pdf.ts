@@ -34,15 +34,21 @@ const LOGO_PATH = path.resolve(
   '../../../assets/30m-logo.png',
 );
 
-const TIMES_REGULAR_PATHS = [
-  '/System/Library/Fonts/Supplemental/Times New Roman.ttf',
-  '/usr/share/fonts/truetype/msttcorefonts/Times_New_Roman.ttf',
-];
-const TIMES_BOLD_PATHS = [
-  '/System/Library/Fonts/Supplemental/Times New Roman Bold.ttf',
-  '/usr/share/fonts/truetype/msttcorefonts/Times_New_Roman_Bold.ttf',
-];
-const FONT = registerTimesFont();
+const FONT_DIR = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../../assets/fonts',
+);
+const FONT = 'TimesNewRoman';
+const FONT_FILES = [
+  { fileName: 'LiberationSerif-Regular.ttf', vfsName: 'TimesNewRoman.ttf', style: 'normal' },
+  { fileName: 'LiberationSerif-Bold.ttf', vfsName: 'TimesNewRoman-Bold.ttf', style: 'bold' },
+  { fileName: 'LiberationSerif-Italic.ttf', vfsName: 'TimesNewRoman-Italic.ttf', style: 'italic' },
+  {
+    fileName: 'LiberationSerif-BoldItalic.ttf',
+    vfsName: 'TimesNewRoman-BoldItalic.ttf',
+    style: 'bolditalic',
+  },
+] as const;
 const TITLE_SIZE = 14;
 const HEADING_SIZE = 13;
 const BODY_SIZE = 12;
@@ -59,33 +65,19 @@ export function logo(): string {
   return logoDataUrl;
 }
 
-function registerTimesFont(): string {
-  return firstExistingPath(TIMES_REGULAR_PATHS) && firstExistingPath(TIMES_BOLD_PATHS)
-    ? 'TimesNewRoman'
-    : 'times';
-}
-
-function firstExistingPath(paths: string[]): string | null {
-  for (const candidate of paths) {
-    try {
-      readFileSync(candidate);
-      return candidate;
-    } catch {
-      continue;
-    }
+function readPdfFont(fileName: string): Buffer {
+  try {
+    return readFileSync(path.join(FONT_DIR, fileName));
+  } catch {
+    throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'PDF font files are missing.', 500);
   }
-  return null;
 }
 
 export function applyTimesFont(doc: jsPDF): void {
-  if (FONT !== 'TimesNewRoman') return;
-  const regularPath = firstExistingPath(TIMES_REGULAR_PATHS);
-  const boldPath = firstExistingPath(TIMES_BOLD_PATHS);
-  if (!regularPath || !boldPath) return;
-  doc.addFileToVFS('TimesNewRoman.ttf', readFileSync(regularPath).toString('base64'));
-  doc.addFont('TimesNewRoman.ttf', 'TimesNewRoman', 'normal');
-  doc.addFileToVFS('TimesNewRoman-Bold.ttf', readFileSync(boldPath).toString('base64'));
-  doc.addFont('TimesNewRoman-Bold.ttf', 'TimesNewRoman', 'bold');
+  for (const font of FONT_FILES) {
+    doc.addFileToVFS(font.vfsName, readPdfFont(font.fileName).toString('base64'));
+    doc.addFont(font.vfsName, FONT, font.style);
+  }
 }
 
 export function useFont(doc: jsPDF, style: 'normal' | 'bold', size: number): void {

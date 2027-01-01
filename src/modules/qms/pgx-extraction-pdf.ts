@@ -54,7 +54,10 @@ export function emptyPgxExtractionPdfData(
   };
 }
 
-export function renderPgxExtractionPdf(template: QmsFormTemplate, data: PgxExtractionPdfData): Buffer {
+export function renderPgxExtractionPdf(
+  template: QmsFormTemplate,
+  data: PgxExtractionPdfData,
+): Buffer {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
   applyTimesFont(doc);
   let y = 28;
@@ -89,7 +92,9 @@ export function renderPgxExtractionPdf(template: QmsFormTemplate, data: PgxExtra
     doc.text('Effective Date:', split + 6, top + band + row + 13);
     useFont(doc, 'normal', 9);
     doc.text(dash(data.documentId), LEFT + 72, top + band + 13, { maxWidth: split - LEFT - 78 });
-    doc.text(dash(data.fileNumber), LEFT + 48, top + band + row + 13, { maxWidth: split - LEFT - 54 });
+    doc.text(dash(data.fileNumber), LEFT + 48, top + band + row + 13, {
+      maxWidth: split - LEFT - 54,
+    });
     doc.text(data.version, split + 70, top + band + 13);
     doc.text(PGX_EXTRACTION_EFFECTIVE_DATE, split + 78, top + band + row + 13);
     y = top + band + row * 2 + 16;
@@ -111,7 +116,10 @@ export function renderPgxExtractionPdf(template: QmsFormTemplate, data: PgxExtra
       const width = widths[column] ?? 0;
       column += 1;
       useFont(doc, cell.bold ? 'bold' : 'normal', size);
-      const lines = doc.splitTextToSize(cell.text ?? '', Math.max(width - padding * 2, 10)) as string[];
+      const lines = doc.splitTextToSize(
+        cell.text ?? '',
+        Math.max(width - padding * 2, 10),
+      ) as string[];
       return { cell, width, lines, height: Math.max(16, lines.length * 9 + padding * 2) };
     });
     const height = Math.max(...prepared.map((item) => item.height));
@@ -170,12 +178,12 @@ export function renderPgxExtractionPdf(template: QmsFormTemplate, data: PgxExtra
   }
 
   function paragraph(text: string) {
-    useFont(doc, 'normal', 9);
+    useFont(doc, 'normal', 10);
     const lines = doc.splitTextToSize(text, WIDTH) as string[];
     lines.forEach((line) => {
-      ensure(13);
+      ensure(14);
       doc.text(line, LEFT, y);
-      y += 12;
+      y += 13;
     });
     y += 4;
   }
@@ -188,8 +196,7 @@ export function renderPgxExtractionPdf(template: QmsFormTemplate, data: PgxExtra
     const rowHeight = 16;
     const headerHeight = 18;
     const columnHeight = 12;
-    const plateHeight =
-      headerHeight + columnHeight + rowHeight * PGX_EXTRACTION_PLATE_ROWS.length;
+    const plateHeight = headerHeight + columnHeight + rowHeight * PGX_EXTRACTION_PLATE_ROWS.length;
     ensure(plateHeight + 8);
 
     payload.plates.forEach((plate, plateIndex) => {
@@ -205,7 +212,7 @@ export function renderPgxExtractionPdf(template: QmsFormTemplate, data: PgxExtra
         const cellX = originX + labelWidth + column * wellWidth;
         doc.setFillColor(242, 242, 242);
         doc.rect(cellX, y + headerHeight, wellWidth, columnHeight, 'FD');
-        useFont(doc, 'bold', 7);
+        useFont(doc, 'bold', 8);
         doc.text(String(column + 1), cellX + wellWidth / 2, y + headerHeight + 9, {
           align: 'center',
         });
@@ -218,7 +225,7 @@ export function renderPgxExtractionPdf(template: QmsFormTemplate, data: PgxExtra
         for (let column = 0; column < PGX_EXTRACTION_PLATE_COLUMNS; column += 1) {
           const cellX = originX + labelWidth + column * wellWidth;
           doc.rect(cellX, rowY, wellWidth, rowHeight);
-          useFont(doc, 'normal', 6);
+          useFont(doc, 'normal', 8);
           const value = plate[rowIndex]?.[column] ?? '';
           if (value) doc.text(value, cellX + 2, rowY + 11, { maxWidth: wellWidth - 4 });
         }
@@ -228,15 +235,15 @@ export function renderPgxExtractionPdf(template: QmsFormTemplate, data: PgxExtra
   }
 
   function drawResult(text: string) {
-    useFont(doc, 'normal', 9);
+    useFont(doc, 'normal', 10);
     const lines = doc.splitTextToSize(dash(text), WIDTH - 12) as string[];
-    const height = Math.max(64, lines.length * 12 + 12);
+    const height = Math.max(64, lines.length * 13 + 12);
     ensure(height + 40);
     doc.setDrawColor(30);
     doc.setLineWidth(0.5);
     doc.rect(LEFT, y, WIDTH, height);
     lines.forEach((line, index) => {
-      doc.text(line, LEFT + 6, y + 14 + index * 12);
+      doc.text(line, LEFT + 6, y + 14 + index * 13);
     });
     y += height + 16;
   }
@@ -340,9 +347,9 @@ export function renderPgxExtractionPdf(template: QmsFormTemplate, data: PgxExtra
   sectionTitle('Protocol');
   PGX_EXTRACTION_PROTOCOL.slice(0, 2).forEach((step) => {
     ensure(28);
-    useFont(doc, 'bold', 10);
+    useFont(doc, 'bold', 11);
     doc.text(step.title, LEFT, y);
-    y += 13;
+    y += 14;
     paragraph(step.text);
   });
 
@@ -351,17 +358,17 @@ export function renderPgxExtractionPdf(template: QmsFormTemplate, data: PgxExtra
   newPage();
   paragraph('Volume added to each well per sample -');
   PGX_EXTRACTION_VOLUMES.forEach((line) => {
-    useFont(doc, 'normal', 9);
-    ensure(13);
+    useFont(doc, 'normal', 10);
+    ensure(14);
     doc.text(line, LEFT, y);
     y += 13;
   });
   y += 6;
   PGX_EXTRACTION_PROTOCOL.slice(2).forEach((step) => {
     ensure(28);
-    useFont(doc, 'bold', 10);
+    useFont(doc, 'bold', 11);
     doc.text(step.title, LEFT, y);
-    y += 13;
+    y += 14;
     paragraph(step.text);
   });
 

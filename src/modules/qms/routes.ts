@@ -34,6 +34,7 @@ import { createQmsBatchIdGenerationService } from './batch-id-generation-service
 import { createQmsFileClosureCertificateService } from './file-closure-certificate-service';
 import { createQmsTestingConsumablesService } from './testing-consumables-service';
 import { createQmsPgxExtractionService } from './pgx-extraction-service';
+import { createQmsPgxManualExtractionService } from './pgx-manual-extraction-service';
 import { createQmsWorkflowService } from './workflow-service';
 
 function metaOf(request: { ip: string; headers: { 'user-agent'?: string } }) {
@@ -1328,6 +1329,141 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
       return reply
         .header('Content-Type', 'application/pdf')
         .header('Content-Disposition', `attachment; filename="${result.documentId.replaceAll('/', '-')}.pdf"`)
+        .send(result.pdf);
+    },
+  );
+
+  const pgxManualExtractionSvc = () => createQmsPgxManualExtractionService(app.db!, env, driver());
+  const pgxManualExtractionParams = Type.Object({ id: Type.String({ format: 'uuid' }) });
+  const pgxManualExtractionImageParams = Type.Object({
+    id: Type.String({ format: 'uuid' }),
+    objectId: Type.String({ format: 'uuid' }),
+  });
+  const pgxManualExtractionBody = Type.Record(Type.String(), Type.Unknown());
+  const pgxManualExtractionUploadBody = Type.Object({
+    fileName: Type.String({ minLength: 1, maxLength: 255 }),
+    contentType: Type.String({ minLength: 1, maxLength: 120 }),
+    sizeBytes: Type.Integer({ minimum: 1, maximum: QMS_MAX_UPLOAD_BYTES }),
+  });
+
+  app.get('/api/v1/qms/pgx-manual-extraction', { preHandler: [requireAuth()] }, async (request) => {
+    requireDb(app, request);
+    return ok(await pgxManualExtractionSvc().list(request.user!));
+  });
+
+  app.get(
+    '/api/v1/qms/pgx-manual-extraction/lookups',
+    { preHandler: [requireAuth()] },
+    async (request) => {
+      requireDb(app, request);
+      return ok(await pgxManualExtractionSvc().lookups(request.user!));
+    },
+  );
+
+  app.post('/api/v1/qms/pgx-manual-extraction', { preHandler: [requireAuth()] }, async (request) => {
+    requireDb(app, request);
+    return ok(await pgxManualExtractionSvc().start(request.user!, metaOf(request)));
+  });
+
+  app.get(
+    '/api/v1/qms/pgx-manual-extraction/:id',
+    { preHandler: [requireAuth()], schema: { params: pgxManualExtractionParams } },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await pgxManualExtractionSvc().get(request.user!, id));
+    },
+  );
+
+  app.put(
+    '/api/v1/qms/pgx-manual-extraction/:id',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: pgxManualExtractionParams, body: pgxManualExtractionBody },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await pgxManualExtractionSvc().save(request.user!, id, request.body, metaOf(request)));
+    },
+  );
+
+  app.post(
+    '/api/v1/qms/pgx-manual-extraction/:id/gel-image/upload-url',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: pgxManualExtractionParams, body: pgxManualExtractionUploadBody },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      const body = request.body as { fileName: string; contentType: string; sizeBytes: number };
+      return ok(
+        await pgxManualExtractionSvc().createGelUpload(
+          request.user!,
+          id,
+          { ...body, publicApiBase: publicApiBaseFromRequest(request, env) },
+          metaOf(request),
+        ),
+      );
+    },
+  );
+
+  app.post(
+    '/api/v1/qms/pgx-manual-extraction/:id/gel-image/:objectId/complete',
+    { preHandler: [requireAuth()], schema: { params: pgxManualExtractionImageParams } },
+    async (request) => {
+      requireDb(app, request);
+      const { id, objectId } = request.params as { id: string; objectId: string };
+      return ok(
+        await pgxManualExtractionSvc().completeGelUpload(
+          request.user!,
+          id,
+          objectId,
+          metaOf(request),
+        ),
+      );
+    },
+  );
+
+  app.delete(
+    '/api/v1/qms/pgx-manual-extraction/:id/gel-image',
+    { preHandler: [requireAuth()], schema: { params: pgxManualExtractionParams } },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await pgxManualExtractionSvc().deleteGelImage(request.user!, id, metaOf(request)));
+    },
+  );
+
+  app.post(
+    '/api/v1/qms/pgx-manual-extraction/:id/complete',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: pgxManualExtractionParams, body: pgxManualExtractionBody },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(
+        await pgxManualExtractionSvc().complete(request.user!, id, request.body, metaOf(request)),
+      );
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/pgx-manual-extraction/:id/pdf',
+    { preHandler: [requireAuth()], schema: { params: pgxManualExtractionParams } },
+    async (request, reply) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      const result = await pgxManualExtractionSvc().download(request.user!, id);
+      return reply
+        .header('Content-Type', 'application/pdf')
+        .header(
+          'Content-Disposition',
+          `attachment; filename="${result.documentId.replaceAll('/', '-')}.pdf"`,
+        )
         .send(result.pdf);
     },
   );

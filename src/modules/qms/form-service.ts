@@ -15,6 +15,7 @@ import { BATCH_ID_GENERATION_CODE } from './batch-id-generation';
 import { FILE_CLOSURE_CERTIFICATE_CODE } from './file-closure-certificate';
 import { TESTING_CONSUMABLES_CODE } from './testing-consumables';
 import { PGX_EXTRACTION_CODE } from './pgx-extraction';
+import { PGX_MANUAL_EXTRACTION_CODE } from './pgx-manual-extraction';
 import { isFacilityRoster, rosterColumnsFor } from './facility-rosters';
 import { renderFormPdf } from './form-pdf';
 import { previewFileName, renderFormTemplatePreview, type PreviewPdf } from './form-preview';
@@ -223,7 +224,8 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
               template.code === BATCH_ID_GENERATION_CODE ||
               template.code === FILE_CLOSURE_CERTIFICATE_CODE ||
               template.code === TESTING_CONSUMABLES_CODE ||
-              template.code === PGX_EXTRACTION_CODE) &&
+              template.code === PGX_EXTRACTION_CODE ||
+              template.code === PGX_MANUAL_EXTRACTION_CODE) &&
             error instanceof AppError &&
             error.statusCode === 503
           ) {
@@ -439,6 +441,13 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
         throw new AppError(
           API_ERROR_CODES.VALIDATION_ERROR,
           'Complete the PGx extraction form before downloading the report.',
+          400,
+        );
+      }
+      if (template.code === PGX_MANUAL_EXTRACTION_CODE) {
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'Complete the PGx manual extraction form before downloading the report.',
           400,
         );
       }

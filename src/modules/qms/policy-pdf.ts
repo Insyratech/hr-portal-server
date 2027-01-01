@@ -1,11 +1,6 @@
-import { readFileSync } from 'node:fs';
 import { jsPDF } from 'jspdf';
 import { applyTimesFont, logo, useFont } from './form-pdf';
-import {
-  resolvePolicyText,
-  type PolicyBlock,
-  type QmsPolicyDocument,
-} from './policy-documents';
+import { resolvePolicyText, type PolicyBlock, type QmsPolicyDocument } from './policy-documents';
 
 const PAGE_WIDTH = 595.28;
 const PAGE_HEIGHT = 841.89;
@@ -33,28 +28,15 @@ const AUTHORISATION_HEADER_HEIGHT = 20;
 const AUTHORISATION_ROW_HEIGHT = 28;
 const AUTHORISATION_BOTTOM = PAGE_HEIGHT - 48;
 
-const ITALIC_PATHS = [
-  '/System/Library/Fonts/Supplemental/Times New Roman Italic.ttf',
-  '/usr/share/fonts/truetype/msttcorefonts/Times_New_Roman_Italic.ttf',
-];
-const BOLD_ITALIC_PATHS = [
-  '/System/Library/Fonts/Supplemental/Times New Roman Bold Italic.ttf',
-  '/usr/share/fonts/truetype/msttcorefonts/Times_New_Roman_Bold_Italic.ttf',
-];
-
 export type PolicyPdfIdentity = {
   fileNumber: string;
   documentId: string;
   purchasePolicyDocumentId?: string;
 };
 
-export function renderPolicyPdf(
-  policy: QmsPolicyDocument,
-  identity: PolicyPdfIdentity,
-): Buffer {
+export function renderPolicyPdf(policy: QmsPolicyDocument, identity: PolicyPdfIdentity): Buffer {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
   applyTimesFont(doc);
-  registerItalicFonts(doc);
 
   const replacements = {
     PURCHASE_POLICY_DOCUMENT_ID: identity.purchasePolicyDocumentId ?? '',
@@ -63,9 +45,18 @@ export function renderPolicyPdf(
   let cursor = drawPage(doc, policy, identity, page);
 
   for (const block of policy.blocks) {
-    cursor = drawBlock(doc, policy, identity, block, replacements, cursor, () => page, (next) => {
-      page = next;
-    });
+    cursor = drawBlock(
+      doc,
+      policy,
+      identity,
+      block,
+      replacements,
+      cursor,
+      () => page,
+      (next) => {
+        page = next;
+      },
+    );
   }
 
   const authorisationHeight =
@@ -78,28 +69,6 @@ export function renderPolicyPdf(
   drawAuthorisation(doc, policy, signatureTop);
   stampPageNumbers(doc, identity.fileNumber, page);
   return Buffer.from(doc.output('arraybuffer'));
-}
-
-function registerItalicFonts(doc: jsPDF): void {
-  const italic = firstExistingPath(ITALIC_PATHS);
-  const boldItalic = firstExistingPath(BOLD_ITALIC_PATHS);
-  if (!italic || !boldItalic) return;
-  doc.addFileToVFS('TimesNewRoman-Italic.ttf', readFileSync(italic).toString('base64'));
-  doc.addFont('TimesNewRoman-Italic.ttf', 'TimesNewRoman', 'italic');
-  doc.addFileToVFS('TimesNewRoman-BoldItalic.ttf', readFileSync(boldItalic).toString('base64'));
-  doc.addFont('TimesNewRoman-BoldItalic.ttf', 'TimesNewRoman', 'bolditalic');
-}
-
-function firstExistingPath(paths: string[]): string | null {
-  for (const candidate of paths) {
-    try {
-      readFileSync(candidate);
-      return candidate;
-    } catch {
-      continue;
-    }
-  }
-  return null;
 }
 
 function drawPage(
@@ -183,7 +152,15 @@ function drawBlock(
 ): number {
   if (block.kind === 'heading' || block.kind === 'subheading') {
     if (cursor > CONTENT_START) cursor += HEADING_BEFORE;
-    cursor = ensureSpace(doc, policy, identity, cursor, HEADING_SIZE + HEADING_AFTER, getPage, setPage);
+    cursor = ensureSpace(
+      doc,
+      policy,
+      identity,
+      cursor,
+      HEADING_SIZE + HEADING_AFTER,
+      getPage,
+      setPage,
+    );
     useFont(doc, 'bold', block.kind === 'heading' ? HEADING_SIZE : BODY_SIZE);
     doc.text(printable(resolvePolicyText(block.text, replacements)), LEFT, cursor);
     return cursor + HEADING_AFTER;
@@ -378,11 +355,7 @@ function ensureSpace(
   return drawPage(doc, policy, identity, next);
 }
 
-function setTextStyle(
-  doc: jsPDF,
-  style: 'normal' | 'bold' | 'bolditalic',
-  size: number,
-): void {
+function setTextStyle(doc: jsPDF, style: 'normal' | 'bold' | 'bolditalic', size: number): void {
   if (style === 'bolditalic' && italicAvailable(doc)) {
     doc.setFont('TimesNewRoman', 'bolditalic');
     doc.setFontSize(size);

@@ -15,7 +15,8 @@ describe('QMS template preview', () => {
         template.code === 'BATCH_ID_GENERATION' ||
         template.code === 'FILE_CLOSURE_CERTIFICATE' ||
         template.code === 'TESTING_CONSUMABLES' ||
-        template.code === 'PGX_AUTOMATED_EXTRACTION'
+        template.code === 'PGX_AUTOMATED_EXTRACTION' ||
+        template.code === 'PGX_MANUAL_EXTRACTION'
       ) {
         expect(blankFormPayload(template)).toBeNull();
         continue;
