@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeCatalogNumber } from './user-added-service';
+import { normalizeCatalogName, normalizeCatalogNumber } from './user-added-service';
 import { isMissingUserAddedTable, isUserAddedRole } from './user-added-roles';
 
 describe('user-added inventory helpers', () => {
   it('normalizes catalogue numbers for lookup', () => {
     expect(normalizeCatalogNumber('  1840  21473 ')).toBe('1840 21473');
     expect(normalizeCatalogNumber('')).toBe('');
+  });
+
+  it('normalizes item names for lookup', () => {
+    expect(normalizeCatalogName('  1X   TAE ')).toBe('1X TAE');
+    expect(normalizeCatalogName('')).toBe('');
   });
 
   it('accepts only known add-item roles', () => {

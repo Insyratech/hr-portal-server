@@ -66,6 +66,17 @@ type LocationRow = {
   status: string;
 };
 
+export type UserAddedLookupMatch = {
+  catalogItemId: string;
+  name: string;
+  catalogNumber: string;
+  casNumber: string;
+  unit: string;
+  categoryId: string;
+  categoryName: string;
+  deductionMode: 'measured' | 'box';
+};
+
 export type UserAddedLookup = {
   found: boolean;
   catalogItemId: string | null;
@@ -76,12 +87,14 @@ export type UserAddedLookup = {
   categoryId: string | null;
   categoryName: string;
   deductionMode: 'measured' | 'box' | null;
+  matches: UserAddedLookupMatch[];
 };
 
 export type UserAddedCreateInput = {
   employeeId: string;
   role: string;
-  catalogNumber: string;
+  catalogItemId?: string;
+  catalogNumber?: string;
   name?: string;
   casNumber?: string;
   categoryId?: string;
@@ -111,6 +124,10 @@ function one<T>(value: T | T[] | null | undefined): T | null {
 }
 
 export function normalizeCatalogNumber(value: string | null | undefined): string {
+  return (value ?? '').trim().replace(/\s+/g, ' ');
+}
+
+export function normalizeCatalogName(value: string | null | undefined): string {
   return (value ?? '').trim().replace(/\s+/g, ' ');
 }
 
@@ -220,26 +237,98 @@ async function requireActiveEmployee(supabase: HrDataClient, employeeId: string)
   }
 }
 
+const CATALOG_LOOKUP_SELECT =
+  'id, name, catalog_number, cas_number, unit, status, category_id, inventory_categories(id, code, name, deduction_mode)';
+
+async function loadActiveCatalogRows(supabase: HrDataClient): Promise<CatalogRow[]> {
+  const { data, error } = await supabase
+    .from('inventory_catalog_items')
+    .select(CATALOG_LOOKUP_SELECT)
+    .eq('status', 'active');
+  if (error) {
+    throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to look up the catalog item.', 500);
+  }
+  return (data ?? []) as CatalogRow[];
+}
+
 async function findCatalogByNumber(
   supabase: HrDataClient,
   catalogNumber: string,
 ): Promise<CatalogRow | null> {
   const key = normalizeCatalogNumber(catalogNumber).toLowerCase();
   if (!key) return null;
+  const rows = await loadActiveCatalogRows(supabase);
+  return rows.find((row) => normalizeCatalogNumber(row.catalog_number).toLowerCase() === key) ?? null;
+}
+
+async function findCatalogsByName(supabase: HrDataClient, name: string): Promise<CatalogRow[]> {
+  const key = normalizeCatalogName(name).toLowerCase();
+  if (!key) return [];
+  const rows = await loadActiveCatalogRows(supabase);
+  return rows.filter((row) => normalizeCatalogName(row.name).toLowerCase() === key);
+}
+
+async function findCatalogById(supabase: HrDataClient, catalogItemId: string): Promise<CatalogRow | null> {
   const { data, error } = await supabase
     .from('inventory_catalog_items')
-    .select(
-      'id, name, catalog_number, cas_number, unit, status, category_id, inventory_categories(id, code, name, deduction_mode)',
-    )
-    .eq('status', 'active');
+    .select(CATALOG_LOOKUP_SELECT)
+    .eq('id', catalogItemId)
+    .maybeSingle();
   if (error) {
-    throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to look up the catalogue number.', 500);
+    throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load the catalog item.', 500);
   }
-  return (
-    ((data ?? []) as CatalogRow[]).find(
-      (row) => normalizeCatalogNumber(row.catalog_number).toLowerCase() === key,
-    ) ?? null
-  );
+  const catalog = data as CatalogRow | null;
+  if (!catalog || catalog.status !== 'active') return null;
+  return catalog;
+}
+
+function catalogDeductionMode(catalog: CatalogRow): 'measured' | 'box' {
+  return one(catalog.inventory_categories)?.deduction_mode === 'box' ? 'box' : 'measured';
+}
+
+function mapLookupMatch(catalog: CatalogRow): UserAddedLookupMatch {
+  const category = one(catalog.inventory_categories);
+  return {
+    catalogItemId: catalog.id,
+    name: catalog.name,
+    catalogNumber: normalizeCatalogNumber(catalog.catalog_number),
+    casNumber: (catalog.cas_number ?? '').trim(),
+    unit: catalog.unit,
+    categoryId: catalog.category_id,
+    categoryName: category?.name ?? '',
+    deductionMode: catalogDeductionMode(catalog),
+  };
+}
+
+function emptyLookup(name = '', catalogNumber = ''): UserAddedLookup {
+  return {
+    found: false,
+    catalogItemId: null,
+    name,
+    catalogNumber,
+    casNumber: '',
+    unit: '',
+    categoryId: null,
+    categoryName: '',
+    deductionMode: null,
+    matches: [],
+  };
+}
+
+function lookupFromCatalog(catalog: CatalogRow): UserAddedLookup {
+  const match = mapLookupMatch(catalog);
+  return {
+    found: true,
+    catalogItemId: match.catalogItemId,
+    name: match.name,
+    catalogNumber: match.catalogNumber,
+    casNumber: match.casNumber,
+    unit: match.unit,
+    categoryId: match.categoryId,
+    categoryName: match.categoryName,
+    deductionMode: match.deductionMode,
+    matches: [match],
+  };
 }
 
 async function loadCategory(supabase: HrDataClient, categoryId: string): Promise<CategoryRow> {
@@ -295,7 +384,7 @@ function assertRoleMatchesCatalog(
     if (category.deductionMode !== 'box') {
       throw new AppError(
         API_ERROR_CODES.VALIDATION_ERROR,
-        'This catalogue number is not a pack item. Choose a plastic or stationery type.',
+        'This item is not a pack item. Choose a plastic or stationery type.',
         400,
       );
     }
@@ -304,7 +393,7 @@ function assertRoleMatchesCatalog(
   if (category.deductionMode !== 'measured') {
     throw new AppError(
       API_ERROR_CODES.VALIDATION_ERROR,
-      'This catalogue number is a pack item. Add it from a plastic or stationery list.',
+      'This item is a pack item. Add it from a plastic or stationery list.',
       400,
     );
   }
@@ -395,44 +484,42 @@ export function createInventoryUserAddedService(supabase: HrDataClient) {
       };
     },
 
-    async lookup(token: string, catalogNumber: string): Promise<UserAddedLookup> {
+    async lookup(
+      token: string,
+      input: { catalogNumber?: string; name?: string },
+    ): Promise<UserAddedLookup> {
       await requirePublicCentral(supabase, token);
-      const number = normalizeCatalogNumber(catalogNumber);
-      if (!number) {
-        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Enter the catalogue number.', 400);
+      const number = normalizeCatalogNumber(input.catalogNumber);
+      const name = normalizeCatalogName(input.name);
+      if (number) {
+        if (number.length > 128) {
+          throw new AppError(
+            API_ERROR_CODES.VALIDATION_ERROR,
+            'Catalogue number must be at most 128 characters.',
+            400,
+          );
+        }
+        const catalog = await findCatalogByNumber(supabase, number);
+        return catalog ? lookupFromCatalog(catalog) : emptyLookup('', number);
       }
-      if (number.length > 128) {
+      if (!name) {
         throw new AppError(
           API_ERROR_CODES.VALIDATION_ERROR,
-          'Catalogue number must be at most 128 characters.',
+          'Enter the catalogue number or the item name.',
           400,
         );
       }
-      const catalog = await findCatalogByNumber(supabase, number);
-      if (!catalog) {
-        return {
-          found: false,
-          catalogItemId: null,
-          name: '',
-          catalogNumber: number,
-          casNumber: '',
-          unit: '',
-          categoryId: null,
-          categoryName: '',
-          deductionMode: null,
-        };
+      if (name.length > 200) {
+        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Item name must be at most 200 characters.', 400);
       }
-      const category = one(catalog.inventory_categories);
+      const matches = (await findCatalogsByName(supabase, name)).map(mapLookupMatch);
+      if (matches.length === 1) {
+        const catalog = await findCatalogById(supabase, matches[0]!.catalogItemId);
+        return catalog ? lookupFromCatalog(catalog) : emptyLookup(name);
+      }
       return {
-        found: true,
-        catalogItemId: catalog.id,
-        name: catalog.name,
-        catalogNumber: normalizeCatalogNumber(catalog.catalog_number),
-        casNumber: (catalog.cas_number ?? '').trim(),
-        unit: catalog.unit,
-        categoryId: catalog.category_id,
-        categoryName: category?.name ?? '',
-        deductionMode: category?.deduction_mode === 'box' ? 'box' : 'measured',
+        ...emptyLookup(name),
+        matches,
       };
     },
 
@@ -446,9 +533,6 @@ export function createInventoryUserAddedService(supabase: HrDataClient) {
       await requireActiveEmployee(supabase, input.employeeId);
 
       const catalogNumber = normalizeCatalogNumber(input.catalogNumber);
-      if (!catalogNumber) {
-        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Enter the catalogue number.', 400);
-      }
       if (catalogNumber.length > 128) {
         throw new AppError(
           API_ERROR_CODES.VALIDATION_ERROR,
@@ -456,6 +540,8 @@ export function createInventoryUserAddedService(supabase: HrDataClient) {
           400,
         );
       }
+      const requestedCatalogItemId = (input.catalogItemId ?? '').trim();
+      const requestedName = normalizeCatalogName(input.name);
 
       const locationId = input.locationId.trim();
       if (!locationId) {
@@ -476,7 +562,36 @@ export function createInventoryUserAddedService(supabase: HrDataClient) {
         throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Remaining amount must be a positive number.', 400);
       }
 
-      let catalog = await findCatalogByNumber(supabase, catalogNumber);
+      let catalog: CatalogRow | null = null;
+      if (requestedCatalogItemId) {
+        catalog = await findCatalogById(supabase, requestedCatalogItemId);
+        if (!catalog) {
+          throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Select an active catalog item.', 400);
+        }
+      } else if (catalogNumber) {
+        catalog = await findCatalogByNumber(supabase, catalogNumber);
+      } else if (requestedName) {
+        const nameMatches = await findCatalogsByName(supabase, requestedName);
+        const categoryId = (input.categoryId ?? '').trim();
+        const scoped = categoryId
+          ? nameMatches.filter((row) => row.category_id === categoryId)
+          : nameMatches;
+        if (scoped.length === 1) catalog = scoped[0]!;
+        else if (scoped.length > 1) {
+          throw new AppError(
+            API_ERROR_CODES.VALIDATION_ERROR,
+            'More than one catalog item has this name. Choose the matching item.',
+            400,
+          );
+        }
+      } else {
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'Enter the catalogue number or the item name.',
+          400,
+        );
+      }
+
       let catalogCreated = false;
       let category: CategoryRow;
 
@@ -494,13 +609,15 @@ export function createInventoryUserAddedService(supabase: HrDataClient) {
           (input.usageMode ?? '').trim(),
         );
       } else {
-        const name = (input.name ?? '').trim();
+        const name = requestedName;
         const casNumber = (input.casNumber ?? '').trim();
         const categoryId = (input.categoryId ?? '').trim();
         if (!name) {
           throw new AppError(
             API_ERROR_CODES.VALIDATION_ERROR,
-            'This catalogue number is not in the catalog. Enter the item name.',
+            catalogNumber
+              ? 'This catalogue number is not in the catalog. Enter the item name.'
+              : 'Enter the item name.',
             400,
           );
         }
@@ -549,7 +666,7 @@ export function createInventoryUserAddedService(supabase: HrDataClient) {
         if (nameClash) {
           throw new AppError(
             API_ERROR_CODES.CONFLICT,
-            'A catalog item with this name already exists. Enter that item’s catalogue number.',
+            'A catalog item with this name already exists. Search by that item name.',
             409,
           );
         }

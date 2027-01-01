@@ -412,6 +412,9 @@ export async function buildPcrUsageLines(
       400,
     );
   }
+  if (!input.recipeCatalogItemId && !masterAdded && !isMasterMixStockName(catalogName(masterLot))) {
+    throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Selected vial is not a master mix.', 400);
+  }
 
   const lines: InventoryLabUsageComponentLine[] = [
     lineFromLot(

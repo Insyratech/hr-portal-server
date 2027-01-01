@@ -1273,23 +1273,57 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         gelVolumeMl = volumeMl;
         runLabel = formatGelRunLabel(percent, volumeMl);
       } else if (usageMode === 'pcr') {
-        // Freeform PCR: pick master mix + Nx; only master mix deducts from lots.
-        if (!input.recipeId) {
-          throw new AppError(
-            API_ERROR_CODES.VALIDATION_ERROR,
-            'Employee, work type, and master mix are required.',
-            400,
-          );
+        // PCR: choose the master mix catalog item and vial. Older clients may still send a recipe id.
+        let recipeCatalogItemId: string | null = null;
+        let recipeDefaultVol = 10;
+        let recipeDefaultUnit = 'ul';
+        if (input.recipeId) {
+          recipe = await loadRecipe(input.recipeId);
+          if (recipe.status !== 'active' || recipe.activityId !== input.activityId) {
+            throw new AppError(
+              API_ERROR_CODES.VALIDATION_ERROR,
+              'Select a master mix under PCR reaction.',
+              400,
+            );
+          }
+          runLabel = recipe.name;
+          recipeDefaultVol =
+            recipe.finalVolumeValue !== null && recipe.finalVolumeValue !== undefined
+              ? Number(recipe.finalVolumeValue)
+              : recipe.components[0]?.quantityValue !== null &&
+                  recipe.components[0]?.quantityValue !== undefined
+                ? Number(recipe.components[0].quantityValue)
+                : 10;
+          recipeDefaultUnit = recipe.finalVolumeUnit || recipe.components[0]?.quantityUnit || 'ul';
+          recipeCatalogItemId =
+            recipe.components.find((row) => row.catalogItemId)?.catalogItemId ?? null;
+        } else {
+          const catalogItemId = (input.masterMixCatalogItemId ?? '').trim();
+          if (!catalogItemId) {
+            throw new AppError(
+              API_ERROR_CODES.VALIDATION_ERROR,
+              'Select the master mix item.',
+              400,
+            );
+          }
+          const { data: catalogRow, error: catalogError } = await supabase
+            .from('inventory_catalog_items')
+            .select('id, name, status')
+            .eq('id', catalogItemId)
+            .maybeSingle();
+          if (catalogError) {
+            throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load the master mix item.', 500);
+          }
+          const catalog = catalogRow as { id: string; name: string; status: string } | null;
+          if (!catalog || catalog.status !== 'active') {
+            throw new AppError(
+              API_ERROR_CODES.VALIDATION_ERROR,
+              'Select an active master mix item.',
+              400,
+            );
+          }
+          runLabel = catalog.name;
         }
-        recipe = await loadRecipe(input.recipeId);
-        if (recipe.status !== 'active' || recipe.activityId !== input.activityId) {
-          throw new AppError(
-            API_ERROR_CODES.VALIDATION_ERROR,
-            'Select a master mix under PCR reaction.',
-            400,
-          );
-        }
-        runLabel = recipe.name;
 
         const testingTypeId = (input.pcrTestingTypeId ?? '').trim();
         if (testingTypeId) {
@@ -1323,13 +1357,6 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         }
         quantityMultiplier = Math.round(rawNx * 10000) / 10000;
 
-        const recipeDefaultVol =
-          recipe.finalVolumeValue !== null && recipe.finalVolumeValue !== undefined
-            ? Number(recipe.finalVolumeValue)
-            : recipe.components[0]?.quantityValue !== null &&
-                recipe.components[0]?.quantityValue !== undefined
-              ? Number(recipe.components[0].quantityValue)
-              : 10;
         const volumePerReactionRaw =
           input.masterMixVolumePerReaction === undefined || input.masterMixVolumePerReaction === null
             ? recipeDefaultVol
@@ -1345,8 +1372,7 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         const unitRaw = normalizeManualUnit(
           (
             input.masterMixUnit ||
-            recipe.finalVolumeUnit ||
-            recipe.components[0]?.quantityUnit ||
+            recipeDefaultUnit ||
             'ul'
           ).trim() || 'ul',
         );
@@ -1357,8 +1383,6 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
             400,
           );
         }
-        const recipeCatalogItemId =
-          recipe.components.find((row) => row.catalogItemId)?.catalogItemId ?? null;
         lines = await buildPcrUsageLines(supabase, centralRow.id, {
           recipeCatalogItemId,
           masterMixCatalogItemId: input.masterMixCatalogItemId,

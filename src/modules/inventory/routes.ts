@@ -1815,8 +1815,13 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
   app.get('/api/v1/inventory/public/scan/:token/add-item/lookup', async (request) => {
     requireDbOnly(app);
     const { token } = request.params as { token: string };
-    const query = request.query as { catalogNumber?: string };
-    return ok(await userAdded().lookup(token, query.catalogNumber ?? ''));
+    const query = request.query as { catalogNumber?: string; name?: string };
+    return ok(
+      await userAdded().lookup(token, {
+        catalogNumber: query.catalogNumber ?? '',
+        name: query.name ?? '',
+      }),
+    );
   });
 
   app.post(
@@ -1826,7 +1831,8 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
         body: Type.Object({
           employeeId: Type.String({ minLength: 1 }),
           role: Type.String({ minLength: 1 }),
-          catalogNumber: Type.String({ minLength: 1 }),
+          catalogItemId: Type.Optional(Type.String()),
+          catalogNumber: Type.Optional(Type.String()),
           name: Type.Optional(Type.String()),
           casNumber: Type.Optional(Type.String()),
           categoryId: Type.Optional(Type.String()),
@@ -1849,7 +1855,8 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
           request.body as {
             employeeId: string;
             role: string;
-            catalogNumber: string;
+            catalogItemId?: string;
+            catalogNumber?: string;
             name?: string;
             casNumber?: string;
             categoryId?: string;
