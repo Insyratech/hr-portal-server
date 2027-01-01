@@ -14,6 +14,21 @@ import {
   emptyBatchCoverLetterPdfData,
   renderBatchCoverLetterPdf,
 } from './batch-cover-letter-pdf';
+import { BATCH_ID_GENERATION_CODE } from './batch-id-generation';
+import {
+  emptyBatchIdGenerationPdfData,
+  renderBatchIdGenerationPdf,
+} from './batch-id-generation-pdf';
+import { FILE_CLOSURE_CERTIFICATE_CODE } from './file-closure-certificate';
+import {
+  emptyFileClosureCertificatePdfData,
+  renderFileClosureCertificatePdf,
+} from './file-closure-certificate-pdf';
+import { TESTING_CONSUMABLES_CODE } from './testing-consumables';
+import {
+  emptyTestingConsumablesPdfData,
+  renderTestingConsumablesPdf,
+} from './testing-consumables-pdf';
 import { renderBmrPdf } from './bmr-pdf';
 import {
   FACILITY_DAILY_CODE,
@@ -193,6 +208,24 @@ export async function renderFormTemplatePreview(
     return renderBatchCoverLetterPdf(
       template,
       emptyBatchCoverLetterPdfData(identity, template.version),
+    );
+  }
+  if (template.code === BATCH_ID_GENERATION_CODE) {
+    return renderBatchIdGenerationPdf(
+      template,
+      emptyBatchIdGenerationPdfData(identity, template.version),
+    );
+  }
+  if (template.code === FILE_CLOSURE_CERTIFICATE_CODE) {
+    return renderFileClosureCertificatePdf(
+      template,
+      emptyFileClosureCertificatePdfData(identity, template.version),
+    );
+  }
+  if (template.code === TESTING_CONSUMABLES_CODE) {
+    return renderTestingConsumablesPdf(
+      template,
+      emptyTestingConsumablesPdfData(identity, template.version),
     );
   }
 
@@ -401,6 +434,27 @@ export async function renderIssuedFormPdf(
     throw new AppError(
       API_ERROR_CODES.CONFLICT,
       'Open the issued cover letter to preview the completed copy.',
+      409,
+    );
+  }
+  if (template.code === BATCH_ID_GENERATION_CODE) {
+    throw new AppError(
+      API_ERROR_CODES.CONFLICT,
+      'Open the issued Batch ID generation letter to preview the completed copy.',
+      409,
+    );
+  }
+  if (template.code === FILE_CLOSURE_CERTIFICATE_CODE) {
+    throw new AppError(
+      API_ERROR_CODES.CONFLICT,
+      'Open the issued file closure certificate to preview the completed copy.',
+      409,
+    );
+  }
+  if (template.code === TESTING_CONSUMABLES_CODE) {
+    throw new AppError(
+      API_ERROR_CODES.CONFLICT,
+      'Open the issued testing consumables form to preview the completed copy.',
       409,
     );
   }

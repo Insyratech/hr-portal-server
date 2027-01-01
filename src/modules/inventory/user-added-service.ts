@@ -16,7 +16,13 @@ import {
   type PcrStockRole,
 } from './pcr-usage';
 import { kitMatchesWorkType } from './kit-usage';
-import { allocateLabIds, displayLabId, nextLotSeq, storedManufacturerLot } from './lot-identity';
+import {
+  allocateLabIds,
+  displayLabId,
+  labIdTaken,
+  nextLotSeq,
+  requireLotOrLabId,
+} from './lot-identity';
 import { isKitCategory, KIT_REACTION_UNIT } from './lot-receipt';
 import { MANUAL_PROTOCOL_UNITS, normalizeManualUnit } from './lab-units';
 import {
@@ -99,6 +105,7 @@ export type UserAddedCreateInput = {
   casNumber?: string;
   categoryId?: string;
   lotNumber?: string;
+  labId?: string;
   remainingQty: number;
   unit?: string;
   locationId: string;
@@ -787,10 +794,8 @@ export function createInventoryUserAddedService(supabase: HrDataClient) {
             throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Pack item created but ledger write failed.', 500);
           }
         } else {
-          const lotNumber = storedManufacturerLot(input.lotNumber);
-          if (!lotNumber || lotNumber === 'NA') {
-            throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Enter the lot number.', 400);
-          }
+          const identity = requireLotOrLabId(input.lotNumber, input.labId);
+          const lotNumber = identity.lotNumber;
           unit =
             role === 'kit'
               ? KIT_REACTION_UNIT
@@ -802,11 +807,20 @@ export function createInventoryUserAddedService(supabase: HrDataClient) {
               400,
             );
           }
-          const [labIds, lotSeq] = await Promise.all([
-            allocateLabIds(supabase, 1),
-            nextLotSeq(supabase, catalog.id, lotNumber),
-          ]);
-          labId = labIds[0]!;
+          if (identity.labId) {
+            if (await labIdTaken(supabase, identity.labId)) {
+              throw new AppError(
+                API_ERROR_CODES.CONFLICT,
+                'This Lab ID is already used. Enter a different Lab ID.',
+                409,
+              );
+            }
+            labId = identity.labId;
+          } else {
+            const labIds = await allocateLabIds(supabase, 1);
+            labId = labIds[0]!;
+          }
+          const lotSeq = await nextLotSeq(supabase, catalog.id, lotNumber);
           const { data: inserted, error: insertError } = await supabase
             .from('inventory_lots')
             .insert({
@@ -839,6 +853,13 @@ export function createInventoryUserAddedService(supabase: HrDataClient) {
             .select('id, lab_id, lot_code')
             .single();
           if (insertError || !inserted) {
+            if (insertError?.code === '23505') {
+              throw new AppError(
+                API_ERROR_CODES.CONFLICT,
+                'This Lab ID is already used. Enter a different Lab ID.',
+                409,
+              );
+            }
             throw new AppError(
               API_ERROR_CODES.INTERNAL_ERROR,
               insertError?.message ?? 'Failed to add the lot.',

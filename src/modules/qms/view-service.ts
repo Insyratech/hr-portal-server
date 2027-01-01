@@ -12,6 +12,12 @@ import { EXPERIMENT_PLANNING_CODE } from './experiment-planning';
 import { createQmsExperimentPlanningService } from './experiment-planning-service';
 import { BATCH_COVER_LETTER_CODE } from './batch-cover-letter';
 import { createQmsBatchCoverLetterService } from './batch-cover-letter-service';
+import { BATCH_ID_GENERATION_CODE } from './batch-id-generation';
+import { createQmsBatchIdGenerationService } from './batch-id-generation-service';
+import { FILE_CLOSURE_CERTIFICATE_CODE } from './file-closure-certificate';
+import { createQmsFileClosureCertificateService } from './file-closure-certificate-service';
+import { TESTING_CONSUMABLES_CODE } from './testing-consumables';
+import { createQmsTestingConsumablesService } from './testing-consumables-service';
 import {
   previewFileName,
   renderIssuedFormPdf,
@@ -38,6 +44,9 @@ const FILE_KEY_TEMPLATES: Record<string, { kind: 'form' | 'policy'; code: string
   'NAME:assay specific qc worksheet': [{ kind: 'form', code: ASSAY_QC_CODE }],
   'NAME:experiment planning sheet': [{ kind: 'form', code: EXPERIMENT_PLANNING_CODE }],
   'NAME:cover letter for batch processed': [{ kind: 'form', code: BATCH_COVER_LETTER_CODE }],
+  'NAME:batch id generation': [{ kind: 'form', code: BATCH_ID_GENERATION_CODE }],
+  'NAME:file closure certificate': [{ kind: 'form', code: FILE_CLOSURE_CERTIFICATE_CODE }],
+  'NAME:testing consumables': [{ kind: 'form', code: TESTING_CONSUMABLES_CODE }],
   'NAME:employee memorandum': [{ kind: 'form', code: 'HR_MEMORANDUM_30M' }],
   'NAME:employee memorandum insyra': [{ kind: 'form', code: 'HR_MEMORANDUM_INSYRA' }],
   'NAME:employee leave policy': [{ kind: 'policy', code: 'EMPLOYEE_LEAVE_POLICY' }],
@@ -149,6 +158,63 @@ export function createQmsViewService(supabase: HrDataClient, env: Env) {
       let preparedByName = issue.downloaded_by_name;
       let preparedByDesignation = '';
       let completedAt = issue.downloaded_at;
+      if (template.code === FILE_CLOSURE_CERTIFICATE_CODE) {
+        const closure = await pool.query<{
+          created_by_name: string;
+          completed_at: string | Date | null;
+        }>(
+          `select created_by_name, completed_at
+             from public.qms_file_closure_certificate_records
+            where form_issue_id = $1::uuid`,
+          [issue.id],
+        );
+        const record = closure.rows[0];
+        if (record) {
+          preparedByName = record.created_by_name;
+          completedAt = record.completed_at
+            ? new Date(record.completed_at).toISOString()
+            : issue.downloaded_at;
+        }
+      }
+
+      if (template.code === TESTING_CONSUMABLES_CODE) {
+        const consumables = await pool.query<{
+          created_by_name: string;
+          completed_at: string | Date | null;
+        }>(
+          `select created_by_name, completed_at
+             from public.qms_testing_consumables_records
+            where form_issue_id = $1::uuid`,
+          [issue.id],
+        );
+        const record = consumables.rows[0];
+        if (record) {
+          preparedByName = record.created_by_name;
+          completedAt = record.completed_at
+            ? new Date(record.completed_at).toISOString()
+            : issue.downloaded_at;
+        }
+      }
+
+      if (template.code === BATCH_ID_GENERATION_CODE) {
+        const generation = await pool.query<{
+          created_by_name: string;
+          completed_at: string | Date | null;
+        }>(
+          `select created_by_name, completed_at
+             from public.qms_batch_id_generation_records
+            where form_issue_id = $1::uuid`,
+          [issue.id],
+        );
+        const record = generation.rows[0];
+        if (record) {
+          preparedByName = record.created_by_name;
+          completedAt = record.completed_at
+            ? new Date(record.completed_at).toISOString()
+            : issue.downloaded_at;
+        }
+      }
+
       if (template.code === BATCH_COVER_LETTER_CODE) {
         const cover = await pool.query<{
           created_by_name: string;
@@ -250,6 +316,24 @@ export function createQmsViewService(supabase: HrDataClient, env: Env) {
               )
             : template.code === BATCH_COVER_LETTER_CODE
               ? createQmsBatchCoverLetterService(supabase, env).renderIssued(
+                  issue.form_payload,
+                  { fileNumber: issue.file_number, documentId: issue.document_id },
+                  issue.version,
+                )
+            : template.code === BATCH_ID_GENERATION_CODE
+              ? createQmsBatchIdGenerationService(supabase, env).renderIssued(
+                  issue.form_payload,
+                  { fileNumber: issue.file_number, documentId: issue.document_id },
+                  issue.version,
+                )
+            : template.code === FILE_CLOSURE_CERTIFICATE_CODE
+              ? createQmsFileClosureCertificateService(supabase, env).renderIssued(
+                  issue.form_payload,
+                  { fileNumber: issue.file_number, documentId: issue.document_id },
+                  issue.version,
+                )
+            : template.code === TESTING_CONSUMABLES_CODE
+              ? createQmsTestingConsumablesService(supabase, env).renderIssued(
                   issue.form_payload,
                   { fileNumber: issue.file_number, documentId: issue.document_id },
                   issue.version,

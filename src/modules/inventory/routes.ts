@@ -1836,7 +1836,8 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
           name: Type.Optional(Type.String()),
           casNumber: Type.Optional(Type.String()),
           categoryId: Type.Optional(Type.String()),
-          lotNumber: Type.Optional(Type.String()),
+          lotNumber: Type.Optional(Type.String({ maxLength: 64 })),
+          labId: Type.Optional(Type.String({ maxLength: 64 })),
           remainingQty: Type.Number(),
           unit: Type.Optional(Type.String()),
           locationId: Type.String({ minLength: 1 }),
@@ -1861,6 +1862,7 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
             casNumber?: string;
             categoryId?: string;
             lotNumber?: string;
+            labId?: string;
             remainingQty: number;
             unit?: string;
             locationId: string;

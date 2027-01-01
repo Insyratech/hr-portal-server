@@ -11,7 +11,10 @@ describe('QMS template preview', () => {
         template.code === 'REAGENT_BMR' ||
         template.code === 'ASSAY_SPECIFIC_QC' ||
         template.code === 'EXPERIMENT_PLANNING_SHEET' ||
-        template.code === 'BATCH_COVER_LETTER'
+        template.code === 'BATCH_COVER_LETTER' ||
+        template.code === 'BATCH_ID_GENERATION' ||
+        template.code === 'FILE_CLOSURE_CERTIFICATE' ||
+        template.code === 'TESTING_CONSUMABLES'
       ) {
         expect(blankFormPayload(template)).toBeNull();
         continue;

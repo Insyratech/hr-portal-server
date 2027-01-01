@@ -11,6 +11,9 @@ import { ASSAY_QC_CODE } from './assay-qc';
 import { BMR_CODE } from './bmr';
 import { EXPERIMENT_PLANNING_CODE } from './experiment-planning';
 import { BATCH_COVER_LETTER_CODE } from './batch-cover-letter';
+import { BATCH_ID_GENERATION_CODE } from './batch-id-generation';
+import { FILE_CLOSURE_CERTIFICATE_CODE } from './file-closure-certificate';
+import { TESTING_CONSUMABLES_CODE } from './testing-consumables';
 import { isFacilityRoster, rosterColumnsFor } from './facility-rosters';
 import { renderFormPdf } from './form-pdf';
 import { previewFileName, renderFormTemplatePreview, type PreviewPdf } from './form-preview';
@@ -215,7 +218,10 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
             (template.code === BMR_CODE ||
               template.code === ASSAY_QC_CODE ||
               template.code === EXPERIMENT_PLANNING_CODE ||
-              template.code === BATCH_COVER_LETTER_CODE) &&
+              template.code === BATCH_COVER_LETTER_CODE ||
+              template.code === BATCH_ID_GENERATION_CODE ||
+              template.code === FILE_CLOSURE_CERTIFICATE_CODE ||
+              template.code === TESTING_CONSUMABLES_CODE) &&
             error instanceof AppError &&
             error.statusCode === 503
           ) {
@@ -403,6 +409,27 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
         throw new AppError(
           API_ERROR_CODES.VALIDATION_ERROR,
           'Complete the cover letter before downloading the report.',
+          400,
+        );
+      }
+      if (template.code === BATCH_ID_GENERATION_CODE) {
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'Complete the Batch ID generation letter before downloading the report.',
+          400,
+        );
+      }
+      if (template.code === FILE_CLOSURE_CERTIFICATE_CODE) {
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'Complete the file closure certificate before downloading the report.',
+          400,
+        );
+      }
+      if (template.code === TESTING_CONSUMABLES_CODE) {
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'Complete the testing consumables form before downloading the report.',
           400,
         );
       }

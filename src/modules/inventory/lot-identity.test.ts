@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   isMissingManufacturerLot,
   normalizeInternalCode,
+  normalizeLabId,
+  requireLotOrLabId,
   storedManufacturerLot,
 } from './lot-identity';
 
@@ -25,5 +27,21 @@ describe('normalizeInternalCode', () => {
   it('keeps a lab-made code and trims spaces', () => {
     expect(normalizeInternalCode(' 30MGAROB1 ')).toBe('30MGAROB1');
     expect(normalizeInternalCode('')).toBe('');
+  });
+});
+
+describe('requireLotOrLabId', () => {
+  it('accepts a lot number with a blank Lab ID', () => {
+    expect(requireLotOrLabId('8966561', '')).toEqual({ lotNumber: '8966561', labId: '' });
+  });
+
+  it('accepts a Lab ID when the lot number is missing', () => {
+    expect(requireLotOrLabId('', ' LAB-0142 ')).toEqual({ lotNumber: 'NA', labId: 'LAB-0142' });
+    expect(normalizeLabId('  MM-7 ')).toBe('MM-7');
+  });
+
+  it('requires a lot number or a Lab ID', () => {
+    expect(() => requireLotOrLabId('', '')).toThrow('Enter the lot number or the Lab ID.');
+    expect(() => requireLotOrLabId('NA', '  ')).toThrow('Enter the lot number or the Lab ID.');
   });
 });

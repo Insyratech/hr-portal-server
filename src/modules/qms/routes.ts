@@ -30,6 +30,9 @@ import { createQmsAssayQcService } from './assay-qc-service';
 import { createQmsBmrService } from './bmr-service';
 import { createQmsExperimentPlanningService } from './experiment-planning-service';
 import { createQmsBatchCoverLetterService } from './batch-cover-letter-service';
+import { createQmsBatchIdGenerationService } from './batch-id-generation-service';
+import { createQmsFileClosureCertificateService } from './file-closure-certificate-service';
+import { createQmsTestingConsumablesService } from './testing-consumables-service';
 import { createQmsWorkflowService } from './workflow-service';
 
 function metaOf(request: { ip: string; headers: { 'user-agent'?: string } }) {
@@ -1007,6 +1010,245 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
       requireDb(app, request);
       const { id } = request.params as { id: string };
       const result = await batchCoverLetterSvc().download(request.user!, id);
+      return reply
+        .header('Content-Type', 'application/pdf')
+        .header('Content-Disposition', `attachment; filename="${result.documentId.replaceAll('/', '-')}.pdf"`)
+        .send(result.pdf);
+    },
+  );
+
+  const batchIdGenerationSvc = () => createQmsBatchIdGenerationService(app.db!, env);
+  const batchIdGenerationParams = Type.Object({ id: Type.String({ format: 'uuid' }) });
+  const batchIdGenerationBody = Type.Record(Type.String(), Type.Unknown());
+
+  app.get('/api/v1/qms/batch-id-generation', { preHandler: [requireAuth()] }, async (request) => {
+    requireDb(app, request);
+    return ok(await batchIdGenerationSvc().list(request.user!));
+  });
+
+  app.get(
+    '/api/v1/qms/batch-id-generation/lookups',
+    { preHandler: [requireAuth()] },
+    async (request) => {
+      requireDb(app, request);
+      return ok(await batchIdGenerationSvc().lookups(request.user!));
+    },
+  );
+
+  app.post('/api/v1/qms/batch-id-generation', { preHandler: [requireAuth()] }, async (request) => {
+    requireDb(app, request);
+    return ok(await batchIdGenerationSvc().start(request.user!, metaOf(request)));
+  });
+
+  app.get(
+    '/api/v1/qms/batch-id-generation/:id',
+    { preHandler: [requireAuth()], schema: { params: batchIdGenerationParams } },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await batchIdGenerationSvc().get(request.user!, id));
+    },
+  );
+
+  app.put(
+    '/api/v1/qms/batch-id-generation/:id',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: batchIdGenerationParams, body: batchIdGenerationBody },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await batchIdGenerationSvc().save(request.user!, id, request.body, metaOf(request)));
+    },
+  );
+
+  app.post(
+    '/api/v1/qms/batch-id-generation/:id/complete',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: batchIdGenerationParams, body: batchIdGenerationBody },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(
+        await batchIdGenerationSvc().complete(request.user!, id, request.body, metaOf(request)),
+      );
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/batch-id-generation/:id/pdf',
+    { preHandler: [requireAuth()], schema: { params: batchIdGenerationParams } },
+    async (request, reply) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      const result = await batchIdGenerationSvc().download(request.user!, id);
+      return reply
+        .header('Content-Type', 'application/pdf')
+        .header('Content-Disposition', `attachment; filename="${result.documentId.replaceAll('/', '-')}.pdf"`)
+        .send(result.pdf);
+    },
+  );
+
+  const fileClosureCertificateSvc = () => createQmsFileClosureCertificateService(app.db!, env);
+  const fileClosureCertificateParams = Type.Object({ id: Type.String({ format: 'uuid' }) });
+  const fileClosureCertificateBody = Type.Record(Type.String(), Type.Unknown());
+
+  app.get('/api/v1/qms/file-closure-certificate', { preHandler: [requireAuth()] }, async (request) => {
+    requireDb(app, request);
+    return ok(await fileClosureCertificateSvc().list(request.user!));
+  });
+
+  app.get(
+    '/api/v1/qms/file-closure-certificate/lookups',
+    { preHandler: [requireAuth()] },
+    async (request) => {
+      requireDb(app, request);
+      return ok(await fileClosureCertificateSvc().lookups(request.user!));
+    },
+  );
+
+  app.post('/api/v1/qms/file-closure-certificate', { preHandler: [requireAuth()] }, async (request) => {
+    requireDb(app, request);
+    return ok(await fileClosureCertificateSvc().start(request.user!, metaOf(request)));
+  });
+
+  app.get(
+    '/api/v1/qms/file-closure-certificate/:id',
+    { preHandler: [requireAuth()], schema: { params: fileClosureCertificateParams } },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await fileClosureCertificateSvc().get(request.user!, id));
+    },
+  );
+
+  app.put(
+    '/api/v1/qms/file-closure-certificate/:id',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: fileClosureCertificateParams, body: fileClosureCertificateBody },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(
+        await fileClosureCertificateSvc().save(request.user!, id, request.body, metaOf(request)),
+      );
+    },
+  );
+
+  app.post(
+    '/api/v1/qms/file-closure-certificate/:id/complete',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: fileClosureCertificateParams, body: fileClosureCertificateBody },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(
+        await fileClosureCertificateSvc().complete(
+          request.user!,
+          id,
+          request.body,
+          metaOf(request),
+        ),
+      );
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/file-closure-certificate/:id/pdf',
+    { preHandler: [requireAuth()], schema: { params: fileClosureCertificateParams } },
+    async (request, reply) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      const result = await fileClosureCertificateSvc().download(request.user!, id);
+      return reply
+        .header('Content-Type', 'application/pdf')
+        .header('Content-Disposition', `attachment; filename="${result.documentId.replaceAll('/', '-')}.pdf"`)
+        .send(result.pdf);
+    },
+  );
+
+  const testingConsumablesSvc = () => createQmsTestingConsumablesService(app.db!, env);
+  const testingConsumablesParams = Type.Object({ id: Type.String({ format: 'uuid' }) });
+  const testingConsumablesBody = Type.Record(Type.String(), Type.Unknown());
+
+  app.get('/api/v1/qms/testing-consumables', { preHandler: [requireAuth()] }, async (request) => {
+    requireDb(app, request);
+    return ok(await testingConsumablesSvc().list(request.user!));
+  });
+
+  app.get(
+    '/api/v1/qms/testing-consumables/lookups',
+    { preHandler: [requireAuth()] },
+    async (request) => {
+      requireDb(app, request);
+      return ok(await testingConsumablesSvc().lookups(request.user!));
+    },
+  );
+
+  app.post('/api/v1/qms/testing-consumables', { preHandler: [requireAuth()] }, async (request) => {
+    requireDb(app, request);
+    return ok(await testingConsumablesSvc().start(request.user!, metaOf(request)));
+  });
+
+  app.get(
+    '/api/v1/qms/testing-consumables/:id',
+    { preHandler: [requireAuth()], schema: { params: testingConsumablesParams } },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await testingConsumablesSvc().get(request.user!, id));
+    },
+  );
+
+  app.put(
+    '/api/v1/qms/testing-consumables/:id',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: testingConsumablesParams, body: testingConsumablesBody },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(
+        await testingConsumablesSvc().save(request.user!, id, request.body, metaOf(request)),
+      );
+    },
+  );
+
+  app.post(
+    '/api/v1/qms/testing-consumables/:id/complete',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: testingConsumablesParams, body: testingConsumablesBody },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(
+        await testingConsumablesSvc().complete(
+          request.user!,
+          id,
+          request.body,
+          metaOf(request),
+        ),
+      );
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/testing-consumables/:id/pdf',
+    { preHandler: [requireAuth()], schema: { params: testingConsumablesParams } },
+    async (request, reply) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      const result = await testingConsumablesSvc().download(request.user!, id);
       return reply
         .header('Content-Type', 'application/pdf')
         .header('Content-Disposition', `attachment; filename="${result.documentId.replaceAll('/', '-')}.pdf"`)
