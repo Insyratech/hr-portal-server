@@ -8,11 +8,13 @@ import {
   type IssuedLotQty,
 } from './lab-usage-stock';
 import { displayLabId, displayManufacturerLot } from './lot-identity';
+import { loadUserAddedLotRoles } from './user-added-roles';
 import type {
   InventoryLabUsageComponentLine,
   InventoryPcrStockItem,
   InventoryPcrStockVial,
   InventoryPublicPcrStock,
+  InventoryUserAddedRole,
 } from './types';
 
 export type PcrStockRole = 'master_mix' | 'nfw' | 'depc' | 'primer' | 'dna';
@@ -115,7 +117,7 @@ function roleForCatalogName(name: string, linkedMasterMixIds: Set<string>, catal
   return null;
 }
 
-function mapVial(row: LotRow): InventoryPcrStockVial {
+function mapVial(row: LotRow, userAdded = false): InventoryPcrStockVial {
   return {
     lotId: row.id,
     labId: displayLabId(row.lab_id, row.lot_code),
@@ -126,7 +128,12 @@ function mapVial(row: LotRow): InventoryPcrStockVial {
     remainingQty: Number(row.remaining_qty) || 0,
     unit: row.unit,
     expiryDate: row.expiry_date,
+    userAdded,
   };
+}
+
+function isPcrRole(role: InventoryUserAddedRole | undefined): role is PcrStockRole {
+  return role === 'master_mix' || role === 'nfw' || role === 'depc' || role === 'primer' || role === 'dna';
 }
 
 function requirePositiveVolume(value: number | null | undefined, label: string): number {
@@ -237,10 +244,16 @@ export async function listPublicPcrStock(
     );
   }
 
+  const lotList = (lotRows ?? []) as LotRow[];
+  const userAddedRoles = await loadUserAddedLotRoles(
+    supabase,
+    lotList.map((row) => row.id),
+  );
+
   const vialsByItem = new Map<string, InventoryPcrStockVial[]>();
-  for (const row of (lotRows ?? []) as LotRow[]) {
+  for (const row of lotList) {
     const list = vialsByItem.get(row.catalog_item_id) ?? [];
-    list.push(mapVial(row));
+    list.push(mapVial(row, userAddedRoles.has(row.id)));
     vialsByItem.set(row.catalog_item_id, list);
   }
 
@@ -252,6 +265,7 @@ export async function listPublicPcrStock(
     dna: [],
   };
 
+  const placedLots = new Set<string>();
   for (const catalog of (catalogRows ?? []) as CatalogRow[]) {
     const role = roleForCatalogName(catalog.name, linkedMasterMixIds, catalog.id);
     if (!role) continue;
@@ -263,6 +277,27 @@ export async function listPublicPcrStock(
       unit: catalog.unit,
       vials,
     });
+    for (const vial of vials) placedLots.add(vial.lotId);
+  }
+
+  const catalogById = new Map(((catalogRows ?? []) as CatalogRow[]).map((row) => [row.id, row]));
+  for (const row of lotList) {
+    const addedRole = userAddedRoles.get(row.id);
+    if (!isPcrRole(addedRole) || placedLots.has(row.id)) continue;
+    const catalog = catalogById.get(row.catalog_item_id);
+    const existing = items[addedRole].find((item) => item.id === row.catalog_item_id);
+    const vial = mapVial(row, true);
+    if (existing) {
+      existing.vials.push(vial);
+    } else {
+      items[addedRole].push({
+        id: row.catalog_item_id,
+        name: catalog?.name || catalogName(row),
+        unit: catalog?.unit || row.unit,
+        vials: [vial],
+      });
+    }
+    placedLots.add(row.id);
   }
 
   return {
@@ -356,14 +391,21 @@ export async function buildPcrUsageLines(
       400,
     );
   }
-  if (input.recipeCatalogItemId && masterLot.catalog_item_id !== input.recipeCatalogItemId) {
+  const userAddedRoles = await loadUserAddedLotRoles(supabase, [
+    masterLotId,
+    input.nfwLotId ?? '',
+    input.dnaLotId ?? '',
+    ...(input.primers ?? []).map((primer) => primer.lotId),
+  ]);
+  const masterAdded = userAddedRoles.get(masterLot.id) === 'master_mix';
+  if (input.recipeCatalogItemId && masterLot.catalog_item_id !== input.recipeCatalogItemId && !masterAdded) {
     throw new AppError(
       API_ERROR_CODES.VALIDATION_ERROR,
       'Selected vial does not belong to this master mix.',
       400,
     );
   }
-  if (!input.recipeCatalogItemId && masterLot.catalog_item_id !== expectedCatalogId) {
+  if (!input.recipeCatalogItemId && masterLot.catalog_item_id !== expectedCatalogId && !masterAdded) {
     throw new AppError(
       API_ERROR_CODES.VALIDATION_ERROR,
       'Selected vial does not belong to the chosen master mix item.',
@@ -396,10 +438,11 @@ export async function buildPcrUsageLines(
     }
     const lot = await loadInsideLabLot(supabase, centralQrId, lotId, kind === 'depc' ? 'DEPC' : 'NFW');
     const name = catalogName(lot);
-    if (kind === 'depc' && !isDepcName(name)) {
+    const waterAdded = userAddedRoles.get(lot.id) === kind;
+    if (kind === 'depc' && !isDepcName(name) && !waterAdded) {
       throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Selected vial is not DEPC.', 400);
     }
-    if (kind === 'nfw' && !isNfwName(name)) {
+    if (kind === 'nfw' && !isNfwName(name) && !waterAdded) {
       throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Selected vial is not nuclease-free water.', 400);
     }
     const volume = requirePositiveVolume(input.nfwVolumePerReaction, kind === 'depc' ? 'DEPC volume' : 'NFW volume');
@@ -422,7 +465,7 @@ export async function buildPcrUsageLines(
       }
       const lot = await loadInsideLabLot(supabase, centralQrId, lotId, `Primer ${index + 1}`);
       const name = catalogName(lot);
-      if (!isPrimerName(name)) {
+      if (!isPrimerName(name) && userAddedRoles.get(lot.id) !== 'primer') {
         throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, `Selected vial is not a primer.`, 400);
       }
       const volume = requirePositiveVolume(primer.volumePerReaction, `Primer ${index + 1} volume`);
@@ -471,7 +514,7 @@ export async function buildPcrUsageLines(
     }
     const lot = await loadInsideLabLot(supabase, centralQrId, lotId, 'DNA template');
     const name = catalogName(lot);
-    if (!isDnaTemplateName(name)) {
+    if (!isDnaTemplateName(name) && userAddedRoles.get(lot.id) !== 'dna') {
       throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Selected vial is not a DNA template.', 400);
     }
     lines.push(lineFromLot(lot, name, dnaVolume, dnaUnit, input.quantityMultiplier));

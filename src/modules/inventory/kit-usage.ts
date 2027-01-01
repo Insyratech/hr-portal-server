@@ -4,6 +4,7 @@ import { AppError } from '../../shared/errors/app-error';
 import { displayLabId, displayManufacturerLot } from './lot-identity';
 import { isKitCategory, KIT_REACTION_UNIT } from './lot-receipt';
 import { labIssueFailureMessage } from './lab-usage-stock';
+import { loadUserAddedLotRoles } from './user-added-roles';
 import type { InventoryLabUsageComponentLine, InventoryPublicKit } from './types';
 
 type KitLotRow = {
@@ -125,13 +126,19 @@ export async function listPublicKits(
     throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load Inside lab kits.', 500);
   }
 
-  const kits = ((data ?? []) as KitLotRow[]).filter((row) => {
+  const lotRows = (data ?? []) as KitLotRow[];
+  const userAddedRoles = await loadUserAddedLotRoles(
+    supabase,
+    lotRows.map((row) => row.id),
+  );
+  const kits = lotRows.filter((row) => {
     const category = kitCategoryOf(row);
     const catalogName = one(row.inventory_catalog_items)?.name ?? '';
+    const addedKit = userAddedRoles.get(row.id) === 'kit';
     return (
       isKitCategory(category.code, category.name) &&
       row.unit.trim().toLowerCase() === KIT_REACTION_UNIT &&
-      kitMatchesWorkType(catalogName, activityName, usageMode)
+      (kitMatchesWorkType(catalogName, activityName, usageMode) || addedKit)
     );
   });
   if (kits.length === 0) return [];
@@ -228,7 +235,11 @@ export async function deductKitUsage(
     );
   }
   const catalogForMatch = one(lot.inventory_catalog_items);
-  if (!kitMatchesWorkType(catalogForMatch?.name ?? '', input.activityName, input.usageMode)) {
+  const addedRoles = await loadUserAddedLotRoles(supabase, [lot.id]);
+  if (
+    !kitMatchesWorkType(catalogForMatch?.name ?? '', input.activityName, input.usageMode) &&
+    addedRoles.get(lot.id) !== 'kit'
+  ) {
     throw new AppError(
       API_ERROR_CODES.VALIDATION_ERROR,
       'Selected kit does not match this work type.',

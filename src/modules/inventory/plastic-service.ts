@@ -1054,6 +1054,13 @@ export function createInventoryPlasticService(supabase: HrDataClient) {
             400,
           );
         }
+        if (central.kind === 'distilled_water' || central.kind === 'storage_guide') {
+          throw new AppError(
+            API_ERROR_CODES.VALIDATION_ERROR,
+            'This QR does not take out plastic stock.',
+            400,
+          );
+        }
         centralGateId = central.id;
       } else {
         const { data: stationRow, error: stationError } = await supabase

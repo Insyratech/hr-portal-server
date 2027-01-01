@@ -191,10 +191,10 @@ export function createInventoryCentralQrsService(supabase: HrDataClient) {
       if (central.status !== 'active') {
         throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'That usage area is inactive.', 400);
       }
-      if (central.kind === 'storage_guide') {
+      if (central.kind === 'storage_guide' || central.kind === 'distilled_water') {
         throw new AppError(
           API_ERROR_CODES.VALIDATION_ERROR,
-          '“Where to store” is a lookup QR only — choose Stock room, Stationery, or Inside lab for receive.',
+          'Choose Stock room, Stationery, or Inside lab for receive.',
           400,
         );
       }
@@ -393,6 +393,14 @@ export function createInventoryCentralQrsService(supabase: HrDataClient) {
         };
       }
 
+      if (central.kind === 'distilled_water') {
+        return null;
+      }
+
+      if (central.kind !== 'stock_room' && central.kind !== 'stationery') {
+        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'This usage area cannot be opened here.', 400);
+      }
+
       const employees = await loadActiveEmployees(supabase);
       const lots: InventoryPublicCentralLotItem[] = [];
       const plasticItems: InventoryPublicStationItem[] = [];
@@ -491,7 +499,7 @@ export function createInventoryCentralQrsService(supabase: HrDataClient) {
 
       return {
         kind: 'central',
-        centralKind: central.kind,
+        centralKind: central.kind === 'stationery' ? 'stationery' : 'stock_room',
         name: central.name,
         lots,
         plasticItems,

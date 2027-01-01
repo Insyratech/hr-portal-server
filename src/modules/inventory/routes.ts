@@ -20,6 +20,11 @@ import { createInventoryReportsService } from './reports-service';
 import { createInventoryService } from './service';
 import { createInventoryStorageService } from './storage-service';
 import { createInventorySopsService } from './sops-service';
+import { createInventoryUserAddedService } from './user-added-service';
+import {
+  createInventoryDistilledWaterService,
+  getDistilledWaterPublicCard,
+} from './distilled-water-service';
 
 function metaOf(request: { ip: string; headers: { 'user-agent'?: string } }) {
   return { ipAddress: request.ip, userAgent: request.headers['user-agent'] ?? null };
@@ -273,6 +278,8 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
   const lab = () => createInventoryLabRecipesService(app.db!);
   const storage = () => createInventoryStorageService(app.db!);
   const sops = () => createInventorySopsService(app.db!);
+  const userAdded = () => createInventoryUserAddedService(app.db!);
+  const distilledWater = () => createInventoryDistilledWaterService(app.db!);
   const alerts = () => createInventoryAlertsService(app.db!);
   const reports = () => createInventoryReportsService(app.db!);
   const logs = () => createInventoryLogsService(app.db!);
@@ -588,6 +595,24 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
     async (request) => {
       requireDb(app, request);
       return ok(await preLots().listPreLots(request.user!));
+    },
+  );
+
+  app.get(
+    '/api/v1/inventory/user-added',
+    { preHandler: [requirePermission(PERMISSIONS.INVENTORY_LOTS_MANAGE)] },
+    async (request) => {
+      requireDb(app, request);
+      return ok(await userAdded().list(request.user!));
+    },
+  );
+
+  app.get(
+    '/api/v1/inventory/distilled-water',
+    { preHandler: [requirePermission(PERMISSIONS.INVENTORY_LOTS_MANAGE)] },
+    async (request) => {
+      requireDb(app, request);
+      return ok(await distilledWater().list(request.user!));
     },
   );
 
@@ -1701,6 +1726,10 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
   app.get('/api/v1/inventory/public/scan/:token', async (request) => {
     requireDbOnly(app);
     const { token } = request.params as { token: string };
+    const central = await centralQrs().getByToken(token);
+    if (central?.kind === 'distilled_water') {
+      return ok(await getDistilledWaterPublicCard(app.db!, token));
+    }
     const centralCard = await centralQrs().getPublicCard(token);
     if (centralCard) {
       return ok(centralCard);
@@ -1769,6 +1798,103 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
     const { token } = request.params as { token: string };
     return ok(await lab().listPublicLabCatalog(token));
   });
+
+  app.get('/api/v1/inventory/public/scan/:token/add-item/options', async (request) => {
+    requireDbOnly(app);
+    const { token } = request.params as { token: string };
+    return ok(await userAdded().listOptions(token));
+  });
+
+  app.get('/api/v1/inventory/public/scan/:token/add-item/lookup', async (request) => {
+    requireDbOnly(app);
+    const { token } = request.params as { token: string };
+    const query = request.query as { catalogNumber?: string };
+    return ok(await userAdded().lookup(token, query.catalogNumber ?? ''));
+  });
+
+  app.post(
+    '/api/v1/inventory/public/scan/:token/add-item',
+    {
+      schema: {
+        body: Type.Object({
+          employeeId: Type.String({ minLength: 1 }),
+          role: Type.String({ minLength: 1 }),
+          catalogNumber: Type.String({ minLength: 1 }),
+          name: Type.Optional(Type.String()),
+          casNumber: Type.Optional(Type.String()),
+          categoryId: Type.Optional(Type.String()),
+          lotNumber: Type.Optional(Type.String()),
+          remainingQty: Type.Number(),
+          unit: Type.Optional(Type.String()),
+          locationId: Type.String({ minLength: 1 }),
+          sizeLabel: Type.Optional(Type.String()),
+          activityName: Type.Optional(Type.String()),
+          usageMode: Type.Optional(Type.String()),
+        }),
+      },
+    },
+    async (request) => {
+      requireDbOnly(app);
+      const { token } = request.params as { token: string };
+      return ok(
+        await userAdded().create(
+          token,
+          request.body as {
+            employeeId: string;
+            role: string;
+            catalogNumber: string;
+            name?: string;
+            casNumber?: string;
+            categoryId?: string;
+            lotNumber?: string;
+            remainingQty: number;
+            unit?: string;
+            locationId: string;
+            sizeLabel?: string;
+            activityName?: string;
+            usageMode?: string;
+          },
+          metaOf(request),
+        ),
+      );
+    },
+  );
+
+  app.post(
+    '/api/v1/inventory/public/scan/:token/distilled-water',
+    {
+      schema: {
+        body: Type.Object({
+          employeeId: Type.String({ minLength: 1 }),
+          labCode: Type.String({ minLength: 1, maxLength: 64 }),
+          amount: Type.Number({ exclusiveMinimum: 0 }),
+          unit: Type.String({ minLength: 1 }),
+          ph: Type.Number(),
+          tds: Type.Number(),
+          preparedAt: Type.String({ minLength: 1 }),
+        }),
+      },
+    },
+    async (request) => {
+      requireDbOnly(app);
+      const { token } = request.params as { token: string };
+      return ok(
+        await distilledWater().submit(
+          token,
+          request.body as {
+            employeeId: string;
+            labCode: string;
+            amount: number;
+            unit: string;
+            ph: number;
+            tds: number;
+            preparedAt: string;
+          },
+          metaOf(request),
+        ),
+      );
+    },
+  );
 
   app.get('/api/v1/inventory/public/scan/:token/storage-guide/catalog', async (request) => {
     requireDbOnly(app);
