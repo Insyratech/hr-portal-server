@@ -4,6 +4,7 @@ import { istCalendar } from '../../shared/ist-format';
 import { ASSAY_QC_CODE } from './assay-qc';
 import { BMR_CODE } from './bmr';
 import { EXPERIMENT_PLANNING_CODE } from './experiment-planning';
+import { BATCH_COVER_LETTER_CODE } from './batch-cover-letter';
 import {
   isMemorandum,
   MEMORANDUM_30M_CODE,
@@ -229,6 +230,22 @@ export const QMS_FORM_TEMPLATES: readonly QmsFormTemplate[] = [
     documentType: 'FORM',
     version: '01',
     idSegment: 'EPS',
+    formReference: null,
+    isoStandard: 'ISO 15189:2022',
+    requiresReferenceDocument: false,
+    approvedBy: '',
+    verifiedBy: null,
+    sequenceStartByYear: {},
+    fields: [],
+  },
+  {
+    code: BATCH_COVER_LETTER_CODE,
+    departmentCode: 'TESTING',
+    departmentLabel: 'Testing and Reporting',
+    name: 'Cover Letter for Batch Processed',
+    documentType: 'FORM',
+    version: '01',
+    idSegment: 'CL',
     formReference: null,
     isoStandard: 'ISO 15189:2022',
     requiresReferenceDocument: false,

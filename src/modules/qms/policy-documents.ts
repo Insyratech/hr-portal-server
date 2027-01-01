@@ -12,6 +12,7 @@ export const FORM_FILE_KEYS = [
   'NAME:reagent preparation sheet',
   'NAME:assay specific qc worksheet',
   'NAME:experiment planning sheet',
+  'NAME:cover letter for batch processed',
   'NAME:employee memorandum',
   'NAME:employee memorandum insyra',
 ] as const;

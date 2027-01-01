@@ -10,6 +10,7 @@ import { assertCanAccessQmsDepartment, assertHasQmsPortalAccess, type RequestMet
 import { ASSAY_QC_CODE } from './assay-qc';
 import { BMR_CODE } from './bmr';
 import { EXPERIMENT_PLANNING_CODE } from './experiment-planning';
+import { BATCH_COVER_LETTER_CODE } from './batch-cover-letter';
 import { isFacilityRoster, rosterColumnsFor } from './facility-rosters';
 import { renderFormPdf } from './form-pdf';
 import { previewFileName, renderFormTemplatePreview, type PreviewPdf } from './form-preview';
@@ -213,7 +214,8 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
           if (
             (template.code === BMR_CODE ||
               template.code === ASSAY_QC_CODE ||
-              template.code === EXPERIMENT_PLANNING_CODE) &&
+              template.code === EXPERIMENT_PLANNING_CODE ||
+              template.code === BATCH_COVER_LETTER_CODE) &&
             error instanceof AppError &&
             error.statusCode === 503
           ) {
@@ -394,6 +396,13 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
         throw new AppError(
           API_ERROR_CODES.VALIDATION_ERROR,
           'Complete the Experiment Planning Sheet before downloading the report.',
+          400,
+        );
+      }
+      if (template.code === BATCH_COVER_LETTER_CODE) {
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'Complete the cover letter before downloading the report.',
           400,
         );
       }

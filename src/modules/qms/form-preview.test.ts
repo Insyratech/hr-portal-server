@@ -10,7 +10,8 @@ describe('QMS template preview', () => {
       if (
         template.code === 'REAGENT_BMR' ||
         template.code === 'ASSAY_SPECIFIC_QC' ||
-        template.code === 'EXPERIMENT_PLANNING_SHEET'
+        template.code === 'EXPERIMENT_PLANNING_SHEET' ||
+        template.code === 'BATCH_COVER_LETTER'
       ) {
         expect(blankFormPayload(template)).toBeNull();
         continue;

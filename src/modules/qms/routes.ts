@@ -29,6 +29,7 @@ import { createQmsViewService } from './view-service';
 import { createQmsAssayQcService } from './assay-qc-service';
 import { createQmsBmrService } from './bmr-service';
 import { createQmsExperimentPlanningService } from './experiment-planning-service';
+import { createQmsBatchCoverLetterService } from './batch-cover-letter-service';
 import { createQmsWorkflowService } from './workflow-service';
 
 function metaOf(request: { ip: string; headers: { 'user-agent'?: string } }) {
@@ -931,6 +932,81 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
       requireDb(app, request);
       const { id } = request.params as { id: string };
       const result = await experimentPlanningSvc().download(request.user!, id);
+      return reply
+        .header('Content-Type', 'application/pdf')
+        .header('Content-Disposition', `attachment; filename="${result.documentId.replaceAll('/', '-')}.pdf"`)
+        .send(result.pdf);
+    },
+  );
+
+  const batchCoverLetterSvc = () => createQmsBatchCoverLetterService(app.db!, env);
+  const batchCoverLetterParams = Type.Object({ id: Type.String({ format: 'uuid' }) });
+  const batchCoverLetterBody = Type.Record(Type.String(), Type.Unknown());
+
+  app.get('/api/v1/qms/batch-cover-letter', { preHandler: [requireAuth()] }, async (request) => {
+    requireDb(app, request);
+    return ok(await batchCoverLetterSvc().list(request.user!));
+  });
+
+  app.get(
+    '/api/v1/qms/batch-cover-letter/lookups',
+    { preHandler: [requireAuth()] },
+    async (request) => {
+      requireDb(app, request);
+      return ok(await batchCoverLetterSvc().lookups(request.user!));
+    },
+  );
+
+  app.post('/api/v1/qms/batch-cover-letter', { preHandler: [requireAuth()] }, async (request) => {
+    requireDb(app, request);
+    return ok(await batchCoverLetterSvc().start(request.user!, metaOf(request)));
+  });
+
+  app.get(
+    '/api/v1/qms/batch-cover-letter/:id',
+    { preHandler: [requireAuth()], schema: { params: batchCoverLetterParams } },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await batchCoverLetterSvc().get(request.user!, id));
+    },
+  );
+
+  app.put(
+    '/api/v1/qms/batch-cover-letter/:id',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: batchCoverLetterParams, body: batchCoverLetterBody },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await batchCoverLetterSvc().save(request.user!, id, request.body, metaOf(request)));
+    },
+  );
+
+  app.post(
+    '/api/v1/qms/batch-cover-letter/:id/complete',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: batchCoverLetterParams, body: batchCoverLetterBody },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(
+        await batchCoverLetterSvc().complete(request.user!, id, request.body, metaOf(request)),
+      );
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/batch-cover-letter/:id/pdf',
+    { preHandler: [requireAuth()], schema: { params: batchCoverLetterParams } },
+    async (request, reply) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      const result = await batchCoverLetterSvc().download(request.user!, id);
       return reply
         .header('Content-Type', 'application/pdf')
         .header('Content-Disposition', `attachment; filename="${result.documentId.replaceAll('/', '-')}.pdf"`)

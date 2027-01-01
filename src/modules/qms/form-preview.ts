@@ -9,6 +9,11 @@ import {
   emptyExperimentPlanningPdfData,
   renderExperimentPlanningPdf,
 } from './experiment-planning-pdf';
+import { BATCH_COVER_LETTER_CODE } from './batch-cover-letter';
+import {
+  emptyBatchCoverLetterPdfData,
+  renderBatchCoverLetterPdf,
+} from './batch-cover-letter-pdf';
 import { renderBmrPdf } from './bmr-pdf';
 import {
   FACILITY_DAILY_CODE,
@@ -182,6 +187,12 @@ export async function renderFormTemplatePreview(
     return renderExperimentPlanningPdf(
       template,
       emptyExperimentPlanningPdfData(identity, template.version),
+    );
+  }
+  if (template.code === BATCH_COVER_LETTER_CODE) {
+    return renderBatchCoverLetterPdf(
+      template,
+      emptyBatchCoverLetterPdfData(identity, template.version),
     );
   }
 
@@ -383,6 +394,13 @@ export async function renderIssuedFormPdf(
     throw new AppError(
       API_ERROR_CODES.CONFLICT,
       'Open the issued Experiment Planning Sheet to preview the completed copy.',
+      409,
+    );
+  }
+  if (template.code === BATCH_COVER_LETTER_CODE) {
+    throw new AppError(
+      API_ERROR_CODES.CONFLICT,
+      'Open the issued cover letter to preview the completed copy.',
       409,
     );
   }
