@@ -4,6 +4,11 @@ import { AppError } from '../../shared/errors/app-error';
 import { ASSAY_QC_CODE } from './assay-qc';
 import { emptyAssayQcPdfData, renderAssayQcPdf } from './assay-qc-pdf';
 import { BMR_CODE, type BmrInitialData, type BmrQcData } from './bmr';
+import { EXPERIMENT_PLANNING_CODE } from './experiment-planning';
+import {
+  emptyExperimentPlanningPdfData,
+  renderExperimentPlanningPdf,
+} from './experiment-planning-pdf';
 import { renderBmrPdf } from './bmr-pdf';
 import {
   FACILITY_DAILY_CODE,
@@ -172,6 +177,12 @@ export async function renderFormTemplatePreview(
   }
   if (template.code === ASSAY_QC_CODE) {
     return renderAssayQcPdf(template, emptyAssayQcPdfData(identity, template.version));
+  }
+  if (template.code === EXPERIMENT_PLANNING_CODE) {
+    return renderExperimentPlanningPdf(
+      template,
+      emptyExperimentPlanningPdfData(identity, template.version),
+    );
   }
 
   const payload = blankFormPayload(template);
@@ -365,6 +376,13 @@ export async function renderIssuedFormPdf(
     throw new AppError(
       API_ERROR_CODES.CONFLICT,
       'Open the issued Assay Specific QC record to preview the completed copy.',
+      409,
+    );
+  }
+  if (template.code === EXPERIMENT_PLANNING_CODE) {
+    throw new AppError(
+      API_ERROR_CODES.CONFLICT,
+      'Open the issued Experiment Planning Sheet to preview the completed copy.',
       409,
     );
   }

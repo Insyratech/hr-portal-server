@@ -8,6 +8,8 @@ import { assertCanAccessQmsDepartment } from './access';
 import { ASSAY_QC_CODE } from './assay-qc';
 import { createQmsAssayQcService } from './assay-qc-service';
 import { BMR_CODE } from './bmr';
+import { EXPERIMENT_PLANNING_CODE } from './experiment-planning';
+import { createQmsExperimentPlanningService } from './experiment-planning-service';
 import {
   previewFileName,
   renderIssuedFormPdf,
@@ -32,6 +34,7 @@ const FILE_KEY_TEMPLATES: Record<string, { kind: 'form' | 'policy'; code: string
   'NAME:qa qc weekly audit roster': [{ kind: 'form', code: 'QA_QC_WEEKLY_AUDIT_ROSTER' }],
   'NAME:reagent preparation sheet': [{ kind: 'form', code: BMR_CODE }],
   'NAME:assay specific qc worksheet': [{ kind: 'form', code: ASSAY_QC_CODE }],
+  'NAME:experiment planning sheet': [{ kind: 'form', code: EXPERIMENT_PLANNING_CODE }],
   'NAME:employee memorandum': [{ kind: 'form', code: 'HR_MEMORANDUM_30M' }],
   'NAME:employee memorandum insyra': [{ kind: 'form', code: 'HR_MEMORANDUM_INSYRA' }],
   'NAME:employee leave policy': [{ kind: 'policy', code: 'EMPLOYEE_LEAVE_POLICY' }],
@@ -143,6 +146,25 @@ export function createQmsViewService(supabase: HrDataClient, env: Env) {
       let preparedByName = issue.downloaded_by_name;
       let preparedByDesignation = '';
       let completedAt = issue.downloaded_at;
+      if (template.code === EXPERIMENT_PLANNING_CODE) {
+        const planning = await pool.query<{
+          created_by_name: string;
+          completed_at: string | Date | null;
+        }>(
+          `select created_by_name, completed_at
+             from public.qms_experiment_planning_records
+            where form_issue_id = $1::uuid`,
+          [issue.id],
+        );
+        const record = planning.rows[0];
+        if (record) {
+          preparedByName = record.created_by_name;
+          completedAt = record.completed_at
+            ? new Date(record.completed_at).toISOString()
+            : issue.downloaded_at;
+        }
+      }
+
       if (template.code === ASSAY_QC_CODE) {
         const assayQc = await pool.query<{
           created_by_name: string;
@@ -198,7 +220,13 @@ export function createQmsViewService(supabase: HrDataClient, env: Env) {
                 preparedByName,
               },
             )
-          : await renderIssuedFormPdf(
+          : template.code === EXPERIMENT_PLANNING_CODE
+            ? createQmsExperimentPlanningService(supabase, env).renderIssued(
+                issue.form_payload,
+                { fileNumber: issue.file_number, documentId: issue.document_id },
+                issue.version,
+              )
+            : await renderIssuedFormPdf(
               supabase,
               template,
               { fileNumber: issue.file_number, documentId: issue.document_id },

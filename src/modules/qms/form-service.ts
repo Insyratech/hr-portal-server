@@ -9,6 +9,7 @@ import { writeAuditLog } from '../audit/write-audit-log';
 import { assertCanAccessQmsDepartment, assertHasQmsPortalAccess, type RequestMeta } from './access';
 import { ASSAY_QC_CODE } from './assay-qc';
 import { BMR_CODE } from './bmr';
+import { EXPERIMENT_PLANNING_CODE } from './experiment-planning';
 import { isFacilityRoster, rosterColumnsFor } from './facility-rosters';
 import { renderFormPdf } from './form-pdf';
 import { previewFileName, renderFormTemplatePreview, type PreviewPdf } from './form-preview';
@@ -210,7 +211,9 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
         } catch (error) {
           // Keep existing forms available until the BMR migration is applied.
           if (
-            (template.code === BMR_CODE || template.code === ASSAY_QC_CODE) &&
+            (template.code === BMR_CODE ||
+              template.code === ASSAY_QC_CODE ||
+              template.code === EXPERIMENT_PLANNING_CODE) &&
             error instanceof AppError &&
             error.statusCode === 503
           ) {
@@ -384,6 +387,13 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
         throw new AppError(
           API_ERROR_CODES.VALIDATION_ERROR,
           'Complete all four phases of the Assay Specific QC form before downloading the report.',
+          400,
+        );
+      }
+      if (template.code === EXPERIMENT_PLANNING_CODE) {
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'Complete the Experiment Planning Sheet before downloading the report.',
           400,
         );
       }
