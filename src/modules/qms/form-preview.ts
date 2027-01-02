@@ -45,8 +45,11 @@ import {
 } from './facility-rosters';
 import { renderFormPdf, type IssuedFormIdentity } from './form-pdf';
 import {
+  IT_MONTHLY_AUDIT_AREAS,
+  IT_MONTHLY_AUDIT_CODE,
   IT_WEEKLY_AUDIT_AREAS,
   type DailyAuditPayload,
+  type MonthlyAuditPayload,
   type QmsFormPayload,
   type QmsFormTemplate,
   type WeeklyAuditPayload,
@@ -96,6 +99,22 @@ function emptyWeeklyPayload(): WeeklyAuditPayload {
     checkpoints: IT_WEEKLY_AUDIT_AREAS.map((area) => ({
       area,
       status: '' as WeeklyAuditPayload['checkpoints'][number]['status'],
+      actionTaken: '',
+    })),
+  };
+}
+
+function emptyMonthlyPayload(): MonthlyAuditPayload {
+  return {
+    kind: 'monthly',
+    auditDate: '',
+    monthLabel: '',
+    refId: '',
+    preparedByName: '',
+    preparedByDesignation: '',
+    checkpoints: IT_MONTHLY_AUDIT_AREAS.map((area) => ({
+      area,
+      status: '' as MonthlyAuditPayload['checkpoints'][number]['status'],
       actionTaken: '',
     })),
   };
@@ -180,6 +199,7 @@ function emptyBmrQc(): BmrQcData {
 export function blankFormPayload(template: QmsFormTemplate): QmsFormPayload | null {
   if (template.code === 'IT_DAILY_AUDIT_ROSTER') return emptyDailyPayload();
   if (template.code === 'IT_WEEKLY_AUDIT_REPORT') return emptyWeeklyPayload();
+  if (template.code === IT_MONTHLY_AUDIT_CODE) return emptyMonthlyPayload();
   if (isFacilityRoster(template.code)) return emptyFacilityPayload(template.code);
   if (isMemorandum(template.code)) return emptyMemorandumPayload(template.code);
   return null;
@@ -334,6 +354,28 @@ export function restoreIssuedFormPayload(
         kind: 'weekly',
         auditDate: asString(raw.auditDate),
         weekLabel: asString(raw.weekLabel),
+        preparedByName: asString(raw.preparedByName),
+        preparedByDesignation: asString(raw.preparedByDesignation),
+        checkpoints,
+      },
+      ...extras,
+    };
+  }
+
+  if (raw.kind === 'monthly' && template.code === IT_MONTHLY_AUDIT_CODE) {
+    const checkpoints = Array.isArray(raw.checkpoints)
+      ? raw.checkpoints.filter(isRecord).map((checkpoint, index) => ({
+          area: asString(checkpoint.area) || IT_MONTHLY_AUDIT_AREAS[index] || '',
+          status: (asString(checkpoint.status) || '') as MonthlyAuditPayload['checkpoints'][number]['status'],
+          actionTaken: asString(checkpoint.actionTaken),
+        }))
+      : emptyMonthlyPayload().checkpoints;
+    return {
+      payload: {
+        kind: 'monthly',
+        auditDate: asString(raw.auditDate),
+        monthLabel: asString(raw.monthLabel),
+        refId: asString(raw.refId),
         preparedByName: asString(raw.preparedByName),
         preparedByDesignation: asString(raw.preparedByDesignation),
         checkpoints,

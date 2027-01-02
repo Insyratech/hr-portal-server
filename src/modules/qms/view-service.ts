@@ -39,6 +39,7 @@ const FILE_KEY_TEMPLATES: Record<string, { kind: 'form' | 'policy'; code: string
   'TYPE:REPORT': [
     { kind: 'form', code: 'IT_DAILY_AUDIT_ROSTER' },
     { kind: 'form', code: 'IT_WEEKLY_AUDIT_REPORT' },
+    { kind: 'form', code: 'IT_MONTHLY_AUDIT_REPORT' },
   ],
   'TYPE:PLAN': [],
   'NAME:lab daily audit roster': [{ kind: 'form', code: 'FACILITY_DAILY_AUDIT_ROSTER' }],

@@ -13,9 +13,11 @@ import {
   formatDisplayDate,
   formatDisplayMonth,
   type DailyAuditPayload,
+  type MonthlyAuditPayload,
   type QmsFormPayload,
   type QmsFormTemplate,
   type WeeklyAuditPayload,
+  type WeeklyCheckpoint,
   weeklyAuditSummary,
 } from './form-templates';
 
@@ -148,6 +150,9 @@ export function renderFormPdf(
   }
   if (payload.kind === 'weekly') {
     return renderWeeklyReport(template, identity, payload);
+  }
+  if (payload.kind === 'monthly') {
+    return renderMonthlyReport(template, identity, payload);
   }
   throw new AppError(
     API_ERROR_CODES.INTERNAL_ERROR,
@@ -509,40 +514,89 @@ type WeeklyPagePlan = {
   signatures: boolean;
 };
 
+type PeriodAuditReport = {
+  reportTitle: string;
+  headerTitle: string;
+  documentType: string;
+  auditType: string;
+  objective: string;
+  auditDate: string;
+  preparedByName: string;
+  preparedByDesignation: string;
+  checkpoints: WeeklyCheckpoint[];
+  refId?: string;
+};
+
 function renderWeeklyReport(
   template: QmsFormTemplate,
   identity: IssuedFormIdentity,
   payload: WeeklyAuditPayload,
 ): Buffer {
+  return renderPeriodAuditReport(template, identity, {
+    reportTitle: 'WEEKLY IT & AUTOMATION AUDIT REPORT',
+    headerTitle: 'Title: Weekly IT & Automation Audit Report',
+    documentType: 'Weekly audit report',
+    auditType: 'Weekly audit/Consolidated review',
+    objective:
+      'To record the weekly review of IT systems and supporting services across projects managed by the IT Department, note any issues found, and track corrective action and verification.',
+    auditDate: payload.auditDate,
+    preparedByName: payload.preparedByName,
+    preparedByDesignation: payload.preparedByDesignation,
+    checkpoints: payload.checkpoints,
+  });
+}
+
+function renderMonthlyReport(
+  template: QmsFormTemplate,
+  identity: IssuedFormIdentity,
+  payload: MonthlyAuditPayload,
+): Buffer {
+  return renderPeriodAuditReport(template, identity, {
+    reportTitle: 'MONTHLY IT & AUTOMATION AUDIT REPORT',
+    headerTitle: 'Title: Monthly IT & Automation Audit Report',
+    documentType: 'Monthly audit report',
+    auditType: 'Monthly audit/Consolidated review',
+    objective:
+      'To record the monthly review of IT systems and supporting services across projects managed by the IT Department, note any issues found, and track corrective action and verification.',
+    auditDate: payload.auditDate,
+    preparedByName: payload.preparedByName,
+    preparedByDesignation: payload.preparedByDesignation,
+    checkpoints: payload.checkpoints,
+    refId: payload.refId,
+  });
+}
+
+function renderPeriodAuditReport(
+  template: QmsFormTemplate,
+  identity: IssuedFormIdentity,
+  report: PeriodAuditReport,
+): Buffer {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
   applyTimesFont(doc);
-  const layout = weeklyLayout(doc);
+  const layout = weeklyLayout(doc, periodHeaderHeight(report));
   const widths = weeklyCheckpointWidths(layout);
-  const checkpointRows = payload.checkpoints.map((checkpoint, index) => {
+  const checkpointRows = report.checkpoints.map((checkpoint, index) => {
     const values = [String(index + 1), checkpoint.area, checkpoint.status, checkpoint.actionTaken];
     return { values, height: weeklyCheckpointRowHeight(doc, widths, values) };
   });
-  const pages = planWeeklyPages(doc, layout, template, payload, checkpointRows);
+  const pages = planWeeklyPages(doc, layout, template, report, checkpointRows);
   const totalPages = pages.length;
 
   pages.forEach((page, pageIndex) => {
     if (pageIndex > 0) doc.addPage();
     drawWeeklyPageFrame(doc, layout);
-    const headerBottom = drawWeeklyHeader(doc, template, identity, payload, layout);
+    const headerBottom = drawWeeklyHeader(doc, template, identity, report, layout);
     let cursor = headerBottom + 18;
 
     if (!page.continuation && pageIndex === 0) {
       useFont(doc, 'bold', TITLE_SIZE);
-      doc.text('WEEKLY IT & AUTOMATION AUDIT REPORT', layout.pageWidth / 2, headerBottom + 24, {
+      doc.text(report.reportTitle, layout.pageWidth / 2, headerBottom + 24, {
         align: 'center',
       });
       useFont(doc, 'bold', HEADING_SIZE);
       doc.text('1. Objective and scope:', layout.left, headerBottom + 46);
       useFont(doc, 'normal', BODY_SIZE);
-      const objective = doc.splitTextToSize(
-        'To record the weekly review of IT systems and supporting services across projects managed by the IT Department, note any issues found, and track corrective action and verification.',
-        layout.contentWidth,
-      );
+      const objective = doc.splitTextToSize(report.objective, layout.contentWidth);
       doc.text(objective, layout.left, headerBottom + 62);
       cursor = headerBottom + 62 + objective.length * BODY_LINE + 8;
     }
@@ -575,15 +629,19 @@ function renderWeeklyReport(
     }
 
     if (page.summary) {
-      cursor = drawWeeklySummary(doc, layout, payload, cursor);
+      cursor = drawWeeklySummary(doc, layout, report, cursor);
     }
     if (page.signatures) {
-      drawWeeklySignatures(doc, layout, template, payload, cursor + 12);
+      drawWeeklySignatures(doc, layout, template, report, cursor + 12);
     }
     drawWeeklyFooter(doc, identity, layout, pageIndex + 1, totalPages);
   });
 
   return Buffer.from(doc.output('arraybuffer'));
+}
+
+function periodHeaderHeight(report: PeriodAuditReport): number {
+  return report.refId === undefined ? WEEKLY_HEADER_HEIGHT : WEEKLY_HEADER_HEIGHT + 24;
 }
 
 type WeeklyLayout = {
@@ -594,9 +652,10 @@ type WeeklyLayout = {
   contentWidth: number;
   margin: number;
   footerY: number;
+  headerHeight: number;
 };
 
-function weeklyLayout(doc: jsPDF): WeeklyLayout {
+function weeklyLayout(doc: jsPDF, headerHeight = WEEKLY_HEADER_HEIGHT): WeeklyLayout {
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
   const margin = 18;
@@ -610,6 +669,7 @@ function weeklyLayout(doc: jsPDF): WeeklyLayout {
     contentWidth: right - left,
     margin,
     footerY: pageHeight - margin - 18,
+    headerHeight,
   };
 }
 
@@ -632,20 +692,17 @@ function planWeeklyPages(
   doc: jsPDF,
   layout: WeeklyLayout,
   template: QmsFormTemplate,
-  payload: WeeklyAuditPayload,
+  report: PeriodAuditReport,
   rows: WeeklyCheckpointRow[],
 ): WeeklyPagePlan[] {
   const contentBottom = weeklyContentBottom(layout);
-  const headerBottom = layout.margin + 10 + WEEKLY_HEADER_HEIGHT;
+  const headerBottom = layout.margin + 10 + layout.headerHeight;
   useFont(doc, 'normal', BODY_SIZE);
-  const objectiveLines = doc.splitTextToSize(
-    'To record the weekly review of IT systems and supporting services across projects managed by the IT Department, note any issues found, and track corrective action and verification.',
-    layout.contentWidth,
-  ).length;
+  const objectiveLines = doc.splitTextToSize(report.objective, layout.contentWidth).length;
   const firstTableTop = headerBottom + 62 + objectiveLines * BODY_LINE + 8;
   const continuationTableTop = headerBottom + 18;
   const summaryHeight = weeklySummaryHeight();
-  const signatureHeight = weeklySignatureHeight(doc, layout, template, payload);
+  const signatureHeight = weeklySignatureHeight(doc, layout, template, report);
   const pages: WeeklyPagePlan[] = [];
   let rowIndex = 0;
 
@@ -712,10 +769,10 @@ function weeklySummaryHeight(): number {
 function drawWeeklySummary(
   doc: jsPDF,
   layout: WeeklyLayout,
-  payload: WeeklyAuditPayload,
+  report: PeriodAuditReport,
   cursor: number,
 ): number {
-  const summary = weeklyAuditSummary(payload.checkpoints);
+  const summary = weeklyAuditSummary(report.checkpoints);
   const summaryWidths = [
     layout.contentWidth * 0.25,
     layout.contentWidth * 0.25,
@@ -761,9 +818,9 @@ function weeklySignatureWidths(layout: WeeklyLayout): number[] {
   return widths;
 }
 
-function weeklySignatureRows(template: QmsFormTemplate, payload: WeeklyAuditPayload): string[][] {
+function weeklySignatureRows(template: QmsFormTemplate, report: PeriodAuditReport): string[][] {
   return [
-    ['Prepared by', payload.preparedByName, '', ''],
+    ['Prepared by', report.preparedByName, '', ''],
     ['Verified by', template.verifiedBy ?? '', '', ''],
     ['Approved by', template.approvedBy, '', ''],
   ];
@@ -773,12 +830,12 @@ function weeklySignatureHeight(
   doc: jsPDF,
   layout: WeeklyLayout,
   template: QmsFormTemplate,
-  payload: WeeklyAuditPayload,
+  report: PeriodAuditReport,
 ): number {
   const widths = weeklySignatureWidths(layout);
   return (
     24 +
-    weeklySignatureRows(template, payload).reduce(
+    weeklySignatureRows(template, report).reduce(
       (sum, row) => sum + weeklySignatureRowHeight(doc, widths, row),
       0,
     )
@@ -799,7 +856,7 @@ function drawWeeklySignatures(
   doc: jsPDF,
   layout: WeeklyLayout,
   template: QmsFormTemplate,
-  payload: WeeklyAuditPayload,
+  report: PeriodAuditReport,
   top: number,
 ): void {
   const widths = weeklySignatureWidths(layout);
@@ -813,7 +870,7 @@ function drawWeeklySignatures(
     headerHeight,
   );
   let rowY = top + headerHeight;
-  weeklySignatureRows(template, payload).forEach((row) => {
+  weeklySignatureRows(template, report).forEach((row) => {
     const height = weeklySignatureRowHeight(doc, widths, row);
     drawWrappedRow(doc, layout.left, rowY, widths, row, height);
     rowY += height;
@@ -835,7 +892,7 @@ function drawWeeklyHeader(
   doc: jsPDF,
   template: QmsFormTemplate,
   identity: IssuedFormIdentity,
-  payload: WeeklyAuditPayload,
+  report: PeriodAuditReport,
   layout: WeeklyLayout,
 ): number {
   const top = layout.margin + 10;
@@ -844,7 +901,7 @@ function drawWeeklyHeader(
   const split = layout.left + layout.contentWidth / 2;
   doc.setDrawColor(40);
   doc.setLineWidth(0.6);
-  doc.rect(layout.left, top, layout.contentWidth, WEEKLY_HEADER_HEIGHT);
+  doc.rect(layout.left, top, layout.contentWidth, layout.headerHeight);
   doc.line(layout.left + WEEKLY_LOGO_WIDTH, top, layout.left + WEEKLY_LOGO_WIDTH, top + bandHeight);
   doc.line(layout.left, top + bandHeight, layout.right, top + bandHeight);
   doc.line(layout.left, top + bandHeight + metaHeight, layout.right, top + bandHeight + metaHeight);
@@ -854,15 +911,19 @@ function drawWeeklyHeader(
     layout.right,
     top + bandHeight + metaHeight * 2,
   );
-  doc.line(split, top + bandHeight, split, top + WEEKLY_HEADER_HEIGHT);
+  if (report.refId !== undefined) {
+    doc.line(
+      layout.left,
+      top + bandHeight + metaHeight * 3,
+      layout.right,
+      top + bandHeight + metaHeight * 3,
+    );
+  }
+  doc.line(split, top + bandHeight, split, top + layout.headerHeight);
   doc.addImage(logo(), 'PNG', layout.left + 8, top + 18, 102, 28);
 
   useFont(doc, 'bold', BODY_SIZE);
-  doc.text(
-    'Title: Weekly IT & Automation Audit Report',
-    layout.left + WEEKLY_LOGO_WIDTH + 8,
-    top + 22,
-  );
+  doc.text(report.headerTitle, layout.left + WEEKLY_LOGO_WIDTH + 8, top + 22);
   useFont(doc, 'normal', BODY_SIZE);
   const confidential = doc.splitTextToSize(
     'This document contains confidential information and must not be copied or reproduced without prior consent.',
@@ -872,16 +933,19 @@ function drawWeeklyHeader(
 
   const meta = [
     [`Document No.: ${identity.documentId}`, `Version No.: ${template.version}`],
-    [`Audit Date: ${formatDisplayDate(payload.auditDate)}`, 'Document Type: Weekly audit report'],
-    [`Prepared by: ${payload.preparedByName}`, 'Audit type: Weekly audit/Consolidated review'],
+    [`Audit Date: ${formatDisplayDate(report.auditDate)}`, `Document Type: ${report.documentType}`],
+    [`Prepared by: ${report.preparedByName}`, `Audit type: ${report.auditType}`],
   ];
+  if (report.refId !== undefined) {
+    meta.push([`Ref ID: ${report.refId}`, '']);
+  }
   meta.forEach((pair, index) => {
     const y = top + bandHeight + metaHeight * index + 16;
     useFont(doc, 'normal', BODY_SIZE);
     doc.text(pair[0]!, layout.left + 6, y);
-    doc.text(pair[1]!, split + 6, y);
+    if (pair[1]) doc.text(pair[1], split + 6, y);
   });
-  return top + WEEKLY_HEADER_HEIGHT;
+  return top + layout.headerHeight;
 }
 
 function drawWeeklyFooter(

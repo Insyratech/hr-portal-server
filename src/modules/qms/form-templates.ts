@@ -42,8 +42,21 @@ export const IT_WEEKLY_AUDIT_AREAS = [
   'Project documentation & SOPs',
 ] as const;
 
+export const IT_MONTHLY_AUDIT_AREAS = [
+  'Website & Application Pages',
+  'Security & Access Management',
+] as const;
+
+export const IT_MONTHLY_AUDIT_CODE = 'IT_MONTHLY_AUDIT_REPORT';
+
 export type QmsFormFieldKind =
-  'date' | 'text' | 'daily-rows' | 'weekly-checkpoints' | 'month' | 'roster-rows';
+  | 'date'
+  | 'text'
+  | 'daily-rows'
+  | 'weekly-checkpoints'
+  | 'monthly-checkpoints'
+  | 'month'
+  | 'roster-rows';
 
 export type QmsFormField = {
   name: string;
@@ -151,6 +164,32 @@ export const QMS_FORM_TEMPLATES: readonly QmsFormTemplate[] = [
         name: 'checkpoints',
         label: 'Audit checkpoints',
         kind: 'weekly-checkpoints',
+        required: true,
+      },
+    ],
+  },
+  {
+    code: IT_MONTHLY_AUDIT_CODE,
+    departmentCode: 'IT_LIS',
+    departmentLabel: 'IT & LIS',
+    name: 'Monthly IT & Automation audit report',
+    documentType: 'REPORT',
+    version: '01',
+    idSegment: 'MONTHLY',
+    formReference: null,
+    isoStandard: 'ISO 15189:2022',
+    requiresReferenceDocument: false,
+    approvedBy: 'PSKN Pavani (Director)',
+    verifiedBy: 'Vengalaraju Raghavaraju (QA & QC Incharge)',
+    sequenceStartByYear: {},
+    fields: [
+      { name: 'auditDate', label: 'Audit date', kind: 'date', required: true },
+      { name: 'monthLabel', label: 'Month', kind: 'text', required: true },
+      { name: 'refId', label: 'Ref ID', kind: 'text', required: true },
+      {
+        name: 'checkpoints',
+        label: 'Audit checkpoints',
+        kind: 'monthly-checkpoints',
         required: true,
       },
     ],
@@ -427,8 +466,22 @@ export type WeeklyAuditPayload = {
   checkpoints: WeeklyCheckpoint[];
 };
 
+export type MonthlyAuditPayload = {
+  kind: 'monthly';
+  auditDate: string;
+  monthLabel: string;
+  refId: string;
+  preparedByName: string;
+  preparedByDesignation: string;
+  checkpoints: WeeklyCheckpoint[];
+};
+
 export type QmsFormPayload =
-  DailyAuditPayload | WeeklyAuditPayload | FacilityRosterPayload | MemorandumPayload;
+  | DailyAuditPayload
+  | WeeklyAuditPayload
+  | MonthlyAuditPayload
+  | FacilityRosterPayload
+  | MemorandumPayload;
 
 export type WeeklyAuditSummary = {
   totalCheckpoints: number;
@@ -497,6 +550,9 @@ export function documentTitleFor(template: QmsFormTemplate, payload: QmsFormPayl
   if (payload.kind === 'daily' || payload.kind === 'facility-roster') {
     return `${template.name} -- ${formatDisplayDate(payload.dateFrom)} to ${formatDisplayDate(payload.dateTo)}`;
   }
+  if (payload.kind === 'monthly') {
+    return `MONTHLY IT & AUTOMATION AUDIT REPORT -- ${payload.monthLabel}`;
+  }
   return `WEEKLY IT & AUTOMATION AUDIT REPORT -- ${payload.weekLabel}`;
 }
 
@@ -555,7 +611,29 @@ export function parseFormPayload(
       weekLabel,
       preparedByName: preparedBy.name,
       preparedByDesignation: preparedBy.designation,
-      checkpoints: parseWeeklyCheckpoints(raw.checkpoints),
+      checkpoints: parseAuditCheckpoints(
+        raw.checkpoints,
+        IT_WEEKLY_AUDIT_AREAS,
+        'Fill a status for every weekly audit checkpoint.',
+      ),
+    };
+  }
+
+  if (template.code === IT_MONTHLY_AUDIT_CODE) {
+    const auditDate = requiredDate(raw.auditDate, 'Audit date');
+    const monthLabel = optionalText(raw.monthLabel, 80) || formatDisplayMonth(auditDate);
+    return {
+      kind: 'monthly',
+      auditDate,
+      monthLabel,
+      refId: requiredText(raw.refId, 'Ref ID', 200),
+      preparedByName: preparedBy.name,
+      preparedByDesignation: preparedBy.designation,
+      checkpoints: parseAuditCheckpoints(
+        raw.checkpoints,
+        IT_MONTHLY_AUDIT_AREAS,
+        'Fill a status for every monthly audit checkpoint.',
+      ),
     };
   }
 
@@ -583,15 +661,15 @@ function parseDailyRows(value: unknown): DailyAuditRow[] {
   return rows;
 }
 
-function parseWeeklyCheckpoints(value: unknown): WeeklyCheckpoint[] {
-  if (!Array.isArray(value) || value.length !== IT_WEEKLY_AUDIT_AREAS.length) {
-    throw new AppError(
-      API_ERROR_CODES.VALIDATION_ERROR,
-      'Fill a status for every weekly audit checkpoint.',
-      400,
-    );
+function parseAuditCheckpoints(
+  value: unknown,
+  areas: readonly string[],
+  missingMessage: string,
+): WeeklyCheckpoint[] {
+  if (!Array.isArray(value) || value.length !== areas.length) {
+    throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, missingMessage, 400);
   }
-  return IT_WEEKLY_AUDIT_AREAS.map((area, index) => {
+  return areas.map((area, index) => {
     const item = value[index];
     const record = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
     const status = requiredStatus(record.status, `${area} status`);

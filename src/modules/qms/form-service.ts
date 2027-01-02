@@ -27,6 +27,7 @@ import {
   financialYearLabel,
   findFormTemplate,
   formatDocumentId,
+  IT_MONTHLY_AUDIT_CODE,
   parseFormPayload,
   QMS_FORM_TEMPLATES,
   sequenceStartFor,
@@ -215,7 +216,7 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
         try {
           fileNumber = await fileNumberFor(template, department.id, financialYear);
         } catch (error) {
-          // Keep existing forms available until the BMR migration is applied.
+          // Keep existing forms available until the matching File ID migration is applied.
           if (
             (isBmrCode(template.code) ||
               template.code === ASSAY_QC_CODE ||
@@ -225,7 +226,8 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
               template.code === FILE_CLOSURE_CERTIFICATE_CODE ||
               template.code === TESTING_CONSUMABLES_CODE ||
               template.code === PGX_EXTRACTION_CODE ||
-              template.code === PGX_MANUAL_EXTRACTION_CODE) &&
+              template.code === PGX_MANUAL_EXTRACTION_CODE ||
+              template.code === IT_MONTHLY_AUDIT_CODE) &&
             error instanceof AppError &&
             error.statusCode === 503
           ) {
@@ -265,7 +267,11 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
       if (!match) {
         throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Form template not found.', 404);
       }
-      if (findFormTemplate(code)?.requiresReferenceDocument || isBmrCode(code)) {
+      if (
+        findFormTemplate(code)?.requiresReferenceDocument ||
+        isBmrCode(code) ||
+        code === IT_MONTHLY_AUDIT_CODE
+      ) {
         const pool = await getPool(env);
         const result = await pool.query<ReferenceDocumentRow>(
           `${REFERENCE_DOCUMENTS_SELECT} order by d.document_name, d.document_code`,
