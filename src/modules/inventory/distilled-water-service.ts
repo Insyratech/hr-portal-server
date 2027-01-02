@@ -8,6 +8,7 @@ import { writeAuditLog } from '../audit/write-audit-log';
 import { canManageLots, type RequestMeta } from './access';
 import { createInventoryCentralQrsService } from './central-qrs-service';
 import { convertLabQty } from './lab-units';
+import { ensureItemLabId } from './item-lots';
 import { MISSING_MANUFACTURER_LOT, nextLotSeq } from './lot-identity';
 import type {
   InventoryDistilledWaterBatch,
@@ -576,6 +577,7 @@ export function createInventoryDistilledWaterService(supabase: HrDataClient) {
         await releaseFailedLot(supabase, lotId, labCode);
         throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Distilled water was not recorded.', 500);
       }
+      await ensureItemLabId(supabase, catalog.id);
 
       const { data: batch, error: batchError } = await supabase
         .from('inventory_distilled_water_batches')

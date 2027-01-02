@@ -6,6 +6,7 @@ import { todayInIst } from '../../shared/ist-format';
 import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
 import { canManagePrep, type RequestMeta } from './access';
+import { ensureItemLabId } from './item-lots';
 import { allocateLabIds, displayLabId, MISSING_MANUFACTURER_LOT, nextLotSeq } from './lot-identity';
 import type {
   InventoryPrepInput,
@@ -574,6 +575,7 @@ export function createInventoryPrepService(supabase: HrDataClient) {
       if (movementError) {
         throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Reagent lot created but ledger write failed.', 500);
       }
+      await ensureItemLabId(supabase, session.catalogItemId);
 
       const completedAt = new Date().toISOString();
       const { error: completeError } = await supabase

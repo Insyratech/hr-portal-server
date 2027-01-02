@@ -7,6 +7,7 @@ import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
 import { canManageLots, type RequestMeta } from './access';
 import { createInventoryLotsService } from './lots-service';
+import { ensureItemLabId } from './item-lots';
 import { allocateLabIds, MISSING_MANUFACTURER_LOT, nextLotSeq } from './lot-identity';
 import type { InventoryLot, InventoryPreLot, InventoryPreLotComponent } from './types';
 
@@ -338,6 +339,7 @@ export function createInventoryPreLotsService(supabase: HrDataClient) {
         notes: `Pre-lot promote · ${recipeLabel}`,
         created_by: actor.employeeId,
       });
+      await ensureItemLabId(supabase, catalogItemId);
 
       const { error: linkError } = await supabase
         .from('inventory_lab_usage_submissions')

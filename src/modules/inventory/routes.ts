@@ -21,6 +21,7 @@ import { createInventoryService } from './service';
 import { createInventoryStorageService } from './storage-service';
 import { createInventorySopsService } from './sops-service';
 import { createInventoryUserAddedService } from './user-added-service';
+import { createInventoryItemLotsService } from './item-lots';
 import { createInventoryMasterMixService } from './master-mix-lots';
 import {
   createInventoryDistilledWaterService,
@@ -290,6 +291,7 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
   const sops = () => createInventorySopsService(app.db!);
   const userAdded = () => createInventoryUserAddedService(app.db!);
   const masterMix = () => createInventoryMasterMixService(app.db!);
+  const itemLots = () => createInventoryItemLotsService(app.db!);
   const distilledWater = () => createInventoryDistilledWaterService(app.db!);
   const alerts = () => createInventoryAlertsService(app.db!);
   const reports = () => createInventoryReportsService(app.db!);
@@ -708,6 +710,45 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
           metaOf(request),
         ),
       );
+    },
+  );
+
+  app.get(
+    '/api/v1/inventory/item-lots',
+    { preHandler: [requirePermission(PERMISSIONS.INVENTORY_LOTS_MANAGE)] },
+    async (request) => {
+      requireDb(app, request);
+      return ok(await itemLots().listItems(request.user!));
+    },
+  );
+
+  app.get(
+    '/api/v1/inventory/item-lots/:catalogItemId',
+    {
+      preHandler: [requirePermission(PERMISSIONS.INVENTORY_LOTS_MANAGE)],
+      schema: { params: Type.Object({ catalogItemId: Type.String({ format: 'uuid' }) }) },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { catalogItemId } = request.params as { catalogItemId: string };
+      return ok(await itemLots().getItem(request.user!, catalogItemId));
+    },
+  );
+
+  app.get(
+    '/api/v1/inventory/item-lots/:catalogItemId/batch',
+    {
+      preHandler: [requirePermission(PERMISSIONS.INVENTORY_LOTS_MANAGE)],
+      schema: {
+        params: Type.Object({ catalogItemId: Type.String({ format: 'uuid' }) }),
+        querystring: Type.Object({ lot: Type.String({ minLength: 1, maxLength: 64 }) }),
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { catalogItemId } = request.params as { catalogItemId: string };
+      const { lot } = request.query as { lot: string };
+      return ok(await itemLots().getBatch(request.user!, catalogItemId, lot));
     },
   );
 

@@ -9,6 +9,7 @@ import { writeAuditLog } from '../audit/write-audit-log';
 import { canManageLab, type RequestMeta } from './access';
 import { buildGelLines, formatGelRunLabel, type GelComponentKey } from './gel-chart';
 import { convertLabQty, MANUAL_PROTOCOL_UNITS, normalizeManualUnit } from './lab-units';
+import { ensureItemLabId } from './item-lots';
 import { allocateLabIds, displayLabId, MISSING_MANUFACTURER_LOT, nextLotSeq } from './lot-identity';
 import { findPcrTestingType, PCR_TESTING_TYPES } from './pcr-testing-templates';
 import { deductKitUsage, listPublicKits } from './kit-usage';
@@ -1923,6 +1924,7 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         }
         outputLotId = insertedLot.id;
         outputLotCode = displayLabId(insertedLot.lab_id, insertedLot.lot_code);
+        await ensureItemLabId(supabase, outputPlan.catalogItemId);
       }
 
       const { data: submission, error: submissionError } = await supabase

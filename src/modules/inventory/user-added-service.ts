@@ -23,6 +23,7 @@ import {
   nextLotSeq,
   requireLotOrLabId,
 } from './lot-identity';
+import { ensureItemLabId } from './item-lots';
 import { isKitCategory, KIT_REACTION_UNIT } from './lot-receipt';
 import {
   assignMasterMixVial,
@@ -970,6 +971,7 @@ export function createInventoryUserAddedService(supabase: HrDataClient) {
               500,
             );
           }
+          await ensureItemLabId(supabase, catalog.id);
           if (lotId && isMasterMixLotName(catalog.name)) {
             await linkMasterMixVials(supabase, {
               catalogItemId: catalog.id,

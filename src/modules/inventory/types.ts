@@ -567,6 +567,64 @@ export type InventoryMasterMixLotDetail = InventoryMasterMixLot & {
   vials: InventoryMasterMixVial[];
 };
 
+export type InventoryItemLotSummary = {
+  catalogItemId: string;
+  labId: string;
+  catalogItemName: string;
+  brandName: string;
+  catalogNumber: string;
+  casNumber: string;
+  categoryId: string;
+  categoryName: string;
+  bottleCount: number;
+  activeBottleCount: number;
+  lotCount: number;
+  volumeLabel: string;
+  unit: string;
+  remainingQty: number;
+  receivedQty: number;
+  locations: Array<{ id: string; name: string }>;
+  locationName: string;
+  status: 'active' | 'depleted';
+  bottleLabIds: string[];
+  manufacturerLots: string[];
+};
+
+export type InventoryItemLotBatch = {
+  manufacturerLot: string;
+  bottleCount: number;
+  activeBottleCount: number;
+  volumeLabel: string;
+  unit: string;
+  remainingQty: number;
+  receivedQty: number;
+  status: 'active' | 'depleted';
+  masterMixLotId: string | null;
+};
+
+export type InventoryItemLotBottle = {
+  id: string;
+  labId: string;
+  lotSeq: number;
+  remainingQty: number;
+  receivedQty: number;
+  unit: string;
+  status: string;
+  expiryDate: string | null;
+  locationName: string;
+  masterMixLotId: string | null;
+};
+
+export type InventoryItemLotDetail = InventoryItemLotSummary & {
+  batches: InventoryItemLotBatch[];
+};
+
+export type InventoryItemLotBatchDetail = InventoryItemLotSummary &
+  InventoryItemLotBatch & {
+    itemLabId: string;
+    bottles: InventoryItemLotBottle[];
+  };
+
 export type InventoryKitComponent = {
   id: string;
   name: string;

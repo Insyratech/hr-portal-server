@@ -23,6 +23,7 @@ import {
   type LotReceiptDetailsInput,
 } from './lot-receipt';
 import { createInventoryLotDocumentsService } from './lot-documents-service';
+import { ensureItemLabId } from './item-lots';
 import { linkMasterMixVials } from './master-mix-lots';
 import type {
   InventoryCentralQrKind,
@@ -648,6 +649,7 @@ export function createInventoryLotsService(supabase: HrDataClient) {
           ...meta,
         });
       }
+      await ensureItemLabId(supabase, input.catalogItemId);
       const masterMixLot = await linkMasterMixVials(supabase, {
         catalogItemId: input.catalogItemId,
         catalogItemName: catalog.name,

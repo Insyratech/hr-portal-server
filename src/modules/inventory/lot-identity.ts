@@ -79,15 +79,19 @@ export function requireLotOrLabId(
 }
 
 export async function labIdTaken(supabase: HrDataClient, labId: string): Promise<boolean> {
-  const [byLabId, byLotCode, byMasterMix] = await Promise.all([
+  const [byLabId, byLotCode, byMasterMix, byItem] = await Promise.all([
     supabase.from('inventory_lots').select('id, lab_id').ilike('lab_id', labId).limit(5),
     supabase.from('inventory_lots').select('id, lot_code').ilike('lot_code', labId).limit(5),
     supabase.from('inventory_master_mix_lots').select('id, lab_id').ilike('lab_id', labId).limit(5),
+    supabase.from('inventory_item_lab_ids').select('id, lab_id').ilike('lab_id', labId).limit(5),
   ]);
   if (byLabId.error || byLotCode.error) {
     throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to check the Lab ID.', 500);
   }
   if (byMasterMix.error && !byMasterMix.error.message?.includes('inventory_master_mix_lots')) {
+    throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to check the Lab ID.', 500);
+  }
+  if (byItem.error && !byItem.error.message?.includes('inventory_item_lab_ids')) {
     throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to check the Lab ID.', 500);
   }
   const key = labId.toLowerCase();
@@ -100,7 +104,10 @@ export async function labIdTaken(supabase: HrDataClient, labId: string): Promise
   const masterMixMatch = ((byMasterMix.data ?? []) as Array<{ lab_id: string | null }>).some(
     (row) => (row.lab_id ?? '').trim().toLowerCase() === key,
   );
-  return labMatch || codeMatch || masterMixMatch;
+  const itemMatch = ((byItem.data ?? []) as Array<{ lab_id: string | null }>).some(
+    (row) => (row.lab_id ?? '').trim().toLowerCase() === key,
+  );
+  return labMatch || codeMatch || masterMixMatch || itemMatch;
 }
 
 export function displayLabId(
