@@ -39,6 +39,7 @@ import {
   legacyRowToDualFormatYtdComponents,
   legacySlipRowFromDb,
 } from './legacy-dual-format';
+import { isEmployedOnDate } from '../employees/employment-window';
 import { buildParticulars, loadPayrollInput } from './payroll-input';
 import { financialYearForPeriod } from './new-regime-tax';
 import {
@@ -381,16 +382,25 @@ export function createPayrollService(supabase: HrDataClient) {
           continue;
         }
         const adjustment = adjustmentMap.get(emp.id as string);
-        const days = reviews.filter((row) => row.employee_id === emp.id);
+        const payrollEmployee = loaded.employees.find((row) => row.employeeId === emp.id);
+        const maxWorkingDays = payrollEmployee?.maxWorkingDays ?? calendarDays;
+        const days = reviews.filter((row) => {
+          if (row.employee_id !== emp.id) return false;
+          return isEmployedOnDate(
+            String(row.attendance_date).slice(0, 10),
+            emp.joining_date as string | null,
+            emp.last_working_date as string | null,
+          );
+        });
         const particulars = buildParticulars(days, typeByName);
         const rawWorkingDays =
           adjustment?.workingDays !== undefined && Number.isFinite(adjustment.workingDays)
             ? Number(adjustment.workingDays)
-            : calendarDays;
-        if (rawWorkingDays < 0 || rawWorkingDays > calendarDays) {
+            : (payrollEmployee?.suggestedWorkingDays ?? maxWorkingDays);
+        if (rawWorkingDays < 0 || rawWorkingDays > maxWorkingDays) {
           throw new AppError(
             API_ERROR_CODES.VALIDATION_ERROR,
-            `Working days for ${emp.full_name as string} must be between 0 and ${calendarDays}.`,
+            `Working days for ${emp.full_name as string} must be between 0 and ${maxWorkingDays}.`,
             400,
           );
         }

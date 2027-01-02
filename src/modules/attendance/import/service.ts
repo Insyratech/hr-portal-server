@@ -23,6 +23,10 @@ import { datesInPeriod, parsePeriod } from './period';
 import { decodeBase64File, gridFromXlsx, bufferForStorage } from './workbook';
 import { listApprovedShiftOverrides } from '../../shift-changes/service';
 import {
+  employedDatesInPeriod,
+  isEmployedOnDate,
+} from '../../employees/employment-window';
+import {
   adjustedLeaveOnDate,
   isLeaveDateCompensated,
   loadAdjustedLeaveDateMap,
@@ -39,8 +43,32 @@ type EmployeeRow = {
   employee_code: string;
   full_name: string;
   user_id: string | null;
+  joining_date?: string | null;
+  last_working_date?: string | null;
   companies?: { name: string } | { name: string }[] | null;
 };
+
+const ATTENDANCE_EMPLOYEE_SELECT =
+  'id, employee_code, full_name, joining_date, last_working_date, companies (name)';
+
+async function loadAttendanceEmployees(
+  supabase: HrDataClient,
+  periodStart: string,
+): Promise<EmployeeRow[]> {
+  const { data, error } = await supabase
+    .from('employees')
+    .select(ATTENDANCE_EMPLOYEE_SELECT)
+    .is('deleted_at', null)
+    .or(`status.eq.active,last_working_date.gte.${periodStart}`);
+  if (error) {
+    throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load employees.', 500);
+  }
+  return (data ?? []) as EmployeeRow[];
+}
+
+function employedPeriodDates(dates: string[], employee: EmployeeRow): string[] {
+  return employedDatesInPeriod(dates, employee.joining_date, employee.last_working_date);
+}
 
 function firstRel<T>(value: T | T[] | null | undefined): T | null {
   if (!value) return null;
@@ -194,7 +222,33 @@ export async function refreshOpenImportDayReviews(
     reviewQuery = reviewQuery.eq('employee_id', options.employeeId);
   }
   const { data: reviews, error: reviewError } = await reviewQuery;
-  if (reviewError || !reviews?.length) return;
+  if (reviewError) {
+    throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load attendance reviews.', 500);
+  }
+
+  const attendanceEmployees = await loadAttendanceEmployees(supabase, period.start);
+  const employeeById = new Map(attendanceEmployees.map((row) => [row.id, row]));
+  const dates = datesInPeriod(period.key);
+
+  const staleReviewIds = (reviews ?? [])
+    .filter((row) => {
+      const employee = employeeById.get(row.employee_id as string);
+      if (!employee) return false;
+      return !isEmployedOnDate(
+        dateOnly(String(row.attendance_date)),
+        employee.joining_date,
+        employee.last_working_date,
+      );
+    })
+    .map((row) => row.id as string);
+  if (staleReviewIds.length > 0) {
+    const { error: deleteError } = await supabase.from('attendance_day_reviews').delete().in('id', staleReviewIds);
+    if (deleteError) {
+      throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to remove attendance days after the last working date.', 500);
+    }
+  }
+
+  const activeReviews = (reviews ?? []).filter((row) => !staleReviewIds.includes(row.id as string));
 
   let punchQuery = supabase
     .from('attendance_import_rows')
@@ -263,7 +317,7 @@ export async function refreshOpenImportDayReviews(
   const shiftById = new Map(((allShifts ?? []) as ShiftRow[]).map((row) => [row.id, row]));
 
   const updates: Record<string, unknown>[] = [];
-  for (const row of reviews) {
+  for (const row of activeReviews) {
     const employeeId = row.employee_id as string;
     const iso = dateOnly(String(row.attendance_date));
     const shift = shiftForDay(assignments, shiftById, overrides, employeeId, iso);
@@ -339,6 +393,52 @@ export async function refreshOpenImportDayReviews(
     }
   }
 
+  const reviewedEmployeeIds = new Set(activeReviews.map((row) => row.employee_id as string));
+  const missingEmployeeIds = [
+    ...new Set(
+      (punchRows ?? [])
+        .map((row) => row.employee_id as string)
+        .filter((employeeId) => {
+          if (options?.employeeId && employeeId !== options.employeeId) return false;
+          return employeeById.has(employeeId) && !reviewedEmployeeIds.has(employeeId);
+        }),
+    ),
+  ];
+  if (missingEmployeeIds.length > 0) {
+    const inserts: Record<string, unknown>[] = [];
+    for (const employeeId of missingEmployeeIds) {
+      const employee = employeeById.get(employeeId);
+      if (!employee) continue;
+      for (const iso of employedPeriodDates(dates, employee)) {
+        inserts.push(
+          buildDayReviewInsert({
+            importId,
+            employeeId,
+            iso,
+            punches,
+            leaves: leaves ?? [],
+            compensatedLeaveDates,
+            adjustedLeaveDates,
+            permissions: permissions ?? [],
+            assignments,
+            shiftById,
+            overrides,
+            workingDays,
+            holidayDates,
+            workWeeks,
+          }),
+        );
+      }
+    }
+    for (let i = 0; i < inserts.length; i += 400) {
+      const chunk = inserts.slice(i, i + 400);
+      const { error } = await supabase.from('attendance_day_reviews').insert(chunk);
+      if (error) {
+        throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to add attendance cards for matched employees.', 500);
+      }
+    }
+  }
+
   if (options?.stampVersion !== false && !options?.employeeId) {
     const { error: stampError } = await supabase
       .from('attendance_imports')
@@ -382,11 +482,8 @@ async function rebuildOpenImportPunchesFromExcel(
   const period = parsePeriod(String(imp.period));
   const dates = datesInPeriod(period.key);
 
-  const { data: employees } = await supabase
-    .from('employees')
-    .select('id, employee_code, full_name, companies (name)')
-    .eq('status', 'active');
-  const lookup = buildEmployeeLookup((employees ?? []) as EmployeeRow[]);
+  const employees = await loadAttendanceEmployees(supabase, period.start);
+  const lookup = buildEmployeeLookup(employees);
 
   const { data: assignmentRows } = await supabase
     .from('shift_assignments')
@@ -739,16 +836,10 @@ export function createAttendanceImportService(supabase: HrDataClient) {
         throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to store the import.', 500);
       }
 
-      const { data: employees, error: empError } = await supabase
-        .from('employees')
-        .select('id, employee_code, full_name, companies (name)')
-        .eq('status', 'active');
-      if (empError) throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load employees.', 500);
-
-      const employeeList = (employees ?? []) as EmployeeRow[];
-      const lookup = buildEmployeeLookup(employeeList);
       const dates = datesInPeriod(period.key);
       const { start, end } = period;
+      const employeeList = await loadAttendanceEmployees(supabase, start);
+      const lookup = buildEmployeeLookup(employeeList);
 
       const { data: assignmentRows } = await supabase
         .from('shift_assignments')
@@ -892,56 +983,25 @@ export function createAttendanceImportService(supabase: HrDataClient) {
       const reviewInserts: Record<string, unknown>[] = [];
       for (const emp of employeeList) {
         if (!employeesInFile.has(emp.id)) continue;
-        for (const iso of dates) {
-          const shift = shiftForDay(assignments, shiftById, overrides, emp.id, iso);
-          const punch = punches.get(`${emp.id}:${iso}`);
-          const leave = leaveOnDate(leaves ?? [], emp.id, iso, compensatedLeaveDates, adjustedLeaveDates);
-          const permission = approvedPermission(permissions ?? [], emp.id, iso);
-          const { actualIn: rawIn, actualOut: rawOut } = resolvePunchTimestamps(
-            iso,
-            punch?.inTime ?? null,
-            punch?.outTime ?? null,
+        for (const iso of employedPeriodDates(dates, emp)) {
+          reviewInserts.push(
+            buildDayReviewInsert({
+              importId: created.id,
+              employeeId: emp.id,
+              iso,
+              punches,
+              leaves: leaves ?? [],
+              compensatedLeaveDates,
+              adjustedLeaveDates,
+              permissions: permissions ?? [],
+              assignments,
+              shiftById,
+              overrides,
+              workingDays,
+              holidayDates,
+              workWeeks,
+            }),
           );
-          const actualIn = adjustPunchClock(rawIn);
-          const actualOut = adjustPunchClock(rawOut);
-          const derived = deriveAttendance({
-            isoDate: iso,
-            workingDays,
-            holidayDates,
-            weekPattern: patternOnDate(workWeeks, emp.id, iso),
-            onApprovedLeave: Boolean(leave),
-            shift: shift ? toShiftDefinition(shift) : null,
-            actualIn,
-            actualOut,
-            permissionMinutes: permission.minutes,
-          });
-          const proposal = proposeLop({
-            derived,
-            permissionMinutes: permission.minutes,
-            permissionSlot: permission.slot,
-            leave,
-          });
-          reviewInserts.push({
-            import_id: created.id,
-            employee_id: emp.id,
-            attendance_date: iso,
-            status: derived.status,
-            shift_name: shift?.name ?? null,
-            actual_in: actualIn?.toISOString() ?? null,
-            actual_out: actualOut?.toISOString() ?? null,
-            worked_minutes: derived.workedMinutes,
-            late_minutes: derived.lateMinutes,
-            permission_minutes: permission.minutes,
-            permission_covered: proposal.permissionCovered,
-            leave_type_name: leave?.typeName ?? null,
-            leave_paid: leave ? leave.paid : null,
-            leave_duration: leave?.duration ?? null,
-            proposed_lop: proposal.proposedLop,
-            final_lop: proposal.finalLop,
-            hr_action: proposal.hrAction,
-            needs_hr_decision: proposal.needsHrDecision,
-            skipped_from_lop: proposal.skippedFromLop,
-          });
         }
       }
 
@@ -1269,6 +1329,79 @@ export function createAttendanceImportService(supabase: HrDataClient) {
 
 function dateOnly(value: string): string {
   return String(value).slice(0, 10);
+}
+
+function buildDayReviewInsert(input: {
+  importId: string;
+  employeeId: string;
+  iso: string;
+  punches: Map<string, { inTime: string | null; outTime: string | null }>;
+  leaves: Record<string, unknown>[];
+  compensatedLeaveDates: Set<string>;
+  adjustedLeaveDates: Map<string, AdjustedLeaveDay>;
+  permissions: { employee_id: string; permission_date: string; minutes: number; status: string; slot?: string | null }[];
+  assignments: AssignmentRow[];
+  shiftById: Map<string, ShiftRow>;
+  overrides: { employeeId: string; startDate: string; endDate: string; shiftId: string }[];
+  workingDays: Awaited<ReturnType<typeof loadWorkingDays>>;
+  holidayDates: Awaited<ReturnType<typeof loadHolidayDates>>;
+  workWeeks: Awaited<ReturnType<typeof listWorkWeekRows>>;
+}): Record<string, unknown> {
+  const shift = shiftForDay(input.assignments, input.shiftById, input.overrides, input.employeeId, input.iso);
+  const punch = input.punches.get(`${input.employeeId}:${input.iso}`);
+  const leave = leaveOnDate(
+    input.leaves,
+    input.employeeId,
+    input.iso,
+    input.compensatedLeaveDates,
+    input.adjustedLeaveDates,
+  );
+  const permission = approvedPermission(input.permissions, input.employeeId, input.iso);
+  const { actualIn: rawIn, actualOut: rawOut } = resolvePunchTimestamps(
+    input.iso,
+    punch?.inTime ?? null,
+    punch?.outTime ?? null,
+  );
+  const actualIn = adjustPunchClock(rawIn);
+  const actualOut = adjustPunchClock(rawOut);
+  const derived = deriveAttendance({
+    isoDate: input.iso,
+    workingDays: input.workingDays,
+    holidayDates: input.holidayDates,
+    weekPattern: patternOnDate(input.workWeeks, input.employeeId, input.iso),
+    onApprovedLeave: Boolean(leave),
+    shift: shift ? toShiftDefinition(shift) : null,
+    actualIn,
+    actualOut,
+    permissionMinutes: permission.minutes,
+  });
+  const proposal = proposeLop({
+    derived,
+    permissionMinutes: permission.minutes,
+    permissionSlot: permission.slot,
+    leave,
+  });
+  return {
+    import_id: input.importId,
+    employee_id: input.employeeId,
+    attendance_date: input.iso,
+    status: derived.status,
+    shift_name: shift?.name ?? null,
+    actual_in: actualIn?.toISOString() ?? null,
+    actual_out: actualOut?.toISOString() ?? null,
+    worked_minutes: derived.workedMinutes,
+    late_minutes: derived.lateMinutes,
+    permission_minutes: permission.minutes,
+    permission_covered: proposal.permissionCovered,
+    leave_type_name: leave?.typeName ?? null,
+    leave_paid: leave ? leave.paid : null,
+    leave_duration: leave?.duration ?? null,
+    proposed_lop: proposal.proposedLop,
+    final_lop: proposal.finalLop,
+    hr_action: proposal.hrAction,
+    needs_hr_decision: proposal.needsHrDecision,
+    skipped_from_lop: proposal.skippedFromLop,
+  };
 }
 
 function leaveOnDate(

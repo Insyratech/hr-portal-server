@@ -448,6 +448,11 @@ function assertRoleMatchesCatalog(
   }
 }
 
+/** Default measured unit when a QR add form omits the unit. Primers and DNA are stored in ul. */
+export function defaultUserAddedMeasuredUnit(role: string): string {
+  return role === 'primer' || role === 'dna' ? 'ul' : 'ml';
+}
+
 export function createInventoryUserAddedService(supabase: HrDataClient) {
   return {
     async listOptions(token: string): Promise<{
@@ -715,7 +720,7 @@ export function createInventoryUserAddedService(supabase: HrDataClient) {
             ? KIT_REACTION_UNIT
             : role === 'plastic' || category.deduction_mode === 'box'
               ? 'pack'
-              : normalizeManualUnit((input.unit ?? '').trim() || 'ml');
+              : normalizeManualUnit((input.unit ?? '').trim() || defaultUserAddedMeasuredUnit(role));
         if (
           category.deduction_mode === 'measured' &&
           role !== 'kit' &&

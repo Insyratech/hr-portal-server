@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeCatalogName, normalizeCatalogNumber } from './user-added-service';
+import {
+  defaultUserAddedMeasuredUnit,
+  normalizeCatalogName,
+  normalizeCatalogNumber,
+} from './user-added-service';
 import { isMissingUserAddedTable, isUserAddedRole } from './user-added-roles';
 
 describe('user-added inventory helpers', () => {
+  it('defaults primer and DNA adds to ul', () => {
+    expect(defaultUserAddedMeasuredUnit('primer')).toBe('ul');
+    expect(defaultUserAddedMeasuredUnit('dna')).toBe('ul');
+    expect(defaultUserAddedMeasuredUnit('depc')).toBe('ml');
+    expect(defaultUserAddedMeasuredUnit('catalog')).toBe('ml');
+  });
+
   it('normalizes catalogue numbers for lookup', () => {
     expect(normalizeCatalogNumber('  1840  21473 ')).toBe('1840 21473');
     expect(normalizeCatalogNumber('')).toBe('');

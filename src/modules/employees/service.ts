@@ -323,6 +323,21 @@ export function createEmployeeService(
       if (input.departmentId !== undefined) patch.department_id = emptyToNull(input.departmentId);
       if (input.designationId !== undefined) patch.designation_id = emptyToNull(input.designationId);
       if (input.joiningDate !== undefined) patch.joining_date = toDateColumn(input.joiningDate, 'Joining date', true);
+      if (input.lastWorkingDate !== undefined) {
+        patch.last_working_date = toDateColumn(input.lastWorkingDate, 'Last working date');
+      }
+      const nextJoiningDate = String(patch.joining_date ?? existing.joiningDate).slice(0, 10);
+      const nextLastWorkingDate =
+        patch.last_working_date === undefined
+          ? existing.lastWorkingDate
+          : (patch.last_working_date as string | null);
+      if (nextLastWorkingDate && nextLastWorkingDate < nextJoiningDate) {
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'Last working date cannot be before the joining date.',
+          400,
+        );
+      }
       if (input.employmentType !== undefined) patch.employment_type = input.employmentType;
       if (input.gender !== undefined) patch.gender = input.gender;
       if (input.managerId !== undefined) patch.manager_id = emptyToNull(input.managerId);

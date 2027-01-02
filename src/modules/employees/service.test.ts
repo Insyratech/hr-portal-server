@@ -43,6 +43,7 @@ const created: EmployeeRecord = {
   designationId: null,
   companyId: null,
   joiningDate: '2026-01-01',
+  lastWorkingDate: null,
   employmentType: 'full_time',
   managerId: null,
   status: 'active',

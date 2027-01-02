@@ -16,6 +16,7 @@ type EmployeeRow = {
   designation_id: string | null;
   company_id: string | null;
   joining_date: string;
+  last_working_date?: string | null;
   employment_type: EmployeeRecord['employmentType'];
   gender?: string | null;
   manager_id: string | null;
@@ -76,6 +77,7 @@ function mapEmployee(row: EmployeeRow): EmployeeRecord {
     designationId: row.designation_id,
     companyId: row.company_id,
     joiningDate: row.joining_date,
+    lastWorkingDate: row.last_working_date ? String(row.last_working_date).slice(0, 10) : null,
     employmentType: row.employment_type,
     gender: row.gender === 'female' || row.gender === 'male' || row.gender === 'other' ? row.gender : null,
     managerId: row.manager_id,
@@ -92,7 +94,7 @@ function mapEmployee(row: EmployeeRow): EmployeeRecord {
 
 const EMPLOYEE_SELECT = `
   id, user_id, employee_code, full_name, email, phone, notification_email, date_of_birth,
-  department_id, designation_id, company_id, joining_date, employment_type, gender, manager_id, status,
+  department_id, designation_id, company_id, joining_date, last_working_date, employment_type, gender, manager_id, status,
   deleted_at, created_at, updated_at,
   departments (name),
   designations (name),
@@ -102,7 +104,7 @@ const EMPLOYEE_SELECT = `
 
 const EMPLOYEE_SELECT_WITHOUT_GENDER = `
   id, user_id, employee_code, full_name, email, phone, notification_email, date_of_birth,
-  department_id, designation_id, company_id, joining_date, employment_type, manager_id, status,
+  department_id, designation_id, company_id, joining_date, last_working_date, employment_type, manager_id, status,
   deleted_at, created_at, updated_at,
   departments (name),
   designations (name),

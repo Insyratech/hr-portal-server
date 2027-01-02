@@ -2,6 +2,7 @@ import type { HrDataClient } from '../../db/hr-client';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import { datesInPeriod, parsePeriod } from '../attendance/import/period';
+import { employedDatesInPeriod, isEmployedOnDate } from '../employees/employment-window';
 import { mapCompensation } from '../employees/master';
 import {
   durationDays,
@@ -74,6 +75,8 @@ export type PayrollEmployeeInput = {
   lopDays: number;
   /** Suggested payable working days from attendance (GM can edit on calculate). */
   suggestedWorkingDays: number;
+  /** Calendar days the employee was on rolls in this month. Caps GM working-day edits. */
+  maxWorkingDays: number;
   compensation: CompensationParts | null;
   /**
    * Auto food (Morning ₹50 / Evening ₹100) + Night (2.5% of basic / day) from worked shifts.
@@ -144,7 +147,7 @@ export async function loadPayrollInput(supabase: HrDataClient, importId: string)
     supabase
       .from('employees')
       .select(
-        'id, employee_code, full_name, joining_date, company_id, designation_id, department_id, user_id, companies (name, address, logo_storage_path), designations (name), departments (name)',
+        'id, employee_code, full_name, joining_date, last_working_date, company_id, designation_id, department_id, user_id, companies (name, address, logo_storage_path), designations (name), departments (name)',
       )
       .in('id', employeeIds),
     supabase
@@ -187,9 +190,21 @@ export async function loadPayrollInput(supabase: HrDataClient, importId: string)
       emp.companies as { name: string } | { name: string }[] | null,
     );
     const baseCompensation = compByEmployee.get(emp.id as string) ?? null;
-    const days = (reviews ?? []).filter((row) => row.employee_id === emp.id);
+    const days = (reviews ?? []).filter((row) => {
+      if (row.employee_id !== emp.id) return false;
+      return isEmployedOnDate(
+        String(row.attendance_date).slice(0, 10),
+        emp.joining_date as string | null,
+        emp.last_working_date as string | null,
+      );
+    });
     const particulars = buildParticulars(days, typeByName);
     const suggestedWorkingDays = countWorkingDays(days);
+    const maxWorkingDays = employedDatesInPeriod(
+      datesInPeriod(period.key),
+      emp.joining_date as string | null,
+      emp.last_working_date as string | null,
+    ).length;
     if (!company) {
       return {
         employeeId: emp.id as string,
@@ -198,6 +213,7 @@ export async function loadPayrollInput(supabase: HrDataClient, importId: string)
         companyName: null,
         lopDays: particulars.totalLop,
         suggestedWorkingDays,
+        maxWorkingDays,
         compensation: null,
         shiftFoodAllowance: null,
         ready: false,
@@ -212,6 +228,7 @@ export async function loadPayrollInput(supabase: HrDataClient, importId: string)
         companyName: company.name,
         lopDays: particulars.totalLop,
         suggestedWorkingDays,
+        maxWorkingDays,
         compensation: null,
         shiftFoodAllowance: null,
         ready: false,
@@ -242,6 +259,7 @@ export async function loadPayrollInput(supabase: HrDataClient, importId: string)
       companyName: company.name,
       lopDays: particulars.totalLop,
       suggestedWorkingDays,
+      maxWorkingDays,
       compensation,
       shiftFoodAllowance,
       ready: true,

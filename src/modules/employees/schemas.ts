@@ -74,6 +74,7 @@ export const employeePatchBody = Type.Object({
   designationId: Type.Optional(Type.Union([Type.String(), Type.Null()])),
   companyId: Type.Optional(Type.Union([Type.String(), Type.Null()])),
   joiningDate: Type.Optional(Type.String({ minLength: 1 })),
+  lastWorkingDate: Type.Optional(Type.Union([Type.String({ minLength: 10 }), Type.Null()])),
   employmentType: Type.Optional(
     Type.Union([
       Type.Literal('full_time'),
