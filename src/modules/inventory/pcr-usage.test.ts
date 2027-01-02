@@ -5,6 +5,8 @@ import {
   isMasterMixStockName,
   isNfwName,
   isPrimerName,
+  pcrPrimerAssayNote,
+  resolvePcrPrimerAssay,
 } from './pcr-usage';
 
 describe('PCR catalog roles', () => {
@@ -28,5 +30,54 @@ describe('PCR catalog roles', () => {
     expect(isMasterMixStockName('HEMOKLENTAQ DNA POLYMERASE KIT')).toBe(false);
     expect(isMasterMixStockName('BLUNT/TA LIGASE MASTERMIX')).toBe(false);
     expect(isMasterMixStockName('LEO MASTERMIX 2X HIGH GC')).toBe(true);
+  });
+});
+
+describe('PCR primer assay', () => {
+  const primer = { lotId: 'lot-1', volumePerReaction: 1 };
+
+  it('skips assay fields when no primer was used', () => {
+    expect(resolvePcrPrimerAssay({ primerUsed: false })).toEqual({
+      assay: null,
+      targetCount: 0,
+      primers: [],
+    });
+  });
+
+  it('requires one primer for singleplex', () => {
+    expect(
+      resolvePcrPrimerAssay({
+        primerUsed: true,
+        primerAssay: 'singleplex',
+        primers: [primer],
+      }),
+    ).toEqual({ assay: 'singleplex', targetCount: 1, primers: [primer] });
+    expect(() =>
+      resolvePcrPrimerAssay({
+        primerUsed: true,
+        primerAssay: 'singleplex',
+        primers: [primer, { lotId: 'lot-2', volumePerReaction: 1 }],
+      }),
+    ).toThrow('Singleplex uses one primer.');
+  });
+
+  it('requires one primer per multiplex target', () => {
+    expect(
+      resolvePcrPrimerAssay({
+        primerUsed: true,
+        primerAssay: 'multiplex',
+        primerTargetCount: 2,
+        primers: [primer, { lotId: 'lot-2', volumePerReaction: 0.5 }],
+      }).targetCount,
+    ).toBe(2);
+    expect(() =>
+      resolvePcrPrimerAssay({
+        primerUsed: true,
+        primerAssay: 'multiplex',
+        primerTargetCount: 1,
+        primers: [primer],
+      }),
+    ).toThrow('Multiplex needs 2 to 20 targets.');
+    expect(pcrPrimerAssayNote('multiplex', 3)).toBe('Multiplex · 3 targets');
   });
 });

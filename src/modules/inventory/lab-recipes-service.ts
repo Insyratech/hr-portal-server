@@ -16,7 +16,13 @@ import { deductKitUsage, listPublicKits } from './kit-usage';
 import { loadInsideLabCatalogMatches, matchLabCatalogItem } from './lab-catalog-match';
 import { isDistilledWaterName } from './distilled-water-service';
 import { abortUnrecordedUsage, labIssueFailureMessage, type IssuedLotQty } from './lab-usage-stock';
-import { buildPcrUsageLines, deductPcrUsageLines, listPublicPcrStock } from './pcr-usage';
+import {
+  buildPcrUsageLines,
+  deductPcrUsageLines,
+  listPublicPcrStock,
+  pcrPrimerAssayNote,
+  resolvePcrPrimerAssay,
+} from './pcr-usage';
 import type {
   InventoryLabActivity,
   InventoryLabGelChart,
@@ -1155,6 +1161,8 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         nfwVolumePerReaction?: number | null;
         nfwUnit?: string | null;
         primerUsed?: boolean | null;
+        primerAssay?: 'singleplex' | 'multiplex' | null;
+        primerTargetCount?: number | null;
         primers?: Array<{
           lotId: string;
           volumePerReaction: number;
@@ -1478,6 +1486,8 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
             nfwVolumePerReaction: input.nfwVolumePerReaction,
             nfwUnit: input.nfwUnit,
             primerUsed: input.primerUsed,
+            primerAssay: input.primerAssay,
+            primerTargetCount: input.primerTargetCount,
             primers: input.primers,
             dnaSource: input.dnaSource,
             dnaLotId: input.dnaLotId,
@@ -1487,6 +1497,17 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
           },
           input.employeeId,
         );
+        const assay = resolvePcrPrimerAssay({
+          primerUsed: input.primerUsed,
+          primerAssay: input.primerAssay,
+          primerTargetCount: input.primerTargetCount,
+          primers: input.primers,
+        });
+        const assayNote = pcrPrimerAssayNote(assay.assay, assay.targetCount);
+        if (assayNote) {
+          const existingNotes = (input.notes ?? '').trim();
+          input.notes = existingNotes ? `${existingNotes} · ${assayNote}` : assayNote;
+        }
       } else {
         if (!input.recipeId) {
           throw new AppError(
@@ -1927,30 +1948,57 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
         await ensureItemLabId(supabase, outputPlan.catalogItemId);
       }
 
-      const { data: submission, error: submissionError } = await supabase
+      const assay =
+        usageMode === 'pcr'
+          ? resolvePcrPrimerAssay({
+              primerUsed: input.primerUsed,
+              primerAssay: input.primerAssay,
+              primerTargetCount: input.primerTargetCount,
+              primers: input.primers,
+            })
+          : { assay: null, targetCount: 0, primers: [] };
+      const usageNotes =
+        (input.notes ?? '').trim() ||
+        (scalesWithNx(usageMode)
+          ? `${quantityMultiplier}X`
+          : usageMode === 'gel'
+            ? runLabel
+            : '');
+      const usageInsert = {
+        central_qr_id: centralRow.id,
+        activity_id: activity.id,
+        recipe_id: recipe?.id ?? null,
+        employee_id: input.employeeId,
+        recipe_name: runLabel,
+        activity_name: activity.name,
+        components_snapshot: usageLines,
+        output_lot_id: outputLotId,
+        quantity_multiplier: quantityMultiplier,
+        gel_percent: gelPercent,
+        gel_volume_ml: gelVolumeMl,
+        notes: usageNotes,
+      };
+      let { data: submission, error: submissionError } = await supabase
         .from('inventory_lab_usage_submissions')
         .insert({
-          central_qr_id: centralRow.id,
-          activity_id: activity.id,
-          recipe_id: recipe?.id ?? null,
-          employee_id: input.employeeId,
-          recipe_name: runLabel,
-          activity_name: activity.name,
-          components_snapshot: usageLines,
-          output_lot_id: outputLotId,
-          quantity_multiplier: quantityMultiplier,
-          gel_percent: gelPercent,
-          gel_volume_ml: gelVolumeMl,
-          notes:
-            (input.notes ?? '').trim() ||
-            (scalesWithNx(usageMode)
-              ? `${quantityMultiplier}X`
-              : usageMode === 'gel'
-                ? runLabel
-                : ''),
+          ...usageInsert,
+          pcr_primer_assay: assay.assay,
+          pcr_target_count: assay.assay ? assay.targetCount : null,
         })
         .select('id')
         .single();
+      if (
+        submissionError?.message?.includes('pcr_primer_assay') ||
+        submissionError?.message?.includes('pcr_target_count')
+      ) {
+        const fallback = await supabase
+          .from('inventory_lab_usage_submissions')
+          .insert(usageInsert)
+          .select('id')
+          .single();
+        submission = fallback.data;
+        submissionError = fallback.error;
+      }
       if (submissionError || !submission) {
         return abortUnrecordedUsage(supabase, {
           message: submissionError?.message || 'Could not save the usage log.',

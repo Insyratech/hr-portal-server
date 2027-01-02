@@ -22,6 +22,11 @@ export type PcrPrimerInput = {
   unit?: string | null;
 };
 
+export type PcrPrimerAssay = 'singleplex' | 'multiplex';
+
+export const PCR_MULTIPLEX_MIN_TARGETS = 2;
+export const PCR_MULTIPLEX_MAX_TARGETS = 20;
+
 export type PcrUsageInput = {
   recipeCatalogItemId: string | null;
   masterMixCatalogItemId?: string | null;
@@ -35,6 +40,8 @@ export type PcrUsageInput = {
   nfwVolumePerReaction?: number | null;
   nfwUnit?: string | null;
   primerUsed?: boolean | null;
+  primerAssay?: PcrPrimerAssay | null;
+  primerTargetCount?: number | null;
   primers?: PcrPrimerInput[] | null;
   dnaSource?: 'inventory' | 'manual' | null;
   dnaLotId?: string | null;
@@ -88,6 +95,71 @@ export function isNfwName(name: string): boolean {
 
 export function isPrimerName(name: string): boolean {
   return /\bprimers?\b/i.test(name);
+}
+
+export function resolvePcrPrimerAssay(input: {
+  primerUsed?: boolean | null;
+  primerAssay?: string | null;
+  primerTargetCount?: number | null;
+  primers?: PcrPrimerInput[] | null;
+}): {
+  assay: PcrPrimerAssay | null;
+  targetCount: number;
+  primers: PcrPrimerInput[];
+} {
+  if (!input.primerUsed) {
+    return { assay: null, targetCount: 0, primers: [] };
+  }
+  const assay = input.primerAssay === 'multiplex' || input.primerAssay === 'singleplex'
+    ? input.primerAssay
+    : null;
+  if (!assay) {
+    throw new AppError(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      'Choose singleplex or multiplex.',
+      400,
+    );
+  }
+  const primers = input.primers ?? [];
+  if (assay === 'singleplex') {
+    if (primers.length !== 1) {
+      throw new AppError(
+        API_ERROR_CODES.VALIDATION_ERROR,
+        'Singleplex uses one primer.',
+        400,
+      );
+    }
+    return { assay, targetCount: 1, primers };
+  }
+  const targetCount = Number(input.primerTargetCount);
+  if (
+    !Number.isInteger(targetCount) ||
+    targetCount < PCR_MULTIPLEX_MIN_TARGETS ||
+    targetCount > PCR_MULTIPLEX_MAX_TARGETS
+  ) {
+    throw new AppError(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      `Multiplex needs ${PCR_MULTIPLEX_MIN_TARGETS} to ${PCR_MULTIPLEX_MAX_TARGETS} targets.`,
+      400,
+    );
+  }
+  if (primers.length !== targetCount) {
+    throw new AppError(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      `Select one primer for each of the ${targetCount} targets.`,
+      400,
+    );
+  }
+  return { assay, targetCount, primers };
+}
+
+export function pcrPrimerAssayNote(
+  assay: PcrPrimerAssay | null,
+  targetCount: number,
+): string {
+  if (!assay) return '';
+  if (assay === 'singleplex') return 'Singleplex · 1 target';
+  return `Multiplex · ${targetCount} targets`;
 }
 
 export function isDnaTemplateName(name: string): boolean {
@@ -518,26 +590,28 @@ export async function buildPcrUsageLines(
   }
 
   if (input.primerUsed) {
-    const primers = input.primers ?? [];
-    if (!primers.length) {
-      throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Add at least one primer.', 400);
-    }
-    if (primers.length > 12) {
-      throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'At most 12 primers are allowed.', 400);
-    }
-    for (const [index, primer] of primers.entries()) {
+    const resolved = resolvePcrPrimerAssay(input);
+    for (const [index, primer] of resolved.primers.entries()) {
       const lotId = (primer.lotId ?? '').trim();
+      const label =
+        resolved.assay === 'multiplex' ? `Target ${index + 1} primer` : `Primer ${index + 1}`;
       if (!lotId) {
-        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, `Select primer ${index + 1}.`, 400);
+        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, `Select ${label.toLowerCase()}.`, 400);
       }
-      const lot = await loadInsideLabLot(supabase, centralQrId, lotId, `Primer ${index + 1}`);
+      const lot = await loadInsideLabLot(supabase, centralQrId, lotId, label);
       const name = catalogName(lot);
       if (!isPrimerName(name) && userAddedRoles.get(lot.id) !== 'primer') {
         throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, `Selected vial is not a primer.`, 400);
       }
-      const volume = requirePositiveVolume(primer.volumePerReaction, `Primer ${index + 1} volume`);
-      const unit = requireUnit(primer.unit, `Primer ${index + 1}`);
-      lines.push(lineFromLot(lot, name, volume, unit, input.quantityMultiplier));
+      const volume = requirePositiveVolume(primer.volumePerReaction, `${label} volume`);
+      const unit = requireUnit(primer.unit, label);
+      const lineName =
+        resolved.assay === 'multiplex' ? `Target ${index + 1} · ${name}` : name;
+      const line = lineFromLot(lot, lineName, volume, unit, input.quantityMultiplier);
+      if (resolved.assay === 'multiplex') {
+        line.notes = `Target ${index + 1} · ${line.notes}`;
+      }
+      lines.push(line);
     }
   }
 

@@ -2102,6 +2102,10 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
           nfwVolumePerReaction: Type.Optional(Type.Union([Type.Number(), Type.Null()])),
           nfwUnit: Type.Optional(Type.Union([Type.String(), Type.Null()])),
           primerUsed: Type.Optional(Type.Union([Type.Boolean(), Type.Null()])),
+          primerAssay: Type.Optional(
+            Type.Union([Type.Literal('singleplex'), Type.Literal('multiplex'), Type.Null()]),
+          ),
+          primerTargetCount: Type.Optional(Type.Union([Type.Integer(), Type.Null()])),
           primers: Type.Optional(
             Type.Union([
               Type.Array(
@@ -2110,7 +2114,7 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
                   volumePerReaction: Type.Number(),
                   unit: Type.Optional(Type.Union([Type.String(), Type.Null()])),
                 }),
-                { maxItems: 12 },
+                { maxItems: 20 },
               ),
               Type.Null(),
             ]),
@@ -2177,6 +2181,8 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
             nfwVolumePerReaction?: number | null;
             nfwUnit?: string | null;
             primerUsed?: boolean | null;
+            primerAssay?: 'singleplex' | 'multiplex' | null;
+            primerTargetCount?: number | null;
             primers?: Array<{
               lotId: string;
               volumePerReaction: number;
