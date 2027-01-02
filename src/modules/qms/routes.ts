@@ -36,6 +36,7 @@ import { createQmsTestingConsumablesService } from './testing-consumables-servic
 import { createQmsPgxExtractionService } from './pgx-extraction-service';
 import { createQmsPgxManualExtractionService } from './pgx-manual-extraction-service';
 import { createQmsDailySampleProcessingService } from './daily-sample-processing-service';
+import { createQmsChangeControlService } from './change-control-service';
 import { createQmsWorkflowService } from './workflow-service';
 
 function metaOf(request: { ip: string; headers: { 'user-agent'?: string } }) {
@@ -1550,6 +1551,80 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
       requireDb(app, request);
       const { id } = request.params as { id: string };
       const result = await dailySampleProcessingSvc().download(request.user!, id);
+      return reply
+        .header('Content-Type', 'application/pdf')
+        .header(
+          'Content-Disposition',
+          `attachment; filename="${result.documentId.replaceAll('/', '-')}.pdf"`,
+        )
+        .send(result.pdf);
+    },
+  );
+
+  const changeControlSvc = () => createQmsChangeControlService(app.db!, env);
+  const changeControlParams = Type.Object({ id: Type.String({ format: 'uuid' }) });
+  const changeControlBody = Type.Record(Type.String(), Type.Unknown());
+
+  app.get('/api/v1/qms/change-control', { preHandler: [requireAuth()] }, async (request) => {
+    requireDb(app, request);
+    return ok(await changeControlSvc().list(request.user!));
+  });
+
+  app.get('/api/v1/qms/change-control/lookups', { preHandler: [requireAuth()] }, async (request) => {
+    requireDb(app, request);
+    return ok(await changeControlSvc().lookups(request.user!));
+  });
+
+  app.post('/api/v1/qms/change-control', { preHandler: [requireAuth()] }, async (request) => {
+    requireDb(app, request);
+    return ok(await changeControlSvc().start(request.user!, metaOf(request)));
+  });
+
+  app.get(
+    '/api/v1/qms/change-control/:id',
+    { preHandler: [requireAuth()], schema: { params: changeControlParams } },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await changeControlSvc().get(request.user!, id));
+    },
+  );
+
+  app.put(
+    '/api/v1/qms/change-control/:id',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: changeControlParams, body: changeControlBody },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await changeControlSvc().save(request.user!, id, request.body, metaOf(request)));
+    },
+  );
+
+  app.post(
+    '/api/v1/qms/change-control/:id/complete',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: changeControlParams, body: changeControlBody },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(
+        await changeControlSvc().complete(request.user!, id, request.body, metaOf(request)),
+      );
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/change-control/:id/pdf',
+    { preHandler: [requireAuth()], schema: { params: changeControlParams } },
+    async (request, reply) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      const result = await changeControlSvc().download(request.user!, id);
       return reply
         .header('Content-Type', 'application/pdf')
         .header(

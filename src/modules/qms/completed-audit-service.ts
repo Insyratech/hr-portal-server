@@ -5,12 +5,7 @@ import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
-import {
-  assertCanAccessQmsDepartment,
-  assertCanSubmitToDepartment,
-  type RequestMeta,
-} from './access';
-import { loadQmsPortalAccess } from './portal-access';
+import { assertCanUseQmsForms, type RequestMeta } from './access';
 import type { QmsStorageDriver } from './storage';
 import { createQmsStorageService, QMS_MAX_UPLOAD_BYTES } from './storage-service';
 import { createQmsWorkflowService } from './workflow-service';
@@ -132,8 +127,7 @@ export function createQmsCompletedAuditService(
   return {
     list(actor: RequestUser, departmentId: string, all: boolean) {
       return withMigrationErrors(async () => {
-        const access = await loadQmsPortalAccess(supabase, actor);
-        assertCanAccessQmsDepartment(access, departmentId);
+        assertCanUseQmsForms(actor);
         const pool = await getPool(env);
         const [items, count] = await Promise.all([
           pool.query<CompletedAuditRow>(
@@ -168,8 +162,7 @@ export function createQmsCompletedAuditService(
       meta: RequestMeta,
     ) {
       return withMigrationErrors(async () => {
-        const access = await loadQmsPortalAccess(supabase, actor);
-        assertCanSubmitToDepartment(access, input.departmentId);
+        assertCanUseQmsForms(actor);
         const fileName = input.fileName.trim();
         const extension = fileName.split('.').pop()?.toLowerCase() ?? '';
         const contentType = input.contentType.trim().toLowerCase();
@@ -277,7 +270,7 @@ export function createQmsCompletedAuditService(
           ? await workflow.createSubmissionUploadUrl(actor, submissionId, file, meta)
           : await storage.createUploadSession(
               actor,
-              { ...file, departmentId: input.departmentId },
+              { ...file, departmentId: input.departmentId, allowFormUpload: true },
               meta,
             );
 
@@ -342,9 +335,8 @@ export function createQmsCompletedAuditService(
 
     complete(actor: RequestUser, id: string, meta: RequestMeta) {
       return withMigrationErrors(async () => {
-        const access = await loadQmsPortalAccess(supabase, actor);
+        assertCanUseQmsForms(actor);
         const row = await loadAudit(id);
-        assertCanSubmitToDepartment(access, row.department_id);
         if (row.uploaded_by !== actor.employeeId) {
           throw new AppError(
             API_ERROR_CODES.FORBIDDEN,
@@ -400,9 +392,8 @@ export function createQmsCompletedAuditService(
 
     download(actor: RequestUser, id: string, publicApiBase: string, meta: RequestMeta) {
       return withMigrationErrors(async () => {
-        const access = await loadQmsPortalAccess(supabase, actor);
+        assertCanUseQmsForms(actor);
         const row = await loadAudit(id);
-        assertCanAccessQmsDepartment(access, row.department_id);
         if (!row.is_complete) invalid('This audit upload is not complete.');
         return storage.createDownloadSession(actor, row.storage_object_id, publicApiBase, meta);
       });

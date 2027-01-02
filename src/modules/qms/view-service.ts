@@ -4,7 +4,7 @@ import { getPool } from '../../db/pool';
 import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
-import { assertCanAccessQmsDepartment } from './access';
+import { assertCanAccessQmsDepartment, assertCanUseQmsForms } from './access';
 import { ASSAY_QC_CODE } from './assay-qc';
 import { createQmsAssayQcService } from './assay-qc-service';
 import { BMR_CODE, isBmrCode, PRODUCTION_BMR_CODE, TESTING_BMR_CODE } from './bmr';
@@ -24,6 +24,8 @@ import { PGX_MANUAL_EXTRACTION_CODE } from './pgx-manual-extraction';
 import { createQmsPgxManualExtractionService } from './pgx-manual-extraction-service';
 import { DAILY_SAMPLE_PROCESSING_CODE } from './daily-sample-processing';
 import { createQmsDailySampleProcessingService } from './daily-sample-processing-service';
+import { CHANGE_CONTROL_CODE } from './change-control';
+import { createQmsChangeControlService } from './change-control-service';
 import {
   previewFileName,
   renderIssuedFormPdf,
@@ -59,6 +61,7 @@ const FILE_KEY_TEMPLATES: Record<string, { kind: 'form' | 'policy'; code: string
   'NAME:pgx automated extraction': [{ kind: 'form', code: PGX_EXTRACTION_CODE }],
   'NAME:pgx manual extraction': [{ kind: 'form', code: PGX_MANUAL_EXTRACTION_CODE }],
   'NAME:daily sample processing report': [{ kind: 'form', code: DAILY_SAMPLE_PROCESSING_CODE }],
+  'NAME:change control form': [{ kind: 'form', code: CHANGE_CONTROL_CODE }],
   'NAME:employee memorandum': [{ kind: 'form', code: 'HR_MEMORANDUM_30M' }],
   'NAME:employee memorandum insyra': [{ kind: 'form', code: 'HR_MEMORANDUM_INSYRA' }],
   'NAME:employee leave policy': [{ kind: 'policy', code: 'EMPLOYEE_LEAVE_POLICY' }],
@@ -130,7 +133,6 @@ export function createQmsViewService(supabase: HrDataClient, env: Env) {
       if (!UUID.test(id)) {
         throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Issued document not found.', 404);
       }
-      const access = await loadQmsPortalAccess(supabase, actor);
       const pool = await getPool(env);
       const result = await pool.query<IssuePreviewRow>(
         `select id, template_code, department_id, file_number, document_id, document_title,
@@ -143,9 +145,13 @@ export function createQmsViewService(supabase: HrDataClient, env: Env) {
       if (!issue) {
         throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Issued document not found.', 404);
       }
-      assertCanAccessQmsDepartment(access, issue.department_id);
-
       const policy = findPolicyDocument(issue.template_code);
+      if (policy) {
+        const access = await loadQmsPortalAccess(supabase, actor);
+        assertCanAccessQmsDepartment(access, issue.department_id);
+      } else {
+        assertCanUseQmsForms(actor);
+      }
       if (policy) {
         const pdf = renderPolicyPdf(policy, {
           fileNumber: issue.file_number,
@@ -200,6 +206,25 @@ export function createQmsViewService(supabase: HrDataClient, env: Env) {
           [issue.id],
         );
         const record = extraction.rows[0];
+        if (record) {
+          preparedByName = record.created_by_name;
+          completedAt = record.completed_at
+            ? new Date(record.completed_at).toISOString()
+            : issue.downloaded_at;
+        }
+      }
+
+      if (template.code === CHANGE_CONTROL_CODE) {
+        const report = await pool.query<{
+          created_by_name: string;
+          completed_at: string | Date | null;
+        }>(
+          `select created_by_name, completed_at
+             from public.qms_change_control_records
+            where form_issue_id = $1::uuid`,
+          [issue.id],
+        );
+        const record = report.rows[0];
         if (record) {
           preparedByName = record.created_by_name;
           completedAt = record.completed_at
@@ -425,6 +450,12 @@ export function createQmsViewService(supabase: HrDataClient, env: Env) {
                 )
             : template.code === DAILY_SAMPLE_PROCESSING_CODE
               ? createQmsDailySampleProcessingService(supabase, env).renderIssued(
+                  issue.form_payload,
+                  { fileNumber: issue.file_number, documentId: issue.document_id },
+                  issue.version,
+                )
+            : template.code === CHANGE_CONTROL_CODE
+              ? createQmsChangeControlService(supabase, env).renderIssued(
                   issue.form_payload,
                   { fileNumber: issue.file_number, documentId: issue.document_id },
                   issue.version,

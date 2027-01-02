@@ -6,7 +6,7 @@ import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
-import { assertCanAccessQmsDepartment, assertHasQmsPortalAccess, type RequestMeta } from './access';
+import { assertCanUseQmsForms, type RequestMeta } from './access';
 import { ASSAY_QC_CODE } from './assay-qc';
 import { isBmrCode } from './bmr';
 import { EXPERIMENT_PLANNING_CODE } from './experiment-planning';
@@ -17,6 +17,7 @@ import { TESTING_CONSUMABLES_CODE } from './testing-consumables';
 import { PGX_EXTRACTION_CODE } from './pgx-extraction';
 import { PGX_MANUAL_EXTRACTION_CODE } from './pgx-manual-extraction';
 import { DAILY_SAMPLE_PROCESSING_CODE } from './daily-sample-processing';
+import { CHANGE_CONTROL_CODE } from './change-control';
 import { isFacilityRoster, rosterColumnsFor } from './facility-rosters';
 import { renderFormPdf } from './form-pdf';
 import { previewFileName, renderFormTemplatePreview, type PreviewPdf } from './form-preview';
@@ -34,7 +35,6 @@ import {
   sequenceStartFor,
   type QmsFormTemplate,
 } from './form-templates';
-import { loadQmsPortalAccess } from './portal-access';
 
 export type QmsFormTemplateView = {
   code: string;
@@ -111,7 +111,14 @@ function mapReferenceDocument(row: ReferenceDocumentRow): QmsReferenceDocument {
   };
 }
 
-type DepartmentRow = { id: string; code: string; name: string };
+type DepartmentRow = {
+  id: string;
+  code: string;
+  name: string;
+  gcs_folder_prefix: string;
+  parent_code: string | null;
+  parent_name: string | null;
+};
 
 type IssueRow = {
   id: string;
@@ -133,7 +140,7 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
   async function departmentsByCode(): Promise<Map<string, DepartmentRow>> {
     const { data, error } = await supabase
       .from('qms_departments')
-      .select('id, code, name')
+      .select('id, code, name, gcs_folder_prefix, parent_code, parent_name')
       .eq('is_active', true);
     if (error) {
       throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load QMS departments.', 500);
@@ -203,15 +210,13 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
 
   return {
     async listTemplates(actor: RequestUser): Promise<QmsFormTemplateView[]> {
-      const access = await loadQmsPortalAccess(supabase, actor);
-      assertHasQmsPortalAccess(access);
+      assertCanUseQmsForms(actor);
       const departments = await departmentsByCode();
       const financialYear = financialYearLabel(new Date());
       const views: QmsFormTemplateView[] = [];
       for (const template of QMS_FORM_TEMPLATES) {
         const department = departments.get(template.departmentCode);
         if (!department) continue;
-        if (!access.highAuthority && !access.departmentIds.has(department.id)) continue;
         const sequenceNo = await nextSequence(template, financialYear);
         let fileNumber: string;
         try {
@@ -229,6 +234,7 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
               template.code === PGX_EXTRACTION_CODE ||
               template.code === PGX_MANUAL_EXTRACTION_CODE ||
               template.code === DAILY_SAMPLE_PROCESSING_CODE ||
+              template.code === CHANGE_CONTROL_CODE ||
               template.code === IT_MONTHLY_AUDIT_CODE) &&
             error instanceof AppError &&
             error.statusCode === 503
@@ -338,8 +344,7 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
     },
 
     async listIssues(actor: RequestUser): Promise<QmsFormIssue[]> {
-      const access = await loadQmsPortalAccess(supabase, actor);
-      assertHasQmsPortalAccess(access);
+      assertCanUseQmsForms(actor);
       const pool = await getPool(env);
       const result = await pool.query<IssueRow>(
         `select id, template_code, department_id, file_number, document_id, document_title,
@@ -348,35 +353,32 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
            from public.qms_form_issues
           order by downloaded_at desc`,
       );
-      return result.rows
-        .filter((row) => access.highAuthority || access.departmentIds.has(row.department_id))
-        .map(mapIssue);
+      return result.rows.map(mapIssue);
     },
 
     async exportRegister(actor: RequestUser, scope: RegisterExportScope = {}): Promise<Buffer> {
       const issues = await this.listIssues(actor);
-      const access = await loadQmsPortalAccess(supabase, actor);
-      if (scope.departmentId && !access.departmentIds.has(scope.departmentId)) {
-        throw new AppError(
-          API_ERROR_CODES.FORBIDDEN,
-          'You cannot export the register for this department.',
-          403,
-        );
+      const departments = [...(await departmentsByCode()).values()].map((department) => ({
+        id: department.id,
+        code: department.code,
+        name: department.name,
+        gcsFolderPrefix: department.gcs_folder_prefix,
+        parentCode: department.parent_code,
+        parentName: department.parent_name,
+      }));
+      if (scope.departmentId && !departments.some((department) => department.id === scope.departmentId)) {
+        throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Department not found.', 404);
       }
       if (
         scope.parentCode &&
-        !access.departments.some(
+        !departments.some(
           (department) =>
             department.code === scope.parentCode || department.parentCode === scope.parentCode,
         )
       ) {
-        throw new AppError(
-          API_ERROR_CODES.FORBIDDEN,
-          'You cannot export the register for this department.',
-          403,
-        );
+        throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Department not found.', 404);
       }
-      return buildRegisterWorkbook(issues, access.departments, scope);
+      return buildRegisterWorkbook(issues, departments, scope);
     },
 
     async issueForm(
@@ -389,13 +391,12 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
       if (!template) {
         throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Form template not found.', 404);
       }
-      const access = await loadQmsPortalAccess(supabase, actor);
+      assertCanUseQmsForms(actor);
       const departments = await departmentsByCode();
       const department = departments.get(template.departmentCode);
       if (!department) {
         throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Form department is not configured.', 404);
       }
-      assertCanAccessQmsDepartment(access, department.id);
       if (isBmrCode(template.code)) {
         throw new AppError(
           API_ERROR_CODES.VALIDATION_ERROR,
@@ -463,6 +464,13 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
         throw new AppError(
           API_ERROR_CODES.VALIDATION_ERROR,
           'Complete the daily sample processing report before downloading the report.',
+          400,
+        );
+      }
+      if (template.code === CHANGE_CONTROL_CODE) {
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'Complete the change control form before downloading the report.',
           400,
         );
       }

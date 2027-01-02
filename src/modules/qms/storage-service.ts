@@ -5,8 +5,8 @@ import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
 import {
-  assertCanAccessQmsDepartment,
-  assertHasQmsPortalAccess,
+  assertCanUseQmsForms,
+  canAccessQmsDepartment,
   type RequestMeta,
 } from './access';
 import { loadQmsPortalAccess } from './portal-access';
@@ -122,11 +122,21 @@ export function createQmsStorageService(
         contentType: string;
         sizeBytes: number;
         publicApiBase: string;
+        allowFormUpload?: boolean;
       },
       meta: RequestMeta,
     ): Promise<QmsStorageUploadSession> {
       const access = await loadQmsPortalAccess(supabase, actor);
-      assertCanAccessQmsDepartment(access, input.departmentId);
+      if (!canAccessQmsDepartment(access, input.departmentId)) {
+        if (!input.allowFormUpload) {
+          throw new AppError(
+            API_ERROR_CODES.FORBIDDEN,
+            'You cannot access documents for this department.',
+            403,
+          );
+        }
+        assertCanUseQmsForms(actor);
+      }
 
       if (!Number.isFinite(input.sizeBytes) || input.sizeBytes <= 0) {
         throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'File size is required.', 400);
@@ -220,7 +230,6 @@ export function createQmsStorageService(
       meta: RequestMeta,
     ): Promise<QmsStorageObjectSummary> {
       const access = await loadQmsPortalAccess(supabase, actor);
-      assertHasQmsPortalAccess(access);
 
       const { data: row, error } = await supabase
         .from('qms_storage_objects')
@@ -235,7 +244,16 @@ export function createQmsStorageService(
       }
 
       const existing = row as StorageObjectRow;
-      assertCanAccessQmsDepartment(access, existing.department_id);
+      if (!canAccessQmsDepartment(access, existing.department_id)) {
+        assertCanUseQmsForms(actor);
+        if (existing.uploaded_by !== actor.employeeId) {
+          throw new AppError(
+            API_ERROR_CODES.FORBIDDEN,
+            'Only the uploader can complete this upload.',
+            403,
+          );
+        }
+      }
 
       if (existing.status === 'UPLOADED') {
         return mapObject(existing);
@@ -305,7 +323,6 @@ export function createQmsStorageService(
       meta: RequestMeta,
     ): Promise<QmsStorageDownloadSession> {
       const access = await loadQmsPortalAccess(supabase, actor);
-      assertHasQmsPortalAccess(access);
 
       const { data: row, error } = await supabase
         .from('qms_storage_objects')
@@ -320,7 +337,18 @@ export function createQmsStorageService(
       }
 
       const existing = row as StorageObjectRow;
-      assertCanAccessQmsDepartment(access, existing.department_id);
+      if (!canAccessQmsDepartment(access, existing.department_id)) {
+        assertCanUseQmsForms(actor);
+        const linked = await supabase
+          .from('qms_completed_audits')
+          .select('id')
+          .eq('storage_object_id', objectId)
+          .eq('is_complete', true)
+          .maybeSingle();
+        if (linked.error || !linked.data) {
+          throw new AppError(API_ERROR_CODES.FORBIDDEN, 'You cannot download this file.', 403);
+        }
+      }
       if (existing.status !== 'UPLOADED') {
         throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Object is not ready for download.', 400);
       }

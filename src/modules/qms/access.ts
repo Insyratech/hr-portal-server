@@ -43,6 +43,16 @@ export function assertHasQmsPortalAccess(access: QmsPortalAccess): void {
   throw new AppError(API_ERROR_CODES.FORBIDDEN, 'You do not have QMS document access.', 403);
 }
 
+/** Every signed-in employee can open and fill QMS forms. */
+export function assertCanUseQmsForms(actor: RequestUser): void {
+  if (actor.employeeId) return;
+  throw new AppError(API_ERROR_CODES.FORBIDDEN, 'You cannot use QMS forms.', 403);
+}
+
+export function canAccessQmsDepartment(access: QmsPortalAccess, departmentId: string): boolean {
+  return access.highAuthority || access.departmentIds.has(departmentId);
+}
+
 export function assertCanAccessQmsDepartment(access: QmsPortalAccess, departmentId: string): void {
   assertHasQmsPortalAccess(access);
   if (access.highAuthority || access.departmentIds.has(departmentId)) return;

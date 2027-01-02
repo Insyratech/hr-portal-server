@@ -8,7 +8,7 @@ import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
 import { displayLabId, displayManufacturerLot } from '../inventory/lot-identity';
-import { assertCanAccessQmsDepartment, type RequestMeta } from './access';
+import { assertCanUseQmsForms, type RequestMeta } from './access';
 import {
   ASSAY_QC_CODE,
   ASSAY_QC_MAX_IMAGES,
@@ -28,7 +28,6 @@ import {
 } from './assay-qc';
 import { renderAssayQcPdf, type AssayQcPdfImage } from './assay-qc-pdf';
 import { findFormTemplate, formatDocumentId } from './form-templates';
-import { loadQmsPortalAccess } from './portal-access';
 import { buildUploadObjectKey, type QmsStorageDriver } from './storage';
 import { QMS_MAX_UPLOAD_BYTES } from './storage-service';
 
@@ -119,7 +118,7 @@ export function createQmsAssayQcService(
   driver: QmsStorageDriver,
 ) {
   async function department(actor: RequestUser) {
-    const access = await loadQmsPortalAccess(supabase, actor);
+    assertCanUseQmsForms(actor);
     const pool = await getPool(env);
     const result = await pool.query<{ id: string }>(
       'select id from public.qms_departments where code = $1 and is_active',
@@ -129,7 +128,6 @@ export function createQmsAssayQcService(
     if (!id) {
       throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Testing department is not configured.', 404);
     }
-    assertCanAccessQmsDepartment(access, id);
     return id;
   }
 

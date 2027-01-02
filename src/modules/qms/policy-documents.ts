@@ -16,6 +16,7 @@ export const FORM_FILE_KEYS = [
   'NAME:batch id generation',
   'NAME:file closure certificate',
   'NAME:testing consumables',
+  'NAME:change control form',
   'NAME:employee memorandum',
   'NAME:employee memorandum insyra',
 ] as const;

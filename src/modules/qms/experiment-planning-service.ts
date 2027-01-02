@@ -8,7 +8,7 @@ import { istCalendar } from '../../shared/ist-format';
 import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
 import { displayLabId, displayManufacturerLot } from '../inventory/lot-identity';
-import { assertCanAccessQmsDepartment, type RequestMeta } from './access';
+import { assertCanUseQmsForms, type RequestMeta } from './access';
 import type {
   AssayQcInstrumentSelection,
   AssayQcLotSelection,
@@ -23,7 +23,6 @@ import {
 } from './experiment-planning';
 import { renderExperimentPlanningPdf } from './experiment-planning-pdf';
 import { findFormTemplate, formatDocumentId } from './form-templates';
-import { loadQmsPortalAccess } from './portal-access';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -99,7 +98,7 @@ function personFrom(row: ExperimentPlanningRow) {
 
 export function createQmsExperimentPlanningService(supabase: HrDataClient, env: Env) {
   async function department(actor: RequestUser) {
-    const access = await loadQmsPortalAccess(supabase, actor);
+    assertCanUseQmsForms(actor);
     const pool = await getPool(env);
     const result = await pool.query<{ id: string }>(
       'select id from public.qms_departments where code = $1 and is_active',
@@ -109,7 +108,6 @@ export function createQmsExperimentPlanningService(supabase: HrDataClient, env: 
     if (!id) {
       throw new AppError(API_ERROR_CODES.NOT_FOUND, 'R&D department is not configured.', 404);
     }
-    assertCanAccessQmsDepartment(access, id);
     return id;
   }
 

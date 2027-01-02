@@ -41,6 +41,8 @@ import {
   emptyDailySampleProcessingPdfData,
   renderDailySampleProcessingPdf,
 } from './daily-sample-processing-pdf';
+import { CHANGE_CONTROL_CODE } from './change-control';
+import { emptyChangeControlPdfData, renderChangeControlPdf } from './change-control-pdf';
 import { renderBmrPdf } from './bmr-pdf';
 import {
   FACILITY_DAILY_CODE,
@@ -276,6 +278,12 @@ export async function renderFormTemplatePreview(
     return renderDailySampleProcessingPdf(
       template,
       emptyDailySampleProcessingPdfData(identity, template.version),
+    );
+  }
+  if (template.code === CHANGE_CONTROL_CODE) {
+    return renderChangeControlPdf(
+      template,
+      emptyChangeControlPdfData(identity, template.version),
     );
   }
 
@@ -548,6 +556,13 @@ export async function renderIssuedFormPdf(
     throw new AppError(
       API_ERROR_CODES.CONFLICT,
       'Open the issued daily sample processing report to preview the completed copy.',
+      409,
+    );
+  }
+  if (template.code === CHANGE_CONTROL_CODE) {
+    throw new AppError(
+      API_ERROR_CODES.CONFLICT,
+      'Open the issued change control form to preview the completed copy.',
       409,
     );
   }

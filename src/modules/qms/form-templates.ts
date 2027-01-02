@@ -11,6 +11,7 @@ import { TESTING_CONSUMABLES_CODE } from './testing-consumables';
 import { PGX_EXTRACTION_CODE } from './pgx-extraction';
 import { PGX_MANUAL_EXTRACTION_CODE } from './pgx-manual-extraction';
 import { DAILY_SAMPLE_PROCESSING_CODE } from './daily-sample-processing';
+import { CHANGE_CONTROL_CODE } from './change-control';
 import {
   isMemorandum,
   MEMORANDUM_30M_CODE,
@@ -419,6 +420,22 @@ export const QMS_FORM_TEMPLATES: readonly QmsFormTemplate[] = [
     documentType: 'REPORT',
     version: '01',
     idSegment: 'DSP',
+    formReference: null,
+    isoStandard: 'ISO 15189:2022',
+    requiresReferenceDocument: false,
+    approvedBy: '',
+    verifiedBy: null,
+    sequenceStartByYear: {},
+    fields: [],
+  },
+  {
+    code: CHANGE_CONTROL_CODE,
+    departmentCode: 'QA',
+    departmentLabel: 'QA & QC',
+    name: 'Change Control Form',
+    documentType: 'REPORT',
+    version: '01',
+    idSegment: 'CC',
     formReference: null,
     isoStandard: 'ISO 15189:2022',
     requiresReferenceDocument: false,

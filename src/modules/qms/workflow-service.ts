@@ -8,8 +8,10 @@ import { syncFormIssueControlStatus } from './form-register';
 import {
   assertCanAccessQmsDepartment,
   assertCanSubmitToDepartment,
+  assertCanUseQmsForms,
   assertHasQmsPortalAccess,
   assertIsQmsHighAuthority,
+  canAccessQmsDepartment,
   type RequestMeta,
 } from './access';
 import { loadQmsPortalAccess } from './portal-access';
@@ -384,7 +386,25 @@ export function createQmsWorkflowService(
       meta: RequestMeta,
     ): Promise<QmsSubmission> {
       const access = await loadQmsPortalAccess(supabase, actor);
-      assertCanSubmitToDepartment(access, input.departmentId);
+      if (!canAccessQmsDepartment(access, input.departmentId)) {
+        assertCanUseQmsForms(actor);
+        const code = (input.proposedDocumentCode ?? '').trim();
+        const issue = code
+          ? await supabase
+              .from('qms_form_issues')
+              .select('id')
+              .eq('department_id', input.departmentId)
+              .eq('document_id', code)
+              .maybeSingle()
+          : { data: null, error: null };
+        if (issue.error || !issue.data) {
+          throw new AppError(
+            API_ERROR_CODES.FORBIDDEN,
+            'You cannot access documents for this department.',
+            403,
+          );
+        }
+      }
 
       if (input.submissionKind === 'NEW_DOCUMENT') {
         const code = (input.proposedDocumentCode ?? '').trim().toUpperCase();
@@ -548,9 +568,13 @@ export function createQmsWorkflowService(
 
     async getSubmission(actor: RequestUser, id: string): Promise<QmsSubmission> {
       const access = await loadQmsPortalAccess(supabase, actor);
-      assertHasQmsPortalAccess(access);
       const row = await loadSubmission(id);
-      assertCanAccessQmsDepartment(access, row.department_id);
+      if (!canAccessQmsDepartment(access, row.department_id)) {
+        assertCanUseQmsForms(actor);
+        if (row.submitted_by !== actor.employeeId) {
+          throw new AppError(API_ERROR_CODES.FORBIDDEN, 'You cannot access this submission.', 403);
+        }
+      }
       return mapSubmission(row);
     },
 
@@ -562,7 +586,7 @@ export function createQmsWorkflowService(
     ): Promise<QmsStorageUploadSession & { submissionId: string }> {
       const access = await loadQmsPortalAccess(supabase, actor);
       const row = await loadSubmission(submissionId);
-      assertCanSubmitToDepartment(access, row.department_id);
+      if (!canAccessQmsDepartment(access, row.department_id)) assertCanUseQmsForms(actor);
 
       if (row.status !== 'UPLOADED') {
         throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Upload is only allowed before submit.', 400);
@@ -682,7 +706,7 @@ export function createQmsWorkflowService(
     ): Promise<QmsSubmission> {
       const access = await loadQmsPortalAccess(supabase, actor);
       const row = await loadSubmission(submissionId);
-      assertCanSubmitToDepartment(access, row.department_id);
+      if (!canAccessQmsDepartment(access, row.department_id)) assertCanUseQmsForms(actor);
       if (row.status !== 'UPLOADED') {
         throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Cannot attach upload in this status.', 400);
       }
@@ -708,7 +732,7 @@ export function createQmsWorkflowService(
     ): Promise<QmsSubmission> {
       const access = await loadQmsPortalAccess(supabase, actor);
       const row = await loadSubmission(submissionId);
-      assertCanSubmitToDepartment(access, row.department_id);
+      if (!canAccessQmsDepartment(access, row.department_id)) assertCanUseQmsForms(actor);
       if (row.submitted_by !== actor.employeeId && !access.highAuthority) {
         throw new AppError(API_ERROR_CODES.FORBIDDEN, 'Only the submitter can submit this for review.', 403);
       }

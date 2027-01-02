@@ -8,7 +8,7 @@ import { AppError } from '../../shared/errors/app-error';
 import { istCalendar } from '../../shared/ist-format';
 import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
-import { assertCanAccessQmsDepartment, type RequestMeta } from './access';
+import { assertCanUseQmsForms, type RequestMeta } from './access';
 import {
   PGX_MANUAL_EXTRACTION_CODE,
   emptyPgxManualExtractionPayload,
@@ -20,7 +20,6 @@ import {
   type PgxManualExtractionPdfImage,
 } from './pgx-manual-extraction-pdf';
 import { findFormTemplate, formatDocumentId } from './form-templates';
-import { loadQmsPortalAccess } from './portal-access';
 import { buildUploadObjectKey, type QmsStorageDriver } from './storage';
 import { QMS_MAX_UPLOAD_BYTES } from './storage-service';
 
@@ -99,7 +98,7 @@ export function createQmsPgxManualExtractionService(
   driver: QmsStorageDriver,
 ) {
   async function department(actor: RequestUser) {
-    const access = await loadQmsPortalAccess(supabase, actor);
+    assertCanUseQmsForms(actor);
     const pool = await getPool(env);
     const result = await pool.query<{ id: string }>(
       'select id from public.qms_departments where code = $1 and is_active',
@@ -109,7 +108,6 @@ export function createQmsPgxManualExtractionService(
     if (!id) {
       throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Testing department is not configured.', 404);
     }
-    assertCanAccessQmsDepartment(access, id);
     return id;
   }
 

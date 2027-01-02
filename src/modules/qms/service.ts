@@ -521,11 +521,36 @@ export function createQmsService(supabase: HrDataClient) {
 
     async getMyAccess(actor: RequestUser): Promise<QmsMyAccess> {
       const access = await loadQmsPortalAccess(supabase, actor);
+      const { data, error } = await supabase
+        .from('qms_departments')
+        .select('id, code, name, gcs_folder_prefix, parent_code, parent_name')
+        .eq('is_active', true)
+        .order('sort_order')
+        .order('name');
+      if (error) {
+        throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load QMS departments.', 500);
+      }
+      const formDepartments = ((data ?? []) as Array<{
+        id: string;
+        code: string;
+        name: string;
+        gcs_folder_prefix: string;
+        parent_code: string | null;
+        parent_name: string | null;
+      }>).map((department) => ({
+        id: department.id,
+        code: department.code,
+        name: department.name,
+        gcsFolderPrefix: department.gcs_folder_prefix,
+        parentCode: department.parent_code,
+        parentName: department.parent_name,
+      }));
       return {
         highAuthority: access.highAuthority,
         departments: access.departments,
         canManageAssignments: access.canManageAssignments,
         hasPortalAccess: access.hasPortalAccess,
+        formDepartments,
       };
     },
 

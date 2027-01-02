@@ -7,7 +7,7 @@ import { AppError } from '../../shared/errors/app-error';
 import { istCalendar } from '../../shared/ist-format';
 import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
-import { assertCanAccessQmsDepartment, type RequestMeta } from './access';
+import { assertCanUseQmsForms, type RequestMeta } from './access';
 import {
   BATCH_ID_GENERATION_CODE,
   emptyBatchIdGenerationPayload,
@@ -16,7 +16,6 @@ import {
 } from './batch-id-generation';
 import { renderBatchIdGenerationPdf } from './batch-id-generation-pdf';
 import { findFormTemplate, formatDocumentId } from './form-templates';
-import { loadQmsPortalAccess } from './portal-access';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -83,7 +82,7 @@ async function withMigrationErrors<T>(action: () => Promise<T>): Promise<T> {
 
 export function createQmsBatchIdGenerationService(supabase: HrDataClient, env: Env) {
   async function department(actor: RequestUser) {
-    const access = await loadQmsPortalAccess(supabase, actor);
+    assertCanUseQmsForms(actor);
     const pool = await getPool(env);
     const result = await pool.query<{ id: string }>(
       'select id from public.qms_departments where code = $1 and is_active',
@@ -93,7 +92,6 @@ export function createQmsBatchIdGenerationService(supabase: HrDataClient, env: E
     if (!id) {
       throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Testing department is not configured.', 404);
     }
-    assertCanAccessQmsDepartment(access, id);
     return id;
   }
 

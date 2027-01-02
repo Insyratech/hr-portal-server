@@ -6,7 +6,7 @@ import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
-import { assertCanAccessQmsDepartment, type RequestMeta } from './access';
+import { assertCanUseQmsForms, type RequestMeta } from './access';
 import {
   isBmrCode,
   parseBmrInitial,
@@ -17,7 +17,6 @@ import {
 } from './bmr';
 import { renderBmrPdf } from './bmr-pdf';
 import { findFormTemplate, formatDocumentId } from './form-templates';
-import { loadQmsPortalAccess } from './portal-access';
 
 type BmrRow = {
   id: string;
@@ -104,7 +103,7 @@ async function withMigrationErrors<T>(action: () => Promise<T>): Promise<T> {
 
 export function createQmsBmrService(supabase: HrDataClient, env: Env) {
   async function department(actor: RequestUser, code: string) {
-    const access = await loadQmsPortalAccess(supabase, actor);
+    assertCanUseQmsForms(actor);
     const pool = await getPool(env);
     const result = await pool.query<{ id: string }>(
       'select id from public.qms_departments where code = $1 and is_active',
@@ -114,7 +113,6 @@ export function createQmsBmrService(supabase: HrDataClient, env: Env) {
     if (!id) {
       throw new AppError(API_ERROR_CODES.NOT_FOUND, 'BMR department is not configured.', 404);
     }
-    assertCanAccessQmsDepartment(access, id);
     return id;
   }
 

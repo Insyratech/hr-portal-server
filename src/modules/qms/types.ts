@@ -79,6 +79,7 @@ export type QmsMyAccess = {
   }>;
   canManageAssignments: boolean;
   hasPortalAccess: boolean;
+  formDepartments: QmsMyAccess['departments'];
 };
 
 export type QmsDocumentListItem = {
