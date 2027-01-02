@@ -1,4 +1,5 @@
 export const MANUAL_PROTOCOL_UNITS = new Set(['mg', 'g', 'ul', 'ml', 'l']);
+export const MANUAL_PROTOCOL_UNIT_LIST = ['mg', 'g', 'ul', 'ml', 'l'] as const;
 
 export function normalizeManualUnit(value: string): string {
   const unit = value.trim().toLowerCase().replace('µ', 'u').replace('μ', 'u');
@@ -23,4 +24,21 @@ export function convertLabQty(qty: number, fromUnit: string, toUnit: string): nu
     return (qty * MASS_TO_MG[from]) / MASS_TO_MG[to];
   }
   return null;
+}
+
+/** Units an inventory manager can choose when correcting a lot unit. */
+export function lotAdjustUnitChoices(currentUnit: string): string[] {
+  const current = normalizeManualUnit(currentUnit);
+  if (MANUAL_PROTOCOL_UNITS.has(current)) return [...MANUAL_PROTOCOL_UNIT_LIST];
+  const trimmed = currentUnit.trim();
+  return trimmed ? [trimmed] : [];
+}
+
+/** True when a lot unit can be corrected to the requested unit without changing the stored numbers. */
+export function canRelabelLotUnit(fromUnit: string, toUnit: string): boolean {
+  const from = normalizeManualUnit(fromUnit);
+  const to = normalizeManualUnit(toUnit);
+  if (!from || !to) return false;
+  if (from === to) return true;
+  return MANUAL_PROTOCOL_UNITS.has(from) && MANUAL_PROTOCOL_UNITS.has(to);
 }

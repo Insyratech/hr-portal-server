@@ -24,6 +24,7 @@ import {
 } from './lot-receipt';
 import { createInventoryLotDocumentsService } from './lot-documents-service';
 import { ensureItemLabId } from './item-lots';
+import { canRelabelLotUnit, normalizeManualUnit } from './lab-units';
 import { linkMasterMixVials } from './master-mix-lots';
 import type {
   InventoryCentralQrKind,
@@ -855,7 +856,7 @@ export function createInventoryLotsService(supabase: HrDataClient) {
     async adjustLot(
       actor: RequestUser,
       id: string,
-      input: { remainingQty: number; notes: string },
+      input: { remainingQty: number; notes: string; unit?: string },
       meta: RequestMeta,
     ): Promise<InventoryLot> {
       if (!canAdjustLots(actor)) {
@@ -886,6 +887,21 @@ export function createInventoryLotsService(supabase: HrDataClient) {
       if (lot.status === 'void') {
         throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Void lots cannot be adjusted.', 400);
       }
+
+      const requestedUnit = (input.unit ?? lot.unit).trim();
+      const nextUnit = normalizeManualUnit(requestedUnit) || requestedUnit;
+      const currentUnit = normalizeManualUnit(lot.unit) || lot.unit.trim();
+      if (!nextUnit) {
+        throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'Unit is required.', 400);
+      }
+      if (!canRelabelLotUnit(lot.unit, nextUnit)) {
+        throw new AppError(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'Unit must be one of mg, g, ul, ml, l.',
+          400,
+        );
+      }
+      const unitChanged = nextUnit !== currentUnit;
       if (newQty > lot.receivedQty) {
         throw new AppError(
           API_ERROR_CODES.VALIDATION_ERROR,
@@ -893,7 +909,7 @@ export function createInventoryLotsService(supabase: HrDataClient) {
           400,
         );
       }
-      if (newQty === lot.remainingQty) {
+      if (newQty === lot.remainingQty && !unitChanged) {
         return lot;
       }
 
@@ -901,26 +917,81 @@ export function createInventoryLotsService(supabase: HrDataClient) {
       const status: InventoryLotStatus = newQty === 0 ? 'depleted' : 'active';
       const { data: updated, error: updateError } = await supabase
         .from('inventory_lots')
-        .update({ remaining_qty: newQty, status })
+        .update({ remaining_qty: newQty, status, unit: nextUnit })
         .eq('id', id)
         .eq('remaining_qty', lot.remainingQty)
+        .eq('unit', lot.unit)
         .select(LOT_SELECT)
         .single();
       if (updateError || !updated) {
         throw new AppError(API_ERROR_CODES.CONFLICT, 'Lot changed — refresh and try again.', 409);
       }
 
-      await supabase.from('inventory_movements').insert({
+      if (unitChanged) {
+        const { error: movementUnitError } = await supabase
+          .from('inventory_movements')
+          .update({ unit: nextUnit })
+          .eq('lot_id', id);
+        if (movementUnitError) {
+          throw new AppError(
+            API_ERROR_CODES.INTERNAL_ERROR,
+            'Lot unit was saved, but the ledger unit could not be updated.',
+            500,
+          );
+        }
+
+        const { data: siblingLots, error: siblingError } = await supabase
+          .from('inventory_lots')
+          .select('id, unit, status')
+          .eq('catalog_item_id', lot.catalogItemId)
+          .neq('status', 'void');
+        if (siblingError) {
+          throw new AppError(
+            API_ERROR_CODES.INTERNAL_ERROR,
+            'Lot unit was saved, but the item unit could not be checked.',
+            500,
+          );
+        }
+        const siblingsShareUnit = ((siblingLots ?? []) as Array<{ unit: string }>).every(
+          (row) => (normalizeManualUnit(row.unit) || row.unit.trim()) === nextUnit,
+        );
+        if (siblingsShareUnit) {
+          const { error: catalogError } = await supabase
+            .from('inventory_catalog_items')
+            .update({ unit: nextUnit })
+            .eq('id', lot.catalogItemId);
+          if (catalogError) {
+            throw new AppError(
+              API_ERROR_CODES.INTERNAL_ERROR,
+              'Lot unit was saved, but the item unit could not be updated.',
+              500,
+            );
+          }
+        }
+      }
+
+      const movementNotes = unitChanged
+        ? `${notes} Unit corrected from ${lot.unit} to ${nextUnit}.`
+        : notes;
+      const movementQty = delta > 0 ? delta : newQty > 0 ? newQty : lot.receivedQty;
+      const { error: movementError } = await supabase.from('inventory_movements').insert({
         lot_id: id,
         movement_type: 'adjust',
-        qty: delta,
+        qty: movementQty,
         qty_before: lot.remainingQty,
         qty_after: newQty,
-        unit: lot.unit,
+        unit: nextUnit,
         employee_id: actor.employeeId,
-        notes,
+        notes: movementNotes,
         created_by: actor.employeeId,
       });
+      if (movementError) {
+        throw new AppError(
+          API_ERROR_CODES.INTERNAL_ERROR,
+          'Lot stock was saved, but the ledger entry could not be written.',
+          500,
+        );
+      }
 
       const mapped = mapLot(updated as LotRow);
       await writeAuditLog(supabase, {
@@ -928,8 +999,8 @@ export function createInventoryLotsService(supabase: HrDataClient) {
         action: 'inventory_lot.adjust',
         entityType: 'inventory_lot',
         entityId: id,
-        oldValues: { remainingQty: lot.remainingQty },
-        newValues: { remainingQty: newQty, notes },
+        oldValues: { remainingQty: lot.remainingQty, unit: lot.unit },
+        newValues: { remainingQty: newQty, unit: nextUnit, notes: movementNotes },
         ...meta,
       });
       return mapped;

@@ -183,6 +183,7 @@ const lotReceiveBody = Type.Object({
 const lotAdjustBody = Type.Object({
   remainingQty: Type.Number({ minimum: 0 }),
   notes: Type.String({ minLength: 3 }),
+  unit: Type.Optional(Type.String({ minLength: 1 })),
 });
 
 const publicIssueBody = Type.Object({
@@ -948,7 +949,7 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
         await lots().adjustLot(
           request.user!,
           id,
-          request.body as { remainingQty: number; notes: string },
+          request.body as { remainingQty: number; notes: string; unit?: string },
           metaOf(request),
         ),
       );

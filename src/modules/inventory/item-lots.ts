@@ -3,6 +3,7 @@ import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
 import { canManageLots } from './access';
+import { convertLabQty, normalizeManualUnit } from './lab-units';
 import {
   allocateLabIds,
   displayLabId,
@@ -23,6 +24,7 @@ type CatalogEmbed = {
   brand_name: string | null;
   catalog_number: string | null;
   cas_number: string | null;
+  unit: string | null;
   category_id: string;
   inventory_categories?:
     | { id: string; code: string; name: string }
@@ -49,7 +51,7 @@ type ItemLotRow = {
 };
 
 const ITEM_LOT_SELECT =
-  'id, lab_id, lot_code, manufacturer_lot, lot_seq, catalog_item_id, remaining_qty, received_qty, unit, status, expiry_date, location_id, master_mix_lot_id, inventory_catalog_items(id, name, brand_name, catalog_number, cas_number, category_id, inventory_categories(id, code, name)), inventory_locations(name)';
+  'id, lab_id, lot_code, manufacturer_lot, lot_seq, catalog_item_id, remaining_qty, received_qty, unit, status, expiry_date, location_id, master_mix_lot_id, inventory_catalog_items(id, name, brand_name, catalog_number, cas_number, unit, category_id, inventory_categories(id, code, name)), inventory_locations(name)';
 
 function one<T>(value: T | T[] | null | undefined): T | null {
   if (!value) return null;
@@ -106,6 +108,63 @@ function addVolume(
   current.remaining = roundQty(current.remaining + remaining);
   current.received = roundQty(current.received + received);
   totals.set(unit, current);
+}
+
+export type ItemLotVolumePart = {
+  unit: string;
+  remainingQty: number;
+  receivedQty: number;
+};
+
+/** Sum bottle quantities, converting compatible units into the catalog unit. */
+export function combineLotVolumes(
+  parts: ItemLotVolumePart[],
+  catalogUnit: string,
+): {
+  volumeLabel: string;
+  unit: string;
+  remainingQty: number;
+  receivedQty: number;
+} {
+  const totals = new Map<string, { remaining: number; received: number }>();
+  const targetUnit = normalizeManualUnit(catalogUnit);
+  for (const part of parts) {
+    const remainingInTarget = targetUnit
+      ? convertLabQty(part.remainingQty, part.unit, targetUnit)
+      : null;
+    const receivedInTarget = targetUnit
+      ? convertLabQty(part.receivedQty, part.unit, targetUnit)
+      : null;
+    if (remainingInTarget != null && receivedInTarget != null) {
+      addVolume(totals, targetUnit, remainingInTarget, receivedInTarget);
+      continue;
+    }
+    addVolume(
+      totals,
+      normalizeManualUnit(part.unit) || part.unit,
+      part.remainingQty,
+      part.receivedQty,
+    );
+  }
+  const units = [...totals.keys()];
+  return {
+    volumeLabel: volumeLabel(totals),
+    unit: units.length === 1 ? units[0]! : '',
+    remainingQty: units.length === 1 ? totals.get(units[0]!)!.remaining : 0,
+    receivedQty: units.length === 1 ? totals.get(units[0]!)!.received : 0,
+  };
+}
+
+function catalogUnitOf(rows: ItemLotRow[]): string {
+  return one(rows[0]?.inventory_catalog_items)?.unit?.trim() ?? '';
+}
+
+function volumeParts(rows: ItemLotRow[]): ItemLotVolumePart[] {
+  return rows.map((row) => ({
+    unit: row.unit,
+    remainingQty: asNumber(row.remaining_qty),
+    receivedQty: asNumber(row.received_qty),
+  }));
 }
 
 /** Assign the catalog item Lab ID, creating it on first stock for that item. */
@@ -196,14 +255,13 @@ function summarizeItem(
   const first = rows[0]!;
   const catalog = one(first.inventory_catalog_items);
   const category = one(catalog?.inventory_categories ?? null);
-  const totals = new Map<string, { remaining: number; received: number }>();
+  const volume = combineLotVolumes(volumeParts(rows), catalogUnitOf(rows));
   const locations = new Map<string, string>();
   const manufacturerLots = new Set<string>();
   const bottleLabIds: string[] = [];
   let activeBottleCount = 0;
 
   for (const row of rows) {
-    addVolume(totals, row.unit, asNumber(row.remaining_qty), asNumber(row.received_qty));
     const location = one(row.inventory_locations);
     if (row.location_id) locations.set(row.location_id, location?.name ?? '');
     manufacturerLots.add(displayManufacturerLot(row.manufacturer_lot));
@@ -211,7 +269,6 @@ function summarizeItem(
     if (row.status === 'active' && asNumber(row.remaining_qty) > 0) activeBottleCount += 1;
   }
 
-  const units = [...totals.keys()];
   const locationList = [...locations.entries()]
     .map(([id, name]) => ({ id, name }))
     .sort((left, right) => left.name.localeCompare(right.name));
@@ -227,10 +284,10 @@ function summarizeItem(
     bottleCount: rows.length,
     activeBottleCount,
     lotCount: manufacturerLots.size,
-    volumeLabel: volumeLabel(totals),
-    unit: units.length === 1 ? units[0]! : '',
-    remainingQty: units.length === 1 ? totals.get(units[0]!)!.remaining : 0,
-    receivedQty: units.length === 1 ? totals.get(units[0]!)!.received : 0,
+    volumeLabel: volume.volumeLabel,
+    unit: volume.unit,
+    remainingQty: volume.remainingQty,
+    receivedQty: volume.receivedQty,
     locations: locationList,
     locationName: locationList.length === 1 ? locationList[0]!.name || '—' : 'Multiple locations',
     status: activeBottleCount > 0 ? 'active' : 'depleted',
@@ -240,21 +297,19 @@ function summarizeItem(
 }
 
 function summarizeBatch(rows: ItemLotRow[]): InventoryItemLotBatch {
-  const totals = new Map<string, { remaining: number; received: number }>();
+  const volume = combineLotVolumes(volumeParts(rows), catalogUnitOf(rows));
   let activeBottleCount = 0;
   for (const row of rows) {
-    addVolume(totals, row.unit, asNumber(row.remaining_qty), asNumber(row.received_qty));
     if (row.status === 'active' && asNumber(row.remaining_qty) > 0) activeBottleCount += 1;
   }
-  const units = [...totals.keys()];
   return {
     manufacturerLot: displayManufacturerLot(rows[0]?.manufacturer_lot),
     bottleCount: rows.length,
     activeBottleCount,
-    volumeLabel: volumeLabel(totals),
-    unit: units.length === 1 ? units[0]! : '',
-    remainingQty: units.length === 1 ? totals.get(units[0]!)!.remaining : 0,
-    receivedQty: units.length === 1 ? totals.get(units[0]!)!.received : 0,
+    volumeLabel: volume.volumeLabel,
+    unit: volume.unit,
+    remainingQty: volume.remainingQty,
+    receivedQty: volume.receivedQty,
     status: activeBottleCount > 0 ? 'active' : 'depleted',
     masterMixLotId: rows.find((row) => row.master_mix_lot_id)?.master_mix_lot_id ?? null,
   };
