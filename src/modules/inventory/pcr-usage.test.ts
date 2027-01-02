@@ -41,6 +41,7 @@ describe('PCR primer assay', () => {
       assay: null,
       targetCount: 0,
       primers: [],
+      targets: [],
     });
   });
 
@@ -51,7 +52,7 @@ describe('PCR primer assay', () => {
         primerAssay: 'singleplex',
         primers: [primer],
       }),
-    ).toEqual({ assay: 'singleplex', targetCount: 1, primers: [primer] });
+    ).toEqual({ assay: 'singleplex', targetCount: 1, primers: [primer], targets: [] });
     expect(() =>
       resolvePcrPrimerAssay({
         primerUsed: true,
@@ -61,23 +62,40 @@ describe('PCR primer assay', () => {
     ).toThrow('Singleplex uses one primer.');
   });
 
-  it('requires one primer per multiplex target', () => {
-    expect(
-      resolvePcrPrimerAssay({
-        primerUsed: true,
-        primerAssay: 'multiplex',
-        primerTargetCount: 2,
-        primers: [primer, { lotId: 'lot-2', volumePerReaction: 0.5 }],
-      }).targetCount,
-    ).toBe(2);
+  it('requires one primer per selected multiplex target', () => {
+    const resolved = resolvePcrPrimerAssay({
+      primerUsed: true,
+      primerAssay: 'multiplex',
+      primerTargetCount: 2,
+      primers: [
+        { lotId: 'lot-2', volumePerReaction: 0.5, target: 'IC 225bp' },
+        { lotId: 'lot-1', volumePerReaction: 1, target: 'Target 5' },
+      ],
+    });
+    expect(resolved.targetCount).toBe(2);
+    expect(resolved.targets).toEqual(['Target 5', 'IC 225bp']);
+    expect(resolved.primers.map((row) => row.lotId)).toEqual(['lot-1', 'lot-2']);
     expect(() =>
       resolvePcrPrimerAssay({
         primerUsed: true,
         primerAssay: 'multiplex',
         primerTargetCount: 1,
-        primers: [primer],
+        primers: [{ ...primer, target: 'Target 1' }],
       }),
     ).toThrow('Multiplex needs 2 to 20 targets.');
-    expect(pcrPrimerAssayNote('multiplex', 3)).toBe('Multiplex · 3 targets');
+    expect(() =>
+      resolvePcrPrimerAssay({
+        primerUsed: true,
+        primerAssay: 'multiplex',
+        primerTargetCount: 2,
+        primers: [
+          { ...primer, target: 'Target 1' },
+          { lotId: 'lot-2', volumePerReaction: 0.5, target: 'Target 1' },
+        ],
+      }),
+    ).toThrow('Target 1 is selected more than once.');
+    expect(pcrPrimerAssayNote('multiplex', 2, ['Target 5', 'IC 225bp'])).toBe(
+      'Multiplex · 2 targets · Target 5, IC 225bp',
+    );
   });
 });

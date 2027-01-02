@@ -2114,6 +2114,7 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
                   lotId: Type.String({ minLength: 1 }),
                   volumePerReaction: Type.Number(),
                   unit: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+                  target: Type.Optional(Type.Union([Type.String(), Type.Null()])),
                 }),
                 { maxItems: 20 },
               ),
@@ -2188,6 +2189,7 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
               lotId: string;
               volumePerReaction: number;
               unit?: string | null;
+              target?: string | null;
             }> | null;
             dnaSource?: 'inventory' | 'manual' | null;
             dnaLotId?: string | null;

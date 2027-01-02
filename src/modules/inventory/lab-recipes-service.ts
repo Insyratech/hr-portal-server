@@ -1167,6 +1167,7 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
           lotId: string;
           volumePerReaction: number;
           unit?: string | null;
+          target?: string | null;
         }> | null;
         dnaSource?: 'inventory' | 'manual' | null;
         dnaLotId?: string | null;
@@ -1503,7 +1504,7 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
           primerTargetCount: input.primerTargetCount,
           primers: input.primers,
         });
-        const assayNote = pcrPrimerAssayNote(assay.assay, assay.targetCount);
+        const assayNote = pcrPrimerAssayNote(assay.assay, assay.targetCount, assay.targets);
         if (assayNote) {
           const existingNotes = (input.notes ?? '').trim();
           input.notes = existingNotes ? `${existingNotes} · ${assayNote}` : assayNote;
@@ -1984,9 +1985,19 @@ export function createInventoryLabRecipesService(supabase: HrDataClient) {
           ...usageInsert,
           pcr_primer_assay: assay.assay,
           pcr_target_count: assay.assay ? assay.targetCount : null,
+          pcr_targets: assay.assay === 'multiplex' ? assay.targets : null,
         })
         .select('id')
         .single();
+      if (submissionError?.message?.includes('pcr_targets')) {
+        return abortUnrecordedUsage(supabase, {
+          message: 'Apply migration 156_inventory_pcr_primer_targets.sql before recording multiplex targets.',
+          issued,
+          employeeId: input.employeeId,
+          outputLotId,
+          statusCode: 503,
+        });
+      }
       if (
         submissionError?.message?.includes('pcr_primer_assay') ||
         submissionError?.message?.includes('pcr_target_count')

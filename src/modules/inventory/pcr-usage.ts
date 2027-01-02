@@ -20,12 +20,24 @@ export type PcrPrimerInput = {
   lotId: string;
   volumePerReaction: number;
   unit?: string | null;
+  target?: string | null;
 };
 
 export type PcrPrimerAssay = 'singleplex' | 'multiplex';
 
 export const PCR_MULTIPLEX_MIN_TARGETS = 2;
 export const PCR_MULTIPLEX_MAX_TARGETS = 20;
+export const PCR_MULTIPLEX_TARGETS = [
+  ...Array.from({ length: PCR_MULTIPLEX_MAX_TARGETS }, (_, index) => `Target ${index + 1}`),
+  'IC 225bp',
+  'IC 100bp',
+] as const;
+
+const PCR_MULTIPLEX_TARGET_SET = new Set<string>(PCR_MULTIPLEX_TARGETS);
+
+export function pcrMultiplexTargetOrder(target: string): number {
+  return PCR_MULTIPLEX_TARGETS.indexOf(target as (typeof PCR_MULTIPLEX_TARGETS)[number]);
+}
 
 export type PcrUsageInput = {
   recipeCatalogItemId: string | null;
@@ -106,9 +118,10 @@ export function resolvePcrPrimerAssay(input: {
   assay: PcrPrimerAssay | null;
   targetCount: number;
   primers: PcrPrimerInput[];
+  targets: string[];
 } {
   if (!input.primerUsed) {
-    return { assay: null, targetCount: 0, primers: [] };
+    return { assay: null, targetCount: 0, primers: [], targets: [] };
   }
   const assay = input.primerAssay === 'multiplex' || input.primerAssay === 'singleplex'
     ? input.primerAssay
@@ -129,7 +142,7 @@ export function resolvePcrPrimerAssay(input: {
         400,
       );
     }
-    return { assay, targetCount: 1, primers };
+    return { assay, targetCount: 1, primers, targets: [] };
   }
   const targetCount = Number(input.primerTargetCount);
   if (
@@ -146,20 +159,50 @@ export function resolvePcrPrimerAssay(input: {
   if (primers.length !== targetCount) {
     throw new AppError(
       API_ERROR_CODES.VALIDATION_ERROR,
-      `Select one primer for each of the ${targetCount} targets.`,
+      `Select ${targetCount} targets and one primer for each selected target.`,
       400,
     );
   }
-  return { assay, targetCount, primers };
+  const seen = new Set<string>();
+  const resolved = primers.map((primer) => {
+    const target = (primer.target ?? '').trim();
+    if (!PCR_MULTIPLEX_TARGET_SET.has(target)) {
+      throw new AppError(
+        API_ERROR_CODES.VALIDATION_ERROR,
+        'Choose each multiplex target from Target 1 to Target 20, IC 225bp, or IC 100bp.',
+        400,
+      );
+    }
+    if (seen.has(target)) {
+      throw new AppError(
+        API_ERROR_CODES.VALIDATION_ERROR,
+        `${target} is selected more than once.`,
+        400,
+      );
+    }
+    seen.add(target);
+    return { ...primer, target };
+  });
+  resolved.sort(
+    (left, right) => pcrMultiplexTargetOrder(left.target) - pcrMultiplexTargetOrder(right.target),
+  );
+  return {
+    assay,
+    targetCount,
+    primers: resolved,
+    targets: resolved.map((primer) => primer.target),
+  };
 }
 
 export function pcrPrimerAssayNote(
   assay: PcrPrimerAssay | null,
   targetCount: number,
+  targets: string[] = [],
 ): string {
   if (!assay) return '';
   if (assay === 'singleplex') return 'Singleplex · 1 target';
-  return `Multiplex · ${targetCount} targets`;
+  const selected = targets.length ? ` · ${targets.join(', ')}` : '';
+  return `Multiplex · ${targetCount} targets${selected}`;
 }
 
 export function isDnaTemplateName(name: string): boolean {
@@ -593,8 +636,9 @@ export async function buildPcrUsageLines(
     const resolved = resolvePcrPrimerAssay(input);
     for (const [index, primer] of resolved.primers.entries()) {
       const lotId = (primer.lotId ?? '').trim();
+      const target = resolved.assay === 'multiplex' ? (primer.target ?? '').trim() : '';
       const label =
-        resolved.assay === 'multiplex' ? `Target ${index + 1} primer` : `Primer ${index + 1}`;
+        resolved.assay === 'multiplex' ? `${target} primer` : `Primer ${index + 1}`;
       if (!lotId) {
         throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, `Select ${label.toLowerCase()}.`, 400);
       }
@@ -605,11 +649,10 @@ export async function buildPcrUsageLines(
       }
       const volume = requirePositiveVolume(primer.volumePerReaction, `${label} volume`);
       const unit = requireUnit(primer.unit, label);
-      const lineName =
-        resolved.assay === 'multiplex' ? `Target ${index + 1} · ${name}` : name;
+      const lineName = resolved.assay === 'multiplex' ? `${target} · ${name}` : name;
       const line = lineFromLot(lot, lineName, volume, unit, input.quantityMultiplier);
       if (resolved.assay === 'multiplex') {
-        line.notes = `Target ${index + 1} · ${line.notes}`;
+        line.notes = `${target} · ${line.notes}`;
       }
       lines.push(line);
     }
