@@ -2,12 +2,16 @@ import { describe, expect, it } from 'vitest';
 import type { CompensationParts } from './calc';
 import {
   applyNewStructureFromLegacy,
+  applyNewStructureFromMaster,
   defaultVariableFromBasic,
   deriveAllowancesFromBasic,
+  isNewStructureMaster,
   legacyPackageSalary,
   mergeNewRegimeCompensation,
+  newStructureBasic,
   remapYtdToNewStructure,
   splitSalaryPackage,
+  toLegacyMaster,
 } from './new-structure';
 import { emptyYtdTotals } from './playground-ytd';
 
@@ -61,6 +65,47 @@ describe('deriveAllowancesFromBasic / defaultVariableFromBasic', () => {
   it('derives HRA and Special as 50% of Basic', () => {
     expect(deriveAllowancesFromBasic(8_800)).toEqual({ hra: 4_400, specialAllowance: 4_400 });
     expect(defaultVariableFromBasic(8_800)).toBe(4_400);
+  });
+});
+
+describe('compensation master structure', () => {
+  it('keeps a saved Basic of 6000 and derives HRA and Special', () => {
+    const saved = {
+      ...amoghLegacy,
+      basic: 6_000,
+      da: 3_000,
+      hra: 3_000,
+      fuel: 0,
+    };
+    expect(isNewStructureMaster(saved)).toBe(true);
+    expect(newStructureBasic(saved)).toBe(6_000);
+    const next = applyNewStructureFromMaster(saved);
+    expect(next.basic).toBe(6_000);
+    expect(next.hra).toBe(3_000);
+    expect(next.da).toBe(3_000);
+    expect(next.incentives).toBe(3_000);
+    expect(next.basic + next.da + next.hra + next.fuel + next.incentives).toBe(15_000);
+  });
+
+  it('still splits an unconverted legacy master without changing the package', () => {
+    expect(isNewStructureMaster(amoghLegacy)).toBe(false);
+    expect(newStructureBasic(amoghLegacy)).toBe(8_800);
+    expect(applyNewStructureFromMaster(amoghLegacy)).toEqual(applyNewStructureFromLegacy(amoghLegacy));
+  });
+
+  it('rebuilds the previous DA / HRA / Fuel split from a converted Basic', () => {
+    const saved = toLegacyMaster({
+      ...amoghLegacy,
+      basic: 8_800,
+      da: 4_400,
+      hra: 4_400,
+      fuel: 0,
+    });
+    expect(saved.basic).toBe(11_000);
+    expect(saved.da).toBe(4_400);
+    expect(saved.hra).toBe(4_950);
+    expect(saved.fuel).toBe(1_650);
+    expect(legacyPackageSalary(saved)).toBe(22_000);
   });
 });
 

@@ -5,6 +5,7 @@ import { todayInIst } from '../../shared/ist-format';
 import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
 import { canViewDirectoryMasterPay, canWriteDirectoryMasterPay } from './access';
+import { deriveAllowancesFromBasic } from '../payroll/new-structure';
 import { parseMoney } from './money';
 import { maskPayment } from './payment-mask';
 import type { CompensationInput, CompensationRecord, EmployeePayroll, PaymentInput, PaymentRecord } from './types';
@@ -74,11 +75,13 @@ export function mapPayment(row: PaymentRow): PaymentRecord {
 }
 
 export function normalizeCompensation(input: Partial<CompensationInput>, fallbackDate: string): CompensationInput {
+  const basic = parseMoney(input.basic ?? 0, 'Basic');
+  const { hra, specialAllowance } = deriveAllowancesFromBasic(basic);
   return {
-    basic: parseMoney(input.basic ?? 0, 'Basic'),
-    da: parseMoney(input.da ?? 0, 'DA'),
-    hra: parseMoney(input.hra ?? 0, 'HRA'),
-    fuel: parseMoney(input.fuel ?? 0, 'Fuel'),
+    basic,
+    da: specialAllowance,
+    hra,
+    fuel: 0,
     incentives: parseMoney(input.incentives ?? 0, 'Incentives'),
     other: parseMoney(input.other ?? 0, 'Other earnings'),
     professionalTax: parseMoney(input.professionalTax ?? 0, 'Professional tax'),

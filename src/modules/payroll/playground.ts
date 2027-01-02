@@ -28,7 +28,7 @@ import {
   type AnnualTaxResult,
 } from './new-regime-tax';
 import {
-  applyNewStructureFromLegacy,
+  applyNewStructureFromMaster,
   deriveAllowancesFromBasic,
   remapYtdToNewStructure,
 } from './new-structure';
@@ -318,7 +318,7 @@ export function createPayrollPlaygroundService(supabase: HrDataClient) {
       let compensation = defaultCompensation();
       if (compRow) {
         const mapped = mapCompensation(compRow as never);
-        compensation = applyNewStructureFromLegacy({
+        compensation = applyNewStructureFromMaster({
           basic: mapped.basic,
           da: mapped.da,
           hra: mapped.hra,

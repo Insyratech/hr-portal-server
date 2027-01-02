@@ -4,6 +4,7 @@ import { AppError } from '../../shared/errors/app-error';
 import { datesInPeriod, parsePeriod } from '../attendance/import/period';
 import { employedDatesInPeriod, isEmployedOnDate } from '../employees/employment-window';
 import { mapCompensation } from '../employees/master';
+import { newStructureBasic } from './new-structure';
 import {
   durationDays,
   emptyParticulars,
@@ -239,7 +240,7 @@ export async function loadPayrollInput(supabase: HrDataClient, importId: string)
     const masterOther = roundMoney(baseCompensation.other);
     const shiftFood = computeShiftFoodAllowance({
       days,
-      basic: baseCompensation.basic,
+      basic: newStructureBasic(baseCompensation),
     });
     const shiftFoodAllowance: PayrollShiftFoodPreview = {
       ...shiftFood,

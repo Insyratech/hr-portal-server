@@ -21,9 +21,42 @@ export type NewStructureSplit = {
   variable: number;
 };
 
+type MasterPay = Pick<CompensationParts, 'basic' | 'da' | 'hra' | 'fuel'>;
+
 /** Legacy fixed package used as "Salary" for the 80/20 split (excludes incentives). */
-export function legacyPackageSalary(c: Pick<CompensationParts, 'basic' | 'da' | 'hra' | 'fuel'>): number {
+export function legacyPackageSalary(c: MasterPay): number {
   return roundMoney(c.basic + c.da + c.hra + c.fuel);
+}
+
+/**
+ * A saved master row already uses the new structure when Fuel is 0 and
+ * HRA / Special are the amounts derived from Basic. Older rows still carry Fuel.
+ */
+export function isNewStructureMaster(c: MasterPay): boolean {
+  if (roundMoney(c.fuel) !== 0) return false;
+  const { hra, specialAllowance } = deriveAllowancesFromBasic(c.basic);
+  return roundMoney(c.hra) === hra && roundMoney(c.da) === specialAllowance;
+}
+
+/** Basic on the new payslip, whether the master row is legacy or already converted. */
+export function newStructureBasic(c: MasterPay): number {
+  if (isNewStructureMaster(c)) return roundMoney(Math.max(0, c.basic));
+  return splitSalaryPackage(legacyPackageSalary(c)).basic;
+}
+
+/**
+ * Rebuild the previous Basic / DA / HRA / Fuel master from a new-structure Basic.
+ * Old master: package = 2 × old Basic; DA 40%, HRA 45%, Fuel 15% of old Basic.
+ * New Basic is 80% of old Basic, so old Basic = new Basic × 1.25.
+ */
+export function toLegacyMaster<T extends CompensationParts>(master: T): T {
+  if (!isNewStructureMaster(master)) return master;
+  const oldBasic = roundMoney(roundMoney(Math.max(0, master.basic)) * 1.25);
+  const packageSalary = roundMoney(oldBasic * 2);
+  const da = roundMoney(oldBasic * 0.4);
+  const hra = roundMoney(oldBasic * 0.45);
+  const fuel = roundMoney(packageSalary - oldBasic - da - hra);
+  return { ...master, basic: oldBasic, da, hra, fuel };
 }
 
 /** HRA + Special from Basic (each 50%). Special absorbs rounding so Basic+HRA+Special = 2×Basic. */
@@ -72,6 +105,30 @@ export function applyNewStructureFromLegacy(legacy: CompensationParts): Compensa
     employeeWelfare: legacy.employeeWelfare,
     kpi: 0,
     otherDeductions: legacy.otherDeductions,
+  };
+}
+
+/**
+ * Seed this month's new-structure slip from the compensation master.
+ * Legacy rows still split Basic+DA+HRA+Fuel. Converted rows keep the saved Basic.
+ */
+export function applyNewStructureFromMaster(master: CompensationParts): CompensationParts {
+  if (!isNewStructureMaster(master)) return applyNewStructureFromLegacy(master);
+  const basic = roundMoney(Math.max(0, master.basic));
+  const { hra, specialAllowance } = deriveAllowancesFromBasic(basic);
+  return {
+    basic,
+    da: specialAllowance,
+    hra,
+    fuel: 0,
+    incentives: defaultVariableFromBasic(basic),
+    shiftAllowance: 0,
+    other: roundMoney(master.other + (master.shiftAllowance ?? 0)),
+    professionalTax: master.professionalTax,
+    tds: 0,
+    employeeWelfare: master.employeeWelfare,
+    kpi: 0,
+    otherDeductions: master.otherDeductions,
   };
 }
 

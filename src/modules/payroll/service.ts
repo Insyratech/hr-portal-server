@@ -30,8 +30,9 @@ import {
   type SalarySlipFormat,
 } from './new-regime-slip-snapshot';
 import {
-  applyNewStructureFromLegacy,
+  applyNewStructureFromMaster,
   mergeNewRegimeCompensation,
+  toLegacyMaster,
 } from './new-structure';
 import {
   deriveNewRegimeFromLegacyBasic,
@@ -410,7 +411,7 @@ export function createPayrollService(supabase: HrDataClient) {
         let money: ReturnType<typeof calculateSlipMoney>;
 
         if (slipFormat === 'new_regime') {
-          const seeded = applyNewStructureFromLegacy({
+          const seeded = applyNewStructureFromMaster({
             ...baseCompensation,
             shiftAllowance: baseCompensation.shiftAllowance ?? 0,
           });
@@ -481,7 +482,7 @@ export function createPayrollService(supabase: HrDataClient) {
             leave: leaveByEmployee.get(emp.id as string) ?? [],
           });
         } else {
-          compensation = mergeCompensation(baseCompensation, adjustment);
+          compensation = mergeCompensation(toLegacyMaster(baseCompensation), adjustment);
           money = calculateSlipMoney({
             compensation,
             calendarDays,
