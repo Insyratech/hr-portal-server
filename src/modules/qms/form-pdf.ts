@@ -632,7 +632,13 @@ function renderPeriodAuditReport(
       cursor = drawWeeklySummary(doc, layout, report, cursor);
     }
     if (page.signatures) {
-      drawWeeklySignatures(doc, layout, template, report, cursor + 12);
+      drawWeeklySignatures(
+        doc,
+        layout,
+        template,
+        report,
+        weeklySignatureTop(doc, layout, template, report),
+      );
     }
     drawWeeklyFooter(doc, identity, layout, pageIndex + 1, totalPages);
   });
@@ -677,6 +683,20 @@ function weeklyContentBottom(layout: WeeklyLayout): number {
   return layout.footerY - 22;
 }
 
+/** Signature table sits above the footer rule, with padding under the table. */
+function weeklySignatureBottom(layout: WeeklyLayout): number {
+  return layout.footerY - 14 - 12;
+}
+
+function weeklySignatureTop(
+  doc: jsPDF,
+  layout: WeeklyLayout,
+  template: QmsFormTemplate,
+  report: PeriodAuditReport,
+): number {
+  return weeklySignatureBottom(layout) - weeklySignatureHeight(doc, layout, template, report);
+}
+
 function weeklyCheckpointWidths(layout: WeeklyLayout): number[] {
   const widths = [
     layout.contentWidth * 0.08,
@@ -702,7 +722,7 @@ function planWeeklyPages(
   const firstTableTop = headerBottom + 62 + objectiveLines * BODY_LINE + 8;
   const continuationTableTop = headerBottom + 18;
   const summaryHeight = weeklySummaryHeight();
-  const signatureHeight = weeklySignatureHeight(doc, layout, template, report);
+  const signatureTop = weeklySignatureTop(doc, layout, template, report);
   const pages: WeeklyPagePlan[] = [];
   let rowIndex = 0;
 
@@ -728,7 +748,7 @@ function planWeeklyPages(
     if (legend) cursor += 28;
     const summary = legend && cursor + summaryHeight <= contentBottom;
     if (summary) cursor += summaryHeight;
-    const signatures = summary && cursor + 12 + signatureHeight <= contentBottom;
+    const signatures = summary && cursor + 2 <= signatureTop;
     pages.push({
       continuation,
       rows: pageRows,
@@ -747,7 +767,7 @@ function planWeeklyPages(
       rows: [],
       legend: false,
       summary: true,
-      signatures: summaryStart + summaryHeight + 12 + signatureHeight <= contentBottom,
+      signatures: summaryStart + summaryHeight + 2 <= signatureTop,
     });
   }
   if (!pages[pages.length - 1]!.signatures) {
