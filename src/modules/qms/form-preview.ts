@@ -3,7 +3,7 @@ import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import { ASSAY_QC_CODE } from './assay-qc';
 import { emptyAssayQcPdfData, renderAssayQcPdf } from './assay-qc-pdf';
-import { BMR_CODE, type BmrInitialData, type BmrQcData } from './bmr';
+import { isBmrCode, type BmrInitialData, type BmrQcData } from './bmr';
 import { EXPERIMENT_PLANNING_CODE } from './experiment-planning';
 import {
   emptyExperimentPlanningPdfData,
@@ -190,7 +190,7 @@ export async function renderFormTemplatePreview(
   template: QmsFormTemplate,
   identity: IssuedFormIdentity,
 ): Promise<Buffer> {
-  if (template.code === BMR_CODE) {
+  if (isBmrCode(template.code)) {
     return renderBmrPdf(template, {
       documentId: identity.documentId,
       fileNumber: identity.fileNumber,
@@ -422,7 +422,7 @@ export async function renderIssuedFormPdf(
     preparedByDesignation: string;
   },
 ): Promise<Buffer> {
-  if (template.code === BMR_CODE) {
+  if (isBmrCode(template.code)) {
     const stored = restoreBmrPayload(rawPayload);
     return renderBmrPdf(template, {
       documentId: identity.documentId,

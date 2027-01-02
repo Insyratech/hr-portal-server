@@ -2,6 +2,15 @@ import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 
 export const BMR_CODE = 'REAGENT_BMR';
+export const TESTING_BMR_CODE = 'TESTING_BMR';
+export const PRODUCTION_BMR_CODE = 'PRODUCTION_BMR';
+export const BMR_CODES = [BMR_CODE, TESTING_BMR_CODE, PRODUCTION_BMR_CODE] as const;
+export type BmrCode = (typeof BMR_CODES)[number];
+
+export function isBmrCode(code: string): code is BmrCode {
+  return (BMR_CODES as readonly string[]).includes(code);
+}
+
 export const BMR_MAX_MATERIALS = 5;
 export const BMR_MAX_CALCULATIONS = 6;
 

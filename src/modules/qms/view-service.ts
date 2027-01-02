@@ -7,7 +7,7 @@ import type { RequestUser } from '../../shared/types/request-user';
 import { assertCanAccessQmsDepartment } from './access';
 import { ASSAY_QC_CODE } from './assay-qc';
 import { createQmsAssayQcService } from './assay-qc-service';
-import { BMR_CODE } from './bmr';
+import { BMR_CODE, isBmrCode, PRODUCTION_BMR_CODE, TESTING_BMR_CODE } from './bmr';
 import { EXPERIMENT_PLANNING_CODE } from './experiment-planning';
 import { createQmsExperimentPlanningService } from './experiment-planning-service';
 import { BATCH_COVER_LETTER_CODE } from './batch-cover-letter';
@@ -45,6 +45,8 @@ const FILE_KEY_TEMPLATES: Record<string, { kind: 'form' | 'policy'; code: string
   'NAME:qc weekly audit plan': [{ kind: 'form', code: 'FACILITY_WEEKLY_AUDIT_ROSTER' }],
   'NAME:qa qc weekly audit roster': [{ kind: 'form', code: 'QA_QC_WEEKLY_AUDIT_ROSTER' }],
   'NAME:reagent preparation sheet': [{ kind: 'form', code: BMR_CODE }],
+  'NAME:testing batch manufacturing record': [{ kind: 'form', code: TESTING_BMR_CODE }],
+  'NAME:production batch manufacturing record': [{ kind: 'form', code: PRODUCTION_BMR_CODE }],
   'NAME:assay specific qc worksheet': [{ kind: 'form', code: ASSAY_QC_CODE }],
   'NAME:experiment planning sheet': [{ kind: 'form', code: EXPERIMENT_PLANNING_CODE }],
   'NAME:cover letter for batch processed': [{ kind: 'form', code: BATCH_COVER_LETTER_CODE }],
@@ -316,7 +318,7 @@ export function createQmsViewService(supabase: HrDataClient, env: Env) {
         }
       }
 
-      if (template.code === BMR_CODE) {
+      if (isBmrCode(template.code)) {
         const bmr = await pool.query<{
           created_by_name: string;
           created_by_designation: string;

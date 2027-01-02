@@ -711,10 +711,16 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
   const bmrParams = Type.Object({ id: Type.String({ format: 'uuid' }) });
   const bmrBody = Type.Record(Type.String(), Type.Unknown());
 
-  app.get('/api/v1/qms/bmr', { preHandler: [requireAuth()] }, async (request) => {
-    requireDb(app, request);
-    return ok(await bmrSvc().list(request.user!));
-  });
+  const bmrListQuery = Type.Object({ code: Type.String({ minLength: 1 }) });
+  app.get(
+    '/api/v1/qms/bmr',
+    { preHandler: [requireAuth()], schema: { querystring: bmrListQuery } },
+    async (request) => {
+      requireDb(app, request);
+      const { code } = request.query as { code: string };
+      return ok(await bmrSvc().list(request.user!, code));
+    },
+  );
 
   app.post(
     '/api/v1/qms/bmr',

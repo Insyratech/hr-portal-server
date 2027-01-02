@@ -9,6 +9,8 @@ describe('QMS template preview', () => {
     for (const template of QMS_FORM_TEMPLATES) {
       if (
         template.code === 'REAGENT_BMR' ||
+        template.code === 'TESTING_BMR' ||
+        template.code === 'PRODUCTION_BMR' ||
         template.code === 'ASSAY_SPECIFIC_QC' ||
         template.code === 'EXPERIMENT_PLANNING_SHEET' ||
         template.code === 'BATCH_COVER_LETTER' ||

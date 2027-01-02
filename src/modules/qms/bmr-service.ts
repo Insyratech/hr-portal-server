@@ -7,7 +7,14 @@ import { AppError } from '../../shared/errors/app-error';
 import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
 import { assertCanAccessQmsDepartment, type RequestMeta } from './access';
-import { BMR_CODE, parseBmrInitial, parseBmrQc, type BmrInitialData, type BmrQcData } from './bmr';
+import {
+  isBmrCode,
+  parseBmrInitial,
+  parseBmrQc,
+  type BmrCode,
+  type BmrInitialData,
+  type BmrQcData,
+} from './bmr';
 import { renderBmrPdf } from './bmr-pdf';
 import { findFormTemplate, formatDocumentId } from './form-templates';
 import { loadQmsPortalAccess } from './portal-access';
@@ -15,6 +22,7 @@ import { loadQmsPortalAccess } from './portal-access';
 type BmrRow = {
   id: string;
   department_id: string;
+  template_code: string;
   created_by: string;
   created_by_name: string;
   created_by_designation: string;
@@ -50,6 +58,7 @@ function mapBmr(row: BmrRow) {
   return {
     id: row.id,
     departmentId: row.department_id,
+    templateCode: row.template_code,
     fileNumber: row.file_number,
     documentId: row.document_id,
     version: row.version,
@@ -62,8 +71,15 @@ function mapBmr(row: BmrRow) {
   };
 }
 
-function template() {
-  const result = findFormTemplate(BMR_CODE);
+function requireBmrCode(code: string): BmrCode {
+  if (!isBmrCode(code)) {
+    throw new AppError(API_ERROR_CODES.NOT_FOUND, 'BMR form not found.', 404);
+  }
+  return code;
+}
+
+function template(code: string) {
+  const result = findFormTemplate(requireBmrCode(code));
   if (!result) {
     throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'BMR template is not configured.', 500);
   }
@@ -74,10 +90,11 @@ async function withMigrationErrors<T>(action: () => Promise<T>): Promise<T> {
   try {
     return await action();
   } catch (error) {
-    if ((error as { code?: string })?.code === '42P01') {
+    const code = (error as { code?: string })?.code;
+    if (code === '42P01' || code === '42703') {
       throw new AppError(
         API_ERROR_CODES.SERVICE_UNAVAILABLE,
-        'BMR is not migrated yet. Apply migration 130_qms_reagent_bmr.sql.',
+        'BMR is not migrated yet. Apply migration 155_qms_bmr_testing_production.sql.',
         503,
       );
     }
@@ -86,12 +103,12 @@ async function withMigrationErrors<T>(action: () => Promise<T>): Promise<T> {
 }
 
 export function createQmsBmrService(supabase: HrDataClient, env: Env) {
-  async function department(actor: RequestUser) {
+  async function department(actor: RequestUser, code: string) {
     const access = await loadQmsPortalAccess(supabase, actor);
     const pool = await getPool(env);
     const result = await pool.query<{ id: string }>(
       'select id from public.qms_departments where code = $1 and is_active',
-      [template().departmentCode],
+      [template(code).departmentCode],
     );
     const id = result.rows[0]?.id;
     if (!id) {
@@ -117,18 +134,28 @@ export function createQmsBmrService(supabase: HrDataClient, env: Env) {
   }
 
   async function load(actor: RequestUser, id: string): Promise<BmrRow> {
-    const departmentId = await department(actor);
     if (!UUID.test(id)) {
       throw new AppError(API_ERROR_CODES.NOT_FOUND, 'BMR not found.', 404);
     }
     const result = await (
       await getPool(env)
-    ).query<BmrRow>(
-      `${SELECT_BMR} where b.id = $1 and b.department_id = $2 and b.created_by = $3`,
-      [id, departmentId, actor.employeeId],
-    );
+    ).query<BmrRow>(`${SELECT_BMR} where b.id = $1 and b.created_by = $2`, [id, actor.employeeId]);
     const row = result.rows[0];
     if (!row) throw new AppError(API_ERROR_CODES.NOT_FOUND, 'BMR not found.', 404);
+    if (!row.template_code) {
+      throw new AppError(
+        API_ERROR_CODES.SERVICE_UNAVAILABLE,
+        'BMR is not migrated yet. Apply migration 155_qms_bmr_testing_production.sql.',
+        503,
+      );
+    }
+    if (!isBmrCode(row.template_code)) {
+      throw new AppError(API_ERROR_CODES.NOT_FOUND, 'BMR not found.', 404);
+    }
+    const departmentId = await department(actor, row.template_code);
+    if (row.department_id !== departmentId) {
+      throw new AppError(API_ERROR_CODES.NOT_FOUND, 'BMR not found.', 404);
+    }
     return row;
   }
 
@@ -156,15 +183,16 @@ export function createQmsBmrService(supabase: HrDataClient, env: Env) {
   }
 
   return {
-    list(actor: RequestUser) {
+    list(actor: RequestUser, code: string) {
       return withMigrationErrors(async () => {
-        const departmentId = await department(actor);
+        const form = template(code);
+        const departmentId = await department(actor, form.code);
         const pool = await getPool(env);
         const records = await pool.query<BmrRow>(
           `${SELECT_BMR}
-            where b.department_id = $1 and b.created_by = $2
+            where b.department_id = $1 and b.created_by = $2 and b.template_code = $3
             order by (b.status = 'processing') desc, b.started_at desc`,
-          [departmentId, actor.employeeId],
+          [departmentId, actor.employeeId, form.code],
         );
         const person = await employee(actor);
         return {
@@ -184,9 +212,13 @@ export function createQmsBmrService(supabase: HrDataClient, env: Env) {
 
     start(actor: RequestUser, raw: unknown, meta: RequestMeta) {
       return withMigrationErrors(async () => {
-        const departmentId = await department(actor);
+        const body = raw && typeof raw === 'object' ? (raw as { templateCode?: unknown }) : {};
+        if (typeof body.templateCode !== 'string') {
+          throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, 'BMR form is required.', 400);
+        }
+        const form = template(body.templateCode);
+        const departmentId = await department(actor, form.code);
         const initial = parseBmrInitial(raw);
-        const form = template();
         const person = await employee(actor);
         const id = await transaction(async (client) => {
           await client.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
@@ -204,13 +236,13 @@ export function createQmsBmrService(supabase: HrDataClient, env: Env) {
             `select file_number from public.qms_files
               where department_id = $1 and financial_year = $2
                 and file_key = public.qms_form_file_key($3)`,
-            [departmentId, year, BMR_CODE],
+            [departmentId, year, form.code],
           );
           const fileNumber = file.rows[0]?.file_number;
           if (!fileNumber) {
             throw new AppError(
               API_ERROR_CODES.SERVICE_UNAVAILABLE,
-              'Reagent Preparation Sheet File ID is not available. Apply migration 130_qms_reagent_bmr.sql.',
+              'BMR File ID is not available. Apply migration 155_qms_bmr_testing_production.sql.',
               503,
             );
           }
@@ -225,7 +257,7 @@ export function createQmsBmrService(supabase: HrDataClient, env: Env) {
                do update set next_sequence = public.qms_form_counters.next_sequence + 1,
                              updated_at = now()
                returning next_sequence - 1 as sequence`,
-              [BMR_CODE, year],
+              [form.code, year],
             );
             sequence = allocated.rows[0]!.sequence;
             documentId = formatDocumentId(form, fileNumber, sequence);
@@ -246,12 +278,13 @@ export function createQmsBmrService(supabase: HrDataClient, env: Env) {
 
           const inserted = await client.query<{ id: string }>(
             `insert into public.qms_bmr_records
-               (department_id, created_by, created_by_name, created_by_designation,
+               (department_id, template_code, created_by, created_by_name, created_by_designation,
                 financial_year, sequence_no, file_number, document_id, version, initial_data)
-             values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb)
+             values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb)
              returning id`,
             [
               departmentId,
+              form.code,
               actor.employeeId,
               person.name,
               person.designation,
@@ -279,7 +312,8 @@ export function createQmsBmrService(supabase: HrDataClient, env: Env) {
 
     complete(actor: RequestUser, id: string, raw: unknown, meta: RequestMeta) {
       return withMigrationErrors(async () => {
-        const departmentId = await department(actor);
+        const existing = await load(actor, id);
+        const departmentId = existing.department_id;
         const qc = parseBmrQc(raw);
         await transaction(async (client) => {
           const locked = await client.query<BmrRow>(
@@ -293,7 +327,7 @@ export function createQmsBmrService(supabase: HrDataClient, env: Env) {
           if (row.status !== 'processing') {
             throw new AppError(API_ERROR_CODES.CONFLICT, 'This BMR is already completed.', 409);
           }
-          const form = template();
+          const form = template(row.template_code);
           const completedAt = new Date().toISOString();
           renderBmrPdf(form, {
             documentId: row.document_id,
@@ -320,7 +354,7 @@ export function createQmsBmrService(supabase: HrDataClient, env: Env) {
                $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'Issued',$11,$12,$11,$12,$13,$14::jsonb
              ) returning id, document_id, file_number`,
             [
-              BMR_CODE,
+              form.code,
               departmentId,
               row.financial_year,
               row.sequence_no,
@@ -377,7 +411,7 @@ export function createQmsBmrService(supabase: HrDataClient, env: Env) {
             409,
           );
         }
-        const pdf = renderBmrPdf(template(), {
+        const pdf = renderBmrPdf(template(row.template_code), {
           documentId: row.document_id,
           fileNumber: row.file_number,
           version: row.version,

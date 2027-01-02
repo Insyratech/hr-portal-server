@@ -8,7 +8,7 @@ import type { RequestUser } from '../../shared/types/request-user';
 import { writeAuditLog } from '../audit/write-audit-log';
 import { assertCanAccessQmsDepartment, assertHasQmsPortalAccess, type RequestMeta } from './access';
 import { ASSAY_QC_CODE } from './assay-qc';
-import { BMR_CODE } from './bmr';
+import { isBmrCode } from './bmr';
 import { EXPERIMENT_PLANNING_CODE } from './experiment-planning';
 import { BATCH_COVER_LETTER_CODE } from './batch-cover-letter';
 import { BATCH_ID_GENERATION_CODE } from './batch-id-generation';
@@ -217,7 +217,7 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
         } catch (error) {
           // Keep existing forms available until the BMR migration is applied.
           if (
-            (template.code === BMR_CODE ||
+            (isBmrCode(template.code) ||
               template.code === ASSAY_QC_CODE ||
               template.code === EXPERIMENT_PLANNING_CODE ||
               template.code === BATCH_COVER_LETTER_CODE ||
@@ -265,7 +265,7 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
       if (!match) {
         throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Form template not found.', 404);
       }
-      if (findFormTemplate(code)?.requiresReferenceDocument || code === BMR_CODE) {
+      if (findFormTemplate(code)?.requiresReferenceDocument || isBmrCode(code)) {
         const pool = await getPool(env);
         const result = await pool.query<ReferenceDocumentRow>(
           `${REFERENCE_DOCUMENTS_SELECT} order by d.document_name, d.document_code`,
@@ -388,7 +388,7 @@ export function createQmsFormService(supabase: HrDataClient, env: Env) {
         throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Form department is not configured.', 404);
       }
       assertCanAccessQmsDepartment(access, department.id);
-      if (template.code === BMR_CODE) {
+      if (isBmrCode(template.code)) {
         throw new AppError(
           API_ERROR_CODES.VALIDATION_ERROR,
           'Complete both phases of the BMR before downloading the report.',

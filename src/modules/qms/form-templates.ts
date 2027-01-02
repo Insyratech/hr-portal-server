@@ -2,7 +2,7 @@ import { API_ERROR_CODES } from '../../shared/constants/error-codes';
 import { AppError } from '../../shared/errors/app-error';
 import { istCalendar } from '../../shared/ist-format';
 import { ASSAY_QC_CODE } from './assay-qc';
-import { BMR_CODE } from './bmr';
+import { BMR_CODE, PRODUCTION_BMR_CODE, TESTING_BMR_CODE } from './bmr';
 import { EXPERIMENT_PLANNING_CODE } from './experiment-planning';
 import { BATCH_COVER_LETTER_CODE } from './batch-cover-letter';
 import { BATCH_ID_GENERATION_CODE } from './batch-id-generation';
@@ -200,6 +200,38 @@ export const QMS_FORM_TEMPLATES: readonly QmsFormTemplate[] = [
     departmentCode: 'QC_STORES',
     departmentLabel: 'Reagent and Consumable Management (QC/Stores)',
     name: 'Batch Manufacturing Record (BMR) for Reagents',
+    documentType: 'FORM',
+    version: '01',
+    idSegment: 'BMR',
+    formReference: null,
+    isoStandard: 'ISO 15189:2022',
+    requiresReferenceDocument: false,
+    approvedBy: '',
+    verifiedBy: null,
+    sequenceStartByYear: {},
+    fields: [],
+  },
+  {
+    code: TESTING_BMR_CODE,
+    departmentCode: 'TESTING',
+    departmentLabel: 'Testing and Reporting',
+    name: 'Batch Manufacturing Record (BMR) for Testing',
+    documentType: 'FORM',
+    version: '01',
+    idSegment: 'BMR',
+    formReference: null,
+    isoStandard: 'ISO 15189:2022',
+    requiresReferenceDocument: false,
+    approvedBy: '',
+    verifiedBy: null,
+    sequenceStartByYear: {},
+    fields: [],
+  },
+  {
+    code: PRODUCTION_BMR_CODE,
+    departmentCode: 'PRODUCTION',
+    departmentLabel: 'Production',
+    name: 'Batch Manufacturing Record (BMR) for Production',
     documentType: 'FORM',
     version: '01',
     idSegment: 'BMR',
