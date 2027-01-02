@@ -77,6 +77,7 @@ type LotRow = {
   lot_seq: number | null;
   catalog_item_id: string;
   remaining_qty: number | string;
+  volume_recorded?: boolean | null;
   unit: string;
   status: string;
   expiry_date: string | null;
@@ -361,15 +362,24 @@ export async function listPublicPcrStock(
     throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load PCR catalog items.', 500);
   }
 
-  const { data: lotRows, error: lotError } = await supabase
+  const pcrLotSelect = (withVolume: boolean) =>
+    `id, lab_id, lot_code, manufacturer_lot, lot_seq, catalog_item_id, remaining_qty, ${withVolume ? 'volume_recorded, ' : ''}unit, status, expiry_date, central_qr_id, assigned_employee_id, master_mix_lot_id, inventory_catalog_items(name)`;
+  let { data: lotRows, error: lotError } = await supabase
     .from('inventory_lots')
-    .select(
-      'id, lab_id, lot_code, manufacturer_lot, lot_seq, catalog_item_id, remaining_qty, unit, status, expiry_date, central_qr_id, assigned_employee_id, master_mix_lot_id, inventory_catalog_items(name)',
-    )
+    .select(pcrLotSelect(true))
     .eq('central_qr_id', centralQrId)
     .eq('status', 'active')
     .gt('remaining_qty', 0)
     .order('lot_seq', { ascending: true });
+  if (lotError?.message?.includes('volume_recorded')) {
+    ({ data: lotRows, error: lotError } = await supabase
+      .from('inventory_lots')
+      .select(pcrLotSelect(false))
+      .eq('central_qr_id', centralQrId)
+      .eq('status', 'active')
+      .gt('remaining_qty', 0)
+      .order('lot_seq', { ascending: true }));
+  }
   if (lotError) {
     throw new AppError(
       API_ERROR_CODES.SERVICE_UNAVAILABLE,
@@ -384,8 +394,8 @@ export async function listPublicPcrStock(
     );
   }
 
-  const lotList = ((lotRows ?? []) as LotRow[]).filter((row) =>
-    masterMixVialVisible(row, employeeId.trim()),
+  const lotList = ((lotRows ?? []) as LotRow[]).filter(
+    (row) => row.volume_recorded !== false && masterMixVialVisible(row, employeeId.trim()),
   );
   const userAddedRoles = await loadUserAddedLotRoles(
     supabase,
@@ -459,13 +469,20 @@ async function loadInsideLabLot(
   label: string,
   employeeId = '',
 ): Promise<LotRow> {
-  const { data, error } = await supabase
+  const lotSelect = (withVolume: boolean) =>
+    `id, lab_id, lot_code, manufacturer_lot, lot_seq, catalog_item_id, remaining_qty, ${withVolume ? 'volume_recorded, ' : ''}unit, status, expiry_date, central_qr_id, assigned_employee_id, master_mix_lot_id, inventory_catalog_items(name)`;
+  let { data, error } = await supabase
     .from('inventory_lots')
-    .select(
-      'id, lab_id, lot_code, manufacturer_lot, lot_seq, catalog_item_id, remaining_qty, unit, status, expiry_date, central_qr_id, assigned_employee_id, master_mix_lot_id, inventory_catalog_items(name)',
-    )
+    .select(lotSelect(true))
     .eq('id', lotId)
     .maybeSingle();
+  if (error?.message?.includes('volume_recorded')) {
+    ({ data, error } = await supabase
+      .from('inventory_lots')
+      .select(lotSelect(false))
+      .eq('id', lotId)
+      .maybeSingle());
+  }
   if (error || !data) {
     throw new AppError(API_ERROR_CODES.VALIDATION_ERROR, `Select the ${label} vial.`, 400);
   }
@@ -474,6 +491,13 @@ async function loadInsideLabLot(
     throw new AppError(
       API_ERROR_CODES.VALIDATION_ERROR,
       `${label} vial must be Inside lab stock.`,
+      400,
+    );
+  }
+  if (lot.volume_recorded === false) {
+    throw new AppError(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      `${label} vial volume has not been recorded.`,
       400,
     );
   }
@@ -747,11 +771,18 @@ export async function deductPcrUsageLines(
 
   const planned: Array<{ lotId: string; take: number; name: string; labId: string }> = [];
   for (const [lotId, need] of neededByLot) {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('inventory_lots')
-      .select('id, remaining_qty, unit, lab_id, lot_code, status')
+      .select('id, remaining_qty, volume_recorded, unit, lab_id, lot_code, status')
       .eq('id', lotId)
-      .single();
+      .maybeSingle();
+    if (error?.message?.includes('volume_recorded')) {
+      ({ data, error } = await supabase
+        .from('inventory_lots')
+        .select('id, remaining_qty, unit, lab_id, lot_code, status')
+        .eq('id', lotId)
+        .maybeSingle());
+    }
     if (error || !data) {
       throw new AppError(
         API_ERROR_CODES.VALIDATION_ERROR,
@@ -761,11 +792,19 @@ export async function deductPcrUsageLines(
     }
     const lot = data as {
       remaining_qty: number | string;
+      volume_recorded?: boolean | null;
       unit: string;
       lab_id: string | null;
       lot_code: string;
       status: string;
     };
+    if (lot.volume_recorded === false) {
+      throw new AppError(
+        API_ERROR_CODES.VALIDATION_ERROR,
+        `${need.name} vial volume has not been recorded.`,
+        400,
+      );
+    }
     const needInLotUnit = convertLabQty(need.qty, need.unit, lot.unit);
     if (needInLotUnit === null) {
       throw new AppError(

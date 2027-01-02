@@ -56,6 +56,7 @@ type LotEvalRow = {
   lab_id?: string | null;
   received_qty: number | string;
   remaining_qty: number | string;
+  volume_recorded?: boolean | null;
   expiry_date: string | null;
   status: string;
   unit: string;
@@ -278,14 +279,20 @@ export function createInventoryAlertsService(supabase: HrDataClient) {
   }
 
   async function evaluateLotAlerts(today: string): Promise<InventoryAlert[]> {
-    const { data, error } = await supabase
-      .from('inventory_lots')
-      .select(
-        `id, lot_code, lab_id, received_qty, remaining_qty, expiry_date, status, unit, catalog_item_id, location_id,
+    const alertSelect = (withVolume: boolean) =>
+      `id, lot_code, lab_id, received_qty, remaining_qty, ${withVolume ? 'volume_recorded, ' : ''}expiry_date, status, unit, catalog_item_id, location_id,
          inventory_catalog_items(${CATALOG_ALERT_SELECT}),
-         inventory_locations(name)`,
-      )
+         inventory_locations(name)`;
+    let { data, error } = await supabase
+      .from('inventory_lots')
+      .select(alertSelect(true))
       .in('status', ['active', 'depleted']);
+    if (error?.message?.includes('volume_recorded')) {
+      ({ data, error } = await supabase
+        .from('inventory_lots')
+        .select(alertSelect(false))
+        .in('status', ['active', 'depleted']));
+    }
     if (error) {
       throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load lots for alerts.', 500);
     }
@@ -295,6 +302,7 @@ export function createInventoryAlertsService(supabase: HrDataClient) {
     const alerts: InventoryAlert[] = [];
 
     for (const row of rows) {
+      if (row.volume_recorded === false) continue;
       const catalog = one(row.inventory_catalog_items);
       const policy = catalogPolicyFrom(catalog ?? null);
       if (!policy) continue;

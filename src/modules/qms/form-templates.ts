@@ -10,6 +10,7 @@ import { FILE_CLOSURE_CERTIFICATE_CODE } from './file-closure-certificate';
 import { TESTING_CONSUMABLES_CODE } from './testing-consumables';
 import { PGX_EXTRACTION_CODE } from './pgx-extraction';
 import { PGX_MANUAL_EXTRACTION_CODE } from './pgx-manual-extraction';
+import { DAILY_SAMPLE_PROCESSING_CODE } from './daily-sample-processing';
 import {
   isMemorandum,
   MEMORANDUM_30M_CODE,
@@ -218,8 +219,8 @@ export const QMS_FORM_TEMPLATES: readonly QmsFormTemplate[] = [
     code: FACILITY_WEEKLY_CODE,
     departmentCode: 'FACILITIES',
     departmentLabel: 'Facilities and Laboratory Safety',
-    name: 'QC – Weekly audit plan',
-    documentType: 'PLAN',
+    name: 'QC – Weekly audit report',
+    documentType: 'REPORT',
     version: '02',
     idSegment: 'WEEKLY',
     formReference: null,
@@ -402,6 +403,22 @@ export const QMS_FORM_TEMPLATES: readonly QmsFormTemplate[] = [
     documentType: 'FORM',
     version: '01',
     idSegment: 'MEXT',
+    formReference: null,
+    isoStandard: 'ISO 15189:2022',
+    requiresReferenceDocument: false,
+    approvedBy: '',
+    verifiedBy: null,
+    sequenceStartByYear: {},
+    fields: [],
+  },
+  {
+    code: DAILY_SAMPLE_PROCESSING_CODE,
+    departmentCode: 'TESTING',
+    departmentLabel: 'Testing and Reporting',
+    name: 'Daily Sample Processing Report',
+    documentType: 'REPORT',
+    version: '01',
+    idSegment: 'DSP',
     formReference: null,
     isoStandard: 'ISO 15189:2022',
     requiresReferenceDocument: false,

@@ -10,6 +10,7 @@ import {
   displayManufacturerLot,
   storedManufacturerLot,
 } from './lot-identity';
+import { bottleIsActive, volumeIsRecorded } from './volume-recorded';
 import type {
   InventoryItemLotBatch,
   InventoryItemLotBatchDetail,
@@ -46,12 +47,18 @@ type ItemLotRow = {
   expiry_date: string | null;
   location_id: string;
   master_mix_lot_id?: string | null;
+  internal_code?: string | null;
+  notes?: string | null;
+  volume_recorded?: boolean | null;
   inventory_catalog_items?: CatalogEmbed | CatalogEmbed[] | null;
   inventory_locations?: { name: string } | { name: string }[] | null;
 };
 
 const ITEM_LOT_SELECT =
-  'id, lab_id, lot_code, manufacturer_lot, lot_seq, catalog_item_id, remaining_qty, received_qty, unit, status, expiry_date, location_id, master_mix_lot_id, inventory_catalog_items(id, name, brand_name, catalog_number, cas_number, unit, category_id, inventory_categories(id, code, name)), inventory_locations(name)';
+  'id, lab_id, lot_code, manufacturer_lot, lot_seq, catalog_item_id, remaining_qty, received_qty, unit, status, expiry_date, location_id, master_mix_lot_id, internal_code, notes, volume_recorded, inventory_catalog_items(id, name, brand_name, catalog_number, cas_number, unit, category_id, inventory_categories(id, code, name)), inventory_locations(name)';
+
+const ITEM_LOT_SELECT_WITHOUT_VOLUME =
+  'id, lab_id, lot_code, manufacturer_lot, lot_seq, catalog_item_id, remaining_qty, received_qty, unit, status, expiry_date, location_id, master_mix_lot_id, internal_code, notes, inventory_catalog_items(id, name, brand_name, catalog_number, cas_number, unit, category_id, inventory_categories(id, code, name)), inventory_locations(name)';
 
 function one<T>(value: T | T[] | null | undefined): T | null {
   if (!value) return null;
@@ -160,11 +167,41 @@ function catalogUnitOf(rows: ItemLotRow[]): string {
 }
 
 function volumeParts(rows: ItemLotRow[]): ItemLotVolumePart[] {
-  return rows.map((row) => ({
-    unit: row.unit,
-    remainingQty: asNumber(row.remaining_qty),
-    receivedQty: asNumber(row.received_qty),
-  }));
+  return rows
+    .filter((row) => volumeIsRecorded(row.volume_recorded))
+    .map((row) => ({
+      unit: row.unit,
+      remainingQty: asNumber(row.remaining_qty),
+      receivedQty: asNumber(row.received_qty),
+    }));
+}
+
+function volumeSummary(rows: ItemLotRow[]): {
+  volumeLabel: string;
+  unit: string;
+  remainingQty: number;
+  receivedQty: number;
+} {
+  const recorded = rows.filter((row) => volumeIsRecorded(row.volume_recorded));
+  const unrecorded = rows.length - recorded.length;
+  if (recorded.length === 0) {
+    return {
+      volumeLabel: unrecorded > 0 ? 'Volume not recorded' : '',
+      unit: rows[0]?.unit ?? '',
+      remainingQty: 0,
+      receivedQty: 0,
+    };
+  }
+  const volume = combineLotVolumes(volumeParts(rows), catalogUnitOf(rows));
+  if (unrecorded === 0) return volume;
+  return {
+    ...volume,
+    volumeLabel: `${volume.volumeLabel}; ${unrecorded} volume not recorded`,
+  };
+}
+
+function sampleIdOf(row: ItemLotRow): string {
+  return (row.internal_code ?? '').trim();
 }
 
 /** Assign the catalog item Lab ID, creating it on first stock for that item. */
@@ -222,9 +259,15 @@ async function loadStockRows(
   supabase: HrDataClient,
   catalogItemId?: string,
 ): Promise<ItemLotRow[]> {
-  let query = supabase.from('inventory_lots').select(ITEM_LOT_SELECT).neq('status', 'void');
-  if (catalogItemId) query = query.eq('catalog_item_id', catalogItemId);
-  const { data, error } = await query.order('created_at', { ascending: false });
+  const load = (select: string) => {
+    let query = supabase.from('inventory_lots').select(select).neq('status', 'void');
+    if (catalogItemId) query = query.eq('catalog_item_id', catalogItemId);
+    return query.order('created_at', { ascending: false });
+  };
+  let { data, error } = await load(ITEM_LOT_SELECT);
+  if (error?.message?.includes('volume_recorded')) {
+    ({ data, error } = await load(ITEM_LOT_SELECT_WITHOUT_VOLUME));
+  }
   if (error) {
     throw new AppError(API_ERROR_CODES.INTERNAL_ERROR, 'Failed to load lots.', 500);
   }
@@ -244,6 +287,9 @@ function bottleFromRow(row: ItemLotRow): InventoryItemLotBottle {
     expiryDate: row.expiry_date,
     locationName: location?.name ?? '',
     masterMixLotId: row.master_mix_lot_id ?? null,
+    sampleId: sampleIdOf(row),
+    notes: (row.notes ?? '').trim(),
+    volumeRecorded: volumeIsRecorded(row.volume_recorded),
   };
 }
 
@@ -255,10 +301,11 @@ function summarizeItem(
   const first = rows[0]!;
   const catalog = one(first.inventory_catalog_items);
   const category = one(catalog?.inventory_categories ?? null);
-  const volume = combineLotVolumes(volumeParts(rows), catalogUnitOf(rows));
+  const volume = volumeSummary(rows);
   const locations = new Map<string, string>();
   const manufacturerLots = new Set<string>();
   const bottleLabIds: string[] = [];
+  const sampleIds: string[] = [];
   let activeBottleCount = 0;
 
   for (const row of rows) {
@@ -266,7 +313,11 @@ function summarizeItem(
     if (row.location_id) locations.set(row.location_id, location?.name ?? '');
     manufacturerLots.add(displayManufacturerLot(row.manufacturer_lot));
     bottleLabIds.push(displayLabId(row.lab_id, row.lot_code));
-    if (row.status === 'active' && asNumber(row.remaining_qty) > 0) activeBottleCount += 1;
+    const sampleId = sampleIdOf(row);
+    if (sampleId) sampleIds.push(sampleId);
+    if (bottleIsActive(row.status, asNumber(row.remaining_qty), row.volume_recorded)) {
+      activeBottleCount += 1;
+    }
   }
 
   const locationList = [...locations.entries()]
@@ -292,15 +343,18 @@ function summarizeItem(
     locationName: locationList.length === 1 ? locationList[0]!.name || '—' : 'Multiple locations',
     status: activeBottleCount > 0 ? 'active' : 'depleted',
     bottleLabIds,
+    sampleIds,
     manufacturerLots: [...manufacturerLots].sort((left, right) => left.localeCompare(right)),
   };
 }
 
 function summarizeBatch(rows: ItemLotRow[]): InventoryItemLotBatch {
-  const volume = combineLotVolumes(volumeParts(rows), catalogUnitOf(rows));
+  const volume = volumeSummary(rows);
   let activeBottleCount = 0;
   for (const row of rows) {
-    if (row.status === 'active' && asNumber(row.remaining_qty) > 0) activeBottleCount += 1;
+    if (bottleIsActive(row.status, asNumber(row.remaining_qty), row.volume_recorded)) {
+      activeBottleCount += 1;
+    }
   }
   return {
     manufacturerLot: displayManufacturerLot(rows[0]?.manufacturer_lot),

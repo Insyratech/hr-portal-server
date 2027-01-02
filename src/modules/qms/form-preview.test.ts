@@ -18,7 +18,8 @@ describe('QMS template preview', () => {
         template.code === 'FILE_CLOSURE_CERTIFICATE' ||
         template.code === 'TESTING_CONSUMABLES' ||
         template.code === 'PGX_AUTOMATED_EXTRACTION' ||
-        template.code === 'PGX_MANUAL_EXTRACTION'
+        template.code === 'PGX_MANUAL_EXTRACTION' ||
+        template.code === 'DAILY_SAMPLE_PROCESSING_REPORT'
       ) {
         expect(blankFormPayload(template)).toBeNull();
         continue;

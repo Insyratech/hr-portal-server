@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { FACILITY_DAILY_CODE, FACILITY_DAILY_COLUMNS, parseFacilityRoster } from './facility-rosters';
+import {
+  FACILITY_DAILY_CODE,
+  FACILITY_DAILY_COLUMNS,
+  FACILITY_WEEKLY_CODE,
+  parseFacilityRoster,
+} from './facility-rosters';
 import { renderFormPdf } from './form-pdf';
-import { findFormTemplate, parseFormPayload } from './form-templates';
+import { documentTitleFor, findFormTemplate, parseFormPayload } from './form-templates';
 
 const template = findFormTemplate(FACILITY_DAILY_CODE);
 
@@ -81,5 +86,37 @@ describe('Lab daily audit roster', () => {
         ],
       }),
     ).toThrow('Remarks must be 120 characters or fewer.');
+  });
+});
+
+describe('QC weekly audit report', () => {
+  it('publishes the facilities weekly audit under the report name', () => {
+    const weekly = findFormTemplate(FACILITY_WEEKLY_CODE);
+    expect(weekly).not.toBeNull();
+    expect(weekly?.name).toBe('QC – Weekly audit report');
+    expect(weekly?.documentType).toBe('REPORT');
+
+    const payload = parseFormPayload(
+      weekly!,
+      {
+        month: '2027-01',
+        auditorName: 'V. Raghavaraju',
+      },
+      { name: 'Sandip Kumar Yadav', designation: '' },
+    );
+    expect(payload.kind).toBe('facility-roster');
+    if (payload.kind !== 'facility-roster') return;
+    expect(documentTitleFor(weekly!, payload)).toBe('QC – Weekly audit report -- January 2027');
+
+    const pdf = renderFormPdf(
+      weekly!,
+      {
+        fileNumber: '30M/26-27/M/LAB/016',
+        documentId: '30M/26-27/M/LAB/016/WEEKLY/001',
+        manualReference: '30M/PLAN/LAB/001',
+      },
+      payload,
+    );
+    expect(pdf.subarray(0, 4).toString()).toBe('%PDF');
   });
 });

@@ -486,6 +486,8 @@ export type InventoryLot = {
   purchaseDate: string;
   receivedQty: number;
   remainingQty: number;
+  /** False when the tube is present but its volume has not been measured. */
+  volumeRecorded: boolean;
   unit: string;
   totalCost: number;
   componentCostTotal: number;
@@ -587,6 +589,7 @@ export type InventoryItemLotSummary = {
   locationName: string;
   status: 'active' | 'depleted';
   bottleLabIds: string[];
+  sampleIds: string[];
   manufacturerLots: string[];
 };
 
@@ -613,6 +616,9 @@ export type InventoryItemLotBottle = {
   expiryDate: string | null;
   locationName: string;
   masterMixLotId: string | null;
+  sampleId: string;
+  notes: string;
+  volumeRecorded: boolean;
 };
 
 export type InventoryItemLotDetail = InventoryItemLotSummary & {
@@ -719,6 +725,7 @@ export type InventoryPublicScanCard = {
   locationName: string;
   unit: string;
   remainingQty: number;
+  volumeRecorded?: boolean;
   qtyChips: number[];
   expiryDate: string | null;
   catalogNumber: string;

@@ -35,6 +35,7 @@ import { createQmsFileClosureCertificateService } from './file-closure-certifica
 import { createQmsTestingConsumablesService } from './testing-consumables-service';
 import { createQmsPgxExtractionService } from './pgx-extraction-service';
 import { createQmsPgxManualExtractionService } from './pgx-manual-extraction-service';
+import { createQmsDailySampleProcessingService } from './daily-sample-processing-service';
 import { createQmsWorkflowService } from './workflow-service';
 
 function metaOf(request: { ip: string; headers: { 'user-agent'?: string } }) {
@@ -1464,6 +1465,91 @@ export async function registerQmsRoutes(app: FastifyInstance, env: Env): Promise
       requireDb(app, request);
       const { id } = request.params as { id: string };
       const result = await pgxManualExtractionSvc().download(request.user!, id);
+      return reply
+        .header('Content-Type', 'application/pdf')
+        .header(
+          'Content-Disposition',
+          `attachment; filename="${result.documentId.replaceAll('/', '-')}.pdf"`,
+        )
+        .send(result.pdf);
+    },
+  );
+
+  const dailySampleProcessingSvc = () => createQmsDailySampleProcessingService(app.db!, env);
+  const dailySampleProcessingParams = Type.Object({ id: Type.String({ format: 'uuid' }) });
+  const dailySampleProcessingBody = Type.Record(Type.String(), Type.Unknown());
+
+  app.get('/api/v1/qms/daily-sample-processing', { preHandler: [requireAuth()] }, async (request) => {
+    requireDb(app, request);
+    return ok(await dailySampleProcessingSvc().list(request.user!));
+  });
+
+  app.get(
+    '/api/v1/qms/daily-sample-processing/lookups',
+    { preHandler: [requireAuth()] },
+    async (request) => {
+      requireDb(app, request);
+      return ok(await dailySampleProcessingSvc().lookups(request.user!));
+    },
+  );
+
+  app.post('/api/v1/qms/daily-sample-processing', { preHandler: [requireAuth()] }, async (request) => {
+    requireDb(app, request);
+    return ok(await dailySampleProcessingSvc().start(request.user!, metaOf(request)));
+  });
+
+  app.get(
+    '/api/v1/qms/daily-sample-processing/:id',
+    { preHandler: [requireAuth()], schema: { params: dailySampleProcessingParams } },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(await dailySampleProcessingSvc().get(request.user!, id));
+    },
+  );
+
+  app.put(
+    '/api/v1/qms/daily-sample-processing/:id',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: dailySampleProcessingParams, body: dailySampleProcessingBody },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(
+        await dailySampleProcessingSvc().save(request.user!, id, request.body, metaOf(request)),
+      );
+    },
+  );
+
+  app.post(
+    '/api/v1/qms/daily-sample-processing/:id/complete',
+    {
+      preHandler: [requireAuth()],
+      schema: { params: dailySampleProcessingParams, body: dailySampleProcessingBody },
+    },
+    async (request) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      return ok(
+        await dailySampleProcessingSvc().complete(
+          request.user!,
+          id,
+          request.body,
+          metaOf(request),
+        ),
+      );
+    },
+  );
+
+  app.get(
+    '/api/v1/qms/daily-sample-processing/:id/pdf',
+    { preHandler: [requireAuth()], schema: { params: dailySampleProcessingParams } },
+    async (request, reply) => {
+      requireDb(app, request);
+      const { id } = request.params as { id: string };
+      const result = await dailySampleProcessingSvc().download(request.user!, id);
       return reply
         .header('Content-Type', 'application/pdf')
         .header(

@@ -22,6 +22,7 @@ import { createInventoryStorageService } from './storage-service';
 import { createInventorySopsService } from './sops-service';
 import { createInventoryUserAddedService } from './user-added-service';
 import { createInventoryItemLotsService } from './item-lots';
+import { createInventoryDnaSamplesService } from './dna-samples';
 import { createInventoryMasterMixService } from './master-mix-lots';
 import {
   createInventoryDistilledWaterService,
@@ -293,6 +294,7 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
   const userAdded = () => createInventoryUserAddedService(app.db!);
   const masterMix = () => createInventoryMasterMixService(app.db!);
   const itemLots = () => createInventoryItemLotsService(app.db!);
+  const dnaSamples = () => createInventoryDnaSamplesService(app.db!);
   const distilledWater = () => createInventoryDistilledWaterService(app.db!);
   const alerts = () => createInventoryAlertsService(app.db!);
   const reports = () => createInventoryReportsService(app.db!);
@@ -707,6 +709,60 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
               lotNumber?: string;
               batchNumber?: string;
             }>;
+          },
+          metaOf(request),
+        ),
+      );
+    },
+  );
+
+  app.get(
+    '/api/v1/inventory/dna-samples/lookups',
+    { preHandler: [requirePermission(PERMISSIONS.INVENTORY_LOTS_MANAGE)] },
+    async (request) => {
+      requireDb(app, request);
+      return ok(await dnaSamples().lookups(request.user!));
+    },
+  );
+
+  app.get(
+    '/api/v1/inventory/dna-samples',
+    { preHandler: [requirePermission(PERMISSIONS.INVENTORY_LOTS_MANAGE)] },
+    async (request) => {
+      requireDb(app, request);
+      return ok(await dnaSamples().list(request.user!));
+    },
+  );
+
+  app.post(
+    '/api/v1/inventory/dna-samples',
+    {
+      preHandler: [requirePermission(PERMISSIONS.INVENTORY_LOTS_MANAGE)],
+      schema: {
+        body: Type.Object({
+          sampleId: Type.String({ minLength: 1, maxLength: 64 }),
+          batch: Type.String({ minLength: 1, maxLength: 64 }),
+          concentration: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+          a260a280: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+          a260a230: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+          volumeUl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+          locationId: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+        }),
+      },
+    },
+    async (request) => {
+      requireDb(app, request);
+      return ok(
+        await dnaSamples().create(
+          request.user!,
+          request.body as {
+            sampleId: string;
+            batch: string;
+            concentration?: string | null;
+            a260a280?: string | null;
+            a260a230?: string | null;
+            volumeUl?: string | null;
+            locationId?: string | null;
           },
           metaOf(request),
         ),

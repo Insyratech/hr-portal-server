@@ -24,6 +24,7 @@ import {
 } from './lot-receipt';
 import { createInventoryLotDocumentsService } from './lot-documents-service';
 import { ensureItemLabId } from './item-lots';
+import { volumeIsRecorded } from './volume-recorded';
 import { canRelabelLotUnit, normalizeManualUnit } from './lab-units';
 import { linkMasterMixVials } from './master-mix-lots';
 import type {
@@ -63,6 +64,7 @@ type LotRow = {
   purchase_date: string;
   received_qty: number | string;
   remaining_qty: number | string;
+  volume_recorded?: boolean | null;
   unit: string;
   total_cost: number | string;
   component_cost_total?: number | string | null;
@@ -229,6 +231,7 @@ function mapLot(row: LotRow): InventoryLot {
     purchaseDate: row.purchase_date,
     receivedQty: asNumber(row.received_qty),
     remainingQty: asNumber(row.remaining_qty),
+    volumeRecorded: volumeIsRecorded(row.volume_recorded),
     unit: row.unit,
     totalCost: asNumber(row.total_cost),
     componentCostTotal: asNumber(row.component_cost_total),
@@ -902,6 +905,60 @@ export function createInventoryLotsService(supabase: HrDataClient) {
         );
       }
       const unitChanged = nextUnit !== currentUnit;
+      if (!lot.volumeRecorded) {
+        if (newQty <= 0) {
+          throw new AppError(
+            API_ERROR_CODES.VALIDATION_ERROR,
+            'Enter the measured volume before this tube can be used.',
+            400,
+          );
+        }
+        const { data: recorded, error: recordError } = await supabase
+          .from('inventory_lots')
+          .update({
+            received_qty: newQty,
+            remaining_qty: newQty,
+            volume_recorded: true,
+            status: 'active',
+            unit: nextUnit,
+          })
+          .eq('id', id)
+          .eq('volume_recorded', false)
+          .select(LOT_SELECT)
+          .single();
+        if (recordError || !recorded) {
+          throw new AppError(API_ERROR_CODES.CONFLICT, 'Lot changed — refresh and try again.', 409);
+        }
+        const { error: receiveError } = await supabase.from('inventory_movements').insert({
+          lot_id: id,
+          movement_type: 'receive',
+          qty: newQty,
+          qty_before: 0,
+          qty_after: newQty,
+          unit: nextUnit,
+          employee_id: actor.employeeId,
+          notes,
+          created_by: actor.employeeId,
+        });
+        if (receiveError) {
+          throw new AppError(
+            API_ERROR_CODES.INTERNAL_ERROR,
+            'Volume was saved, but the ledger entry could not be written.',
+            500,
+          );
+        }
+        const mappedRecorded = mapLot(recorded as LotRow);
+        await writeAuditLog(supabase, {
+          actorId: actor.employeeId,
+          action: 'inventory_lot.adjust',
+          entityType: 'inventory_lot',
+          entityId: id,
+          oldValues: { remainingQty: 0, volumeRecorded: false, unit: lot.unit },
+          newValues: { remainingQty: newQty, volumeRecorded: true, unit: nextUnit, notes },
+          ...meta,
+        });
+        return mappedRecorded;
+      }
       if (newQty > lot.receivedQty) {
         throw new AppError(
           API_ERROR_CODES.VALIDATION_ERROR,
@@ -1057,6 +1114,7 @@ export function createInventoryLotsService(supabase: HrDataClient) {
         locationName: lot.locationName,
         unit: lot.unit,
         remainingQty: lot.remainingQty,
+        volumeRecorded: lot.volumeRecorded,
         qtyChips: lot.qtyChips,
         expiryDate: lot.expiryDate,
         catalogNumber: lot.catalogNumber,
@@ -1252,6 +1310,13 @@ async function transferLotStockRoomToInsideLab(
     throw new AppError(API_ERROR_CODES.NOT_FOUND, 'Lot not found.', 404);
   }
   const lot = mapLot(current as LotRow);
+  if (!lot.volumeRecorded) {
+    throw new AppError(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      'Record the tube volume before transferring it.',
+      400,
+    );
+  }
   if (lot.status !== 'active' || lot.remainingQty <= 0) {
     throw new AppError(
       API_ERROR_CODES.VALIDATION_ERROR,

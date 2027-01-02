@@ -22,6 +22,8 @@ import { PGX_EXTRACTION_CODE } from './pgx-extraction';
 import { createQmsPgxExtractionService } from './pgx-extraction-service';
 import { PGX_MANUAL_EXTRACTION_CODE } from './pgx-manual-extraction';
 import { createQmsPgxManualExtractionService } from './pgx-manual-extraction-service';
+import { DAILY_SAMPLE_PROCESSING_CODE } from './daily-sample-processing';
+import { createQmsDailySampleProcessingService } from './daily-sample-processing-service';
 import {
   previewFileName,
   renderIssuedFormPdf,
@@ -56,6 +58,7 @@ const FILE_KEY_TEMPLATES: Record<string, { kind: 'form' | 'policy'; code: string
   'NAME:testing consumables': [{ kind: 'form', code: TESTING_CONSUMABLES_CODE }],
   'NAME:pgx automated extraction': [{ kind: 'form', code: PGX_EXTRACTION_CODE }],
   'NAME:pgx manual extraction': [{ kind: 'form', code: PGX_MANUAL_EXTRACTION_CODE }],
+  'NAME:daily sample processing report': [{ kind: 'form', code: DAILY_SAMPLE_PROCESSING_CODE }],
   'NAME:employee memorandum': [{ kind: 'form', code: 'HR_MEMORANDUM_30M' }],
   'NAME:employee memorandum insyra': [{ kind: 'form', code: 'HR_MEMORANDUM_INSYRA' }],
   'NAME:employee leave policy': [{ kind: 'policy', code: 'EMPLOYEE_LEAVE_POLICY' }],
@@ -197,6 +200,25 @@ export function createQmsViewService(supabase: HrDataClient, env: Env) {
           [issue.id],
         );
         const record = extraction.rows[0];
+        if (record) {
+          preparedByName = record.created_by_name;
+          completedAt = record.completed_at
+            ? new Date(record.completed_at).toISOString()
+            : issue.downloaded_at;
+        }
+      }
+
+      if (template.code === DAILY_SAMPLE_PROCESSING_CODE) {
+        const report = await pool.query<{
+          created_by_name: string;
+          completed_at: string | Date | null;
+        }>(
+          `select created_by_name, completed_at
+             from public.qms_daily_sample_processing_records
+            where form_issue_id = $1::uuid`,
+          [issue.id],
+        );
+        const record = report.rows[0];
         if (record) {
           preparedByName = record.created_by_name;
           completedAt = record.completed_at
@@ -397,6 +419,12 @@ export function createQmsViewService(supabase: HrDataClient, env: Env) {
                   env,
                   createQmsStorageDriver(env, supabase),
                 ).renderIssued(
+                  issue.form_payload,
+                  { fileNumber: issue.file_number, documentId: issue.document_id },
+                  issue.version,
+                )
+            : template.code === DAILY_SAMPLE_PROCESSING_CODE
+              ? createQmsDailySampleProcessingService(supabase, env).renderIssued(
                   issue.form_payload,
                   { fileNumber: issue.file_number, documentId: issue.document_id },
                   issue.version,

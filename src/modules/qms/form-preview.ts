@@ -36,6 +36,11 @@ import {
   emptyPgxManualExtractionPdfData,
   renderPgxManualExtractionPdf,
 } from './pgx-manual-extraction-pdf';
+import { DAILY_SAMPLE_PROCESSING_CODE } from './daily-sample-processing';
+import {
+  emptyDailySampleProcessingPdfData,
+  renderDailySampleProcessingPdf,
+} from './daily-sample-processing-pdf';
 import { renderBmrPdf } from './bmr-pdf';
 import {
   FACILITY_DAILY_CODE,
@@ -265,6 +270,12 @@ export async function renderFormTemplatePreview(
     return renderPgxManualExtractionPdf(
       template,
       emptyPgxManualExtractionPdfData(identity, template.version),
+    );
+  }
+  if (template.code === DAILY_SAMPLE_PROCESSING_CODE) {
+    return renderDailySampleProcessingPdf(
+      template,
+      emptyDailySampleProcessingPdfData(identity, template.version),
     );
   }
 
@@ -530,6 +541,13 @@ export async function renderIssuedFormPdf(
     throw new AppError(
       API_ERROR_CODES.CONFLICT,
       'Open the issued PGx manual extraction form to preview the completed copy.',
+      409,
+    );
+  }
+  if (template.code === DAILY_SAMPLE_PROCESSING_CODE) {
+    throw new AppError(
+      API_ERROR_CODES.CONFLICT,
+      'Open the issued daily sample processing report to preview the completed copy.',
       409,
     );
   }
